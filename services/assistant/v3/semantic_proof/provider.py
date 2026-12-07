@@ -44,7 +44,11 @@ def fail_closed_decision(
 
 
 class TransformersNliProvider:
-    """Local GPU-only NLI provider shared by benchmarks and V3.2 runtime."""
+    """Local NLI provider shared by benchmarks and the V3.2 runtime.
+
+    CUDA is the default. ``device="cpu"`` is an explicit opt-in for hosts
+    without a GPU and requires float32; the model and checks are unchanged.
+    """
 
     def __init__(
         self,
@@ -59,10 +63,13 @@ class TransformersNliProvider:
     ) -> None:
         if not 0.0 < entailment_threshold <= 1.0:
             raise ValueError("entailment threshold must be in (0, 1]")
-        if not device.startswith("cuda"):
-            raise ValueError("semantic proof provider is GPU-only")
+        uses_cuda = device.startswith("cuda")
+        if not uses_cuda and device != "cpu":
+            raise ValueError("semantic proof provider device must be cuda[:N] or cpu")
         if precision not in {"float32", "float16", "bfloat16"}:
             raise ValueError("unsupported semantic proof precision")
+        if not uses_cuda and precision != "float32":
+            raise ValueError("semantic proof provider on CPU requires float32")
         if quantization != "none":
             raise ValueError("quantized NLI loading is not supported")
 
@@ -71,8 +78,8 @@ class TransformersNliProvider:
             from transformers import AutoModelForSequenceClassification, AutoTokenizer
         except ImportError as exc:
             raise RuntimeError("transformers NLI dependencies are unavailable") from exc
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA is unavailable for the GPU-only NLI provider")
+        if uses_cuda and not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable for the CUDA NLI provider")
 
         dtype = {
             "float32": torch.float32,
@@ -95,7 +102,8 @@ class TransformersNliProvider:
         self._label_by_index = self._validated_label_map(self._model.config.id2label)
         self._model.to(device)
         self._model.eval()
-        torch.cuda.synchronize(device)
+        if uses_cuda:
+            torch.cuda.synchronize(device)
         self._info = EntailmentProviderInfo(
             backend="transformers_sequence_classification",
             model=model,

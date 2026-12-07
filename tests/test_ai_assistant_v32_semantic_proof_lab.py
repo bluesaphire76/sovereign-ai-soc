@@ -170,11 +170,18 @@ def test_semantic_model_manifest_is_pinned_and_records_rejection_boundary() -> N
     )
 
 
-def test_semantic_runtime_is_gpu_only_offline_and_fails_closed(monkeypatch) -> None:
+def test_semantic_runtime_device_policy_offline_and_fails_closed(monkeypatch) -> None:
     reset_semantic_proof_runtime_for_tests()
-    monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cpu")
-    with pytest.raises(ValueError, match="GPU-only"):
-        get_semantic_proof_runtime_settings()
+    monkeypatch.delenv("AI_SOC_ASSISTANT_V32_NLI_PRECISION", raising=False)
+    for unsupported in ("mps", "xpu:0", "tpu"):
+        monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", unsupported)
+        with pytest.raises(ValueError, match="cuda\\[:N\\] or cpu"):
+            get_semantic_proof_runtime_settings()
+
+    monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cuda:0")
+    cuda_settings = get_semantic_proof_runtime_settings()
+    assert cuda_settings.device == "cuda:0"
+    assert cuda_settings.precision == "float16"
 
     monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cuda:0")
     monkeypatch.setenv(
@@ -191,6 +198,73 @@ def test_semantic_runtime_is_gpu_only_offline_and_fails_closed(monkeypatch) -> N
     assert "local_files_only=True" in runtime_source
     assert "from_pretrained" not in runtime_source
     reset_semantic_proof_runtime_for_tests()
+
+
+def test_semantic_runtime_accepts_cpu_only_with_float32(monkeypatch) -> None:
+    monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cpu")
+    monkeypatch.delenv("AI_SOC_ASSISTANT_V32_NLI_PRECISION", raising=False)
+    settings = get_semantic_proof_runtime_settings()
+    assert settings.device == "cpu"
+    assert settings.precision == "float32"
+    assert settings.model_path == MULTILINGUAL_MINILMV2_L6.local_path
+
+    for precision in ("float16", "bfloat16"):
+        monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_PRECISION", precision)
+        with pytest.raises(ValueError, match="CPU requires float32"):
+            get_semantic_proof_runtime_settings()
+
+
+def test_semantic_proof_provider_validates_device_before_loading() -> None:
+    with pytest.raises(ValueError, match="cuda\\[:N\\] or cpu"):
+        TransformersNliProvider(
+            model="/not/loaded",
+            device="mps",
+            entailment_threshold=0.8,
+        )
+    with pytest.raises(ValueError, match="CPU requires float32"):
+        TransformersNliProvider(
+            model="/not/loaded",
+            device="cpu",
+            precision="float16",
+            entailment_threshold=0.8,
+        )
+
+
+def test_cpu_runtime_still_verifies_the_pinned_model(monkeypatch) -> None:
+    reset_semantic_proof_runtime_for_tests()
+    monkeypatch.setenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cpu")
+    monkeypatch.delenv("AI_SOC_ASSISTANT_V32_NLI_PRECISION", raising=False)
+    monkeypatch.setenv(
+        "AI_SOC_ASSISTANT_V32_NLI_MODEL_PATH",
+        "/tmp/not-the-pinned-model",
+    )
+    provider = get_semantic_proof_provider()
+    snapshot = semantic_proof_runtime_snapshot()
+
+    assert isinstance(provider, UnavailableEntailmentProvider)
+    assert snapshot["state"] == "unavailable"
+    assert snapshot["safe_error"] == "RuntimeError"
+    assert provider.info.device == "unavailable"
+    reset_semantic_proof_runtime_for_tests()
+
+
+def test_semantic_proof_provisioning_script_is_pinned_and_minimal() -> None:
+    script = REPO_ROOT / "scripts" / "provision_semantic_proof_model.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--dry-run"],
+        cwd=REPO_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0
+    assert MULTILINGUAL_MINILMV2_L6.revision in result.stdout
+    assert MULTILINGUAL_MINILMV2_L6.local_path in result.stdout
+    assert "model.safetensors" in result.stdout
+    assert "Dry run" in result.stdout
+    for unwanted in ("pytorch_model.bin", "onnx", "openvino", "tf_model.h5"):
+        assert unwanted not in result.stdout
 
 
 def test_compiler_preserves_literal_values_without_semantic_expansion() -> None:

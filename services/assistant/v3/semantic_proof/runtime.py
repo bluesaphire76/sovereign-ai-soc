@@ -53,7 +53,7 @@ class UnavailableEntailmentProvider:
             model=MULTILINGUAL_MINILMV2_L6.model_id,
             precision="none",
             quantization="none",
-            device="cuda_unavailable",
+            device="unavailable",
         )
 
     def evaluate(
@@ -91,16 +91,25 @@ def run_semantic_proof_with_timeout(
         raise SemanticProofTimeout("semantic proof exceeded its phase budget") from exc
 
 
+def semantic_proof_device_is_supported(device: str) -> bool:
+    """CUDA is the default; CPU is an explicit opt-in for hosts without a GPU."""
+
+    return device == "cpu" or device.startswith("cuda")
+
+
 def get_semantic_proof_runtime_settings() -> SemanticProofRuntimeSettings:
-    device = os.getenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cuda:0").strip()
-    if not device.startswith("cuda"):
-        raise ValueError("V3.2 semantic proof runtime is GPU-only")
+    device = os.getenv("AI_SOC_ASSISTANT_V32_NLI_DEVICE", "cuda:0").strip().lower()
+    if not semantic_proof_device_is_supported(device):
+        raise ValueError("V3.2 semantic proof device must be cuda[:N] or cpu")
+    default_precision = "float32" if device == "cpu" else "float16"
     precision = os.getenv(
         "AI_SOC_ASSISTANT_V32_NLI_PRECISION",
-        "float16",
+        default_precision,
     ).strip()
     if precision not in {"float16", "float32", "bfloat16"}:
         raise ValueError("invalid V3.2 semantic proof precision")
+    if device == "cpu" and precision != "float32":
+        raise ValueError("V3.2 semantic proof on CPU requires float32 precision")
     try:
         threshold = float(
             os.getenv("AI_SOC_ASSISTANT_V32_NLI_ENTAILMENT_THRESHOLD", "0.80")
