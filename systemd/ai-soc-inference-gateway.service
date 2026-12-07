@@ -1,7 +1,7 @@
 [Unit]
 Description=Sovereign AI SOC Inference Gateway
 After=network.target ai-soc-llama-cpp-router.service
-Requires=ai-soc-llama-cpp-router.service
+Wants=ai-soc-llama-cpp-router.service
 
 [Service]
 Type=simple

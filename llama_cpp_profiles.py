@@ -13,12 +13,42 @@ LLAMA_CPP_DEFAULT_API_BASE_URL = "http://127.0.0.1:8081/v1"
 LLAMA_CPP_DEFAULT_LOCK_PATH = "/tmp/ai-soc-llama-cpp-profile.lock"
 LLAMA_CPP_PROFILE_NAMES = ("fast", "standard", "quality")
 
+# Inference backends behind the local generation provider.
+# - llama_cpp_router: operator-managed llama.cpp router on this host (default).
+# - remote_openai: an already-running OpenAI-compatible inference server on the
+#   LAN (for example an SGLang or vLLM GPU cluster). No local model runtime is
+#   started or managed; the ai-soc-* profile aliases map to one upstream model.
+INFERENCE_BACKEND_LLAMA_CPP_ROUTER = "llama_cpp_router"
+INFERENCE_BACKEND_REMOTE_OPENAI = "remote_openai"
+INFERENCE_BACKENDS = (
+    INFERENCE_BACKEND_LLAMA_CPP_ROUTER,
+    INFERENCE_BACKEND_REMOTE_OPENAI,
+)
+REMOTE_INFERENCE_DEFAULT_LABEL = "Remote inference server"
+
 
 @dataclass(frozen=True)
 class ResolvedLlamaCppProfile:
     profile: str
     model: str
     degraded_from: str | None = None
+
+
+@dataclass(frozen=True)
+class RemoteInferenceSettings:
+    base_url: str
+    model: str
+    label: str
+    api_key_file: str | None
+    health_path: str
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url and self.model)
+
+    @property
+    def api_base_url(self) -> str:
+        return f"{self.base_url}/v1" if self.base_url else ""
 
 
 def _env_str(name: str, default: str) -> str:
@@ -43,6 +73,56 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def inference_backend() -> str:
+    value = _env_str(
+        "AI_INFERENCE_BACKEND",
+        INFERENCE_BACKEND_LLAMA_CPP_ROUTER,
+    ).lower()
+    return value if value in INFERENCE_BACKENDS else INFERENCE_BACKEND_LLAMA_CPP_ROUTER
+
+
+def remote_inference_enabled() -> bool:
+    return inference_backend() == INFERENCE_BACKEND_REMOTE_OPENAI
+
+
+def remote_inference_settings() -> RemoteInferenceSettings:
+    health_path = _env_str("AI_INFERENCE_REMOTE_HEALTH_PATH", "/health")
+    if not health_path.startswith("/"):
+        health_path = f"/{health_path}"
+    base_url = _env_str("AI_INFERENCE_REMOTE_BASE_URL", "").rstrip("/")
+    if base_url.endswith("/v1"):
+        base_url = base_url[: -len("/v1")]
+    return RemoteInferenceSettings(
+        base_url=base_url,
+        model=_env_str("AI_INFERENCE_REMOTE_MODEL", ""),
+        label=_env_str("AI_INFERENCE_REMOTE_LABEL", REMOTE_INFERENCE_DEFAULT_LABEL),
+        api_key_file=_env_str("AI_INFERENCE_REMOTE_API_KEY_FILE", "") or None,
+        health_path=health_path,
+    )
+
+
+def remote_inference_api_key() -> str | None:
+    """Return the remote inference API key without ever logging it.
+
+    The key file is preferred so the secret stays out of `.env`; the plain
+    environment variable is accepted for development only.
+    """
+
+    settings = remote_inference_settings()
+    if settings.api_key_file:
+        try:
+            with open(settings.api_key_file, encoding="utf-8") as handle:
+                value = handle.read().strip()
+        except OSError:
+            value = ""
+        if value:
+            return value
+    value = _env_str("AI_INFERENCE_REMOTE_API_KEY", "")
+    if value.lower() in {"no-key", "none", "null"}:
+        return None
+    return value or None
+
+
 def normalize_llama_cpp_profile(value: str | None, default: str = "standard") -> str:
     normalized = str(value or default).lower().strip()
     if normalized == "auto":
@@ -59,6 +139,9 @@ def llama_cpp_profile_models() -> dict[str, str]:
 
 
 def llama_cpp_profile_model_family(profile: str | None) -> str:
+    if remote_inference_enabled():
+        # One upstream model serves every profile alias.
+        return _env_str("AI_INFERENCE_REMOTE_MODEL_FAMILY", "generic").lower()
     normalized = normalize_llama_cpp_profile(profile)
     env_names = {
         "fast": "LLAMA_CPP_FAST_MODEL_FAMILY",
