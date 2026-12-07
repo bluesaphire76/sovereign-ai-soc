@@ -122,6 +122,28 @@ def test_v32_prompt_and_schema_expose_typed_proof_units_by_authority() -> None:
     assert context["writing_contract"]["one_atomic_factual_proposition_per_sentence"]
 
 
+def test_v32_prompt_states_the_guard_enforced_publication_rules() -> None:
+    package = analytical_package()
+    proof_units = compile_v32_proof_units(package)
+
+    prompt = build_v32_messages(package, proof_units, max_context_chars=24000)
+    system = prompt.messages[0]["content"]
+    contract = json.loads(prompt.messages[1]["content"])["writing_contract"]
+
+    for key in (
+        "copy_required_anchors_verbatim_in_each_proposition",
+        "name_the_incident_or_case_explicitly_in_each_proposition",
+        "never_mix_different_incidents_or_cases_in_one_proposition",
+        "select_proof_units_from_one_authority_group_per_proposition",
+    ):
+        assert contract[key] is True
+    assert "Hard publication rules checked by the proof system" in system
+    assert "copied verbatim, every required anchor" in system
+    assert "never combine proof units scoped to different incidents or cases" in system
+    assert "single evidence_by_authority group" in system
+    assert system.endswith("Return only the required structured object.")
+
+
 def test_v32_compare_surface_contains_only_relationship_participating_facts() -> None:
     package = analytical_package(
         AnswerIntent.COMPARE,
