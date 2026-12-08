@@ -88,7 +88,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <div className="text-sm font-semibold uppercase tracking-wide">Sovereign AI SOC</div>
+            <div className="text-sm font-semibold">Sovereign AI SOC</div>
           </div>
         </div>
 
@@ -104,7 +104,7 @@ export default function LoginPage() {
 
         <fieldset disabled={loggingIn} className="min-w-0 space-y-3">
           <label className="block">
-            <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[11px] font-medium text-slate-500">
               Username
             </span>
             <input
@@ -121,7 +121,7 @@ export default function LoginPage() {
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            <span className="mb-1 block text-[11px] font-medium text-slate-500">
               Password
             </span>
             <input

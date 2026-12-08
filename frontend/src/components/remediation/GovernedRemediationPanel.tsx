@@ -182,7 +182,7 @@ function Button({
 
 function Badge({ children, tone }: { children: ReactNode; tone: string }) {
   return (
-    <span className={`inline-flex max-w-full items-center rounded-sm border px-2 py-0.5 text-[10px] font-medium ${tone}`}>
+    <span className={`inline-flex max-w-full items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium ${tone}`}>
       <span className="truncate">{children}</span>
     </span>
   );
@@ -418,19 +418,19 @@ function GovernedRemediationPanelContent({
     <div className="space-y-3">
       <div className="grid gap-2 md:grid-cols-4">
         <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500">Proposals</div>
+          <div className="text-[11px] text-slate-500">Proposals</div>
           <div className="mt-1 text-lg font-semibold text-slate-100">{summary?.total ?? proposals.length}</div>
         </div>
         <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500">Proposed</div>
+          <div className="text-[11px] text-slate-500">Proposed</div>
           <div className="mt-1 text-lg font-semibold text-cyan-200">{summary?.states?.PROPOSED ?? 0}</div>
         </div>
         <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500">Admin review</div>
+          <div className="text-[11px] text-slate-500">Admin review</div>
           <div className="mt-1 text-lg font-semibold text-orange-200">{summary?.requires_admin ?? 0}</div>
         </div>
         <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500">Proposal-only</div>
+          <div className="text-[11px] text-slate-500">Proposal-only</div>
           <div className="mt-1 text-lg font-semibold text-slate-200">{summary?.proposal_only ?? 0}</div>
         </div>
       </div>
@@ -584,7 +584,7 @@ function GovernedRemediationPanelContent({
                   <div key={`${recommendation.title}-${index}`} className="flex items-start justify-between gap-2 rounded-sm border border-slate-800 bg-slate-900/70 p-2">
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium text-slate-200">{recommendation.title}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-500">
+                      <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-500">
                         {recommendation.description || recommendation.reason || "AI-selected recommendation"}
                       </div>
                     </div>
@@ -631,7 +631,7 @@ function GovernedRemediationPanelContent({
                           </Badge>
                         </div>
                       </div>
-                      <div className="text-[11px] text-slate-500">{formatTimestamp(proposal.updated_at)}</div>
+                      <div className="text-[12px] text-slate-500">{formatTimestamp(proposal.updated_at)}</div>
                     </div>
                   </button>
                 );
@@ -669,13 +669,13 @@ function GovernedRemediationPanelContent({
               )}
 
               <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                <div className="text-[10px] uppercase tracking-wide text-slate-500">Reason</div>
+                <div className="text-[11px] text-slate-500">Reason</div>
                 <p className="mt-1 text-xs leading-5 text-slate-300">{selected.reason || "-"}</p>
               </div>
 
               <details className="rounded-sm border border-slate-800 bg-slate-900/60">
                 <summary className="cursor-pointer px-2 py-1.5 text-xs text-slate-300">Payload summary</summary>
-                <pre className="max-h-56 overflow-auto border-t border-slate-800 p-2 text-[11px] leading-5 text-slate-400">
+                <pre className="max-h-56 overflow-auto border-t border-slate-800 p-2 text-[12px] leading-5 text-slate-400">
                   {JSON.stringify(selected.payload_json || {}, null, 2)}
                 </pre>
               </details>
@@ -745,7 +745,7 @@ function GovernedRemediationPanelContent({
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-sm border border-slate-800 bg-slate-900/70 p-2">
-      <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-[11px] text-slate-500">{label}</div>
       <div className="mt-1 truncate text-xs text-slate-200" title={value}>{value}</div>
     </div>
   );

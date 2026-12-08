@@ -408,7 +408,7 @@ export default function AdminSecurityAuditPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1160px] text-left text-xs">
-                  <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wide text-slate-500">
+                  <thead className="border-b border-slate-800 text-[11px] text-slate-500">
                     <tr>
                       <th scope="col" className="px-2 py-1.5">
                         Time
@@ -445,7 +445,7 @@ export default function AdminSecurityAuditPage() {
                           title={item.created_at ?? undefined}
                         >
                           {formatTimestamp(item.created_at)}
-                          <div className="text-[11px] text-slate-500">Event #{item.id}</div>
+                          <div className="text-[12px] text-slate-500">Event #{item.id}</div>
                         </td>
 
                         <td className="px-2 py-2">
@@ -467,19 +467,19 @@ export default function AdminSecurityAuditPage() {
 
                         <td className="px-2 py-2 text-slate-300">
                           <div className="font-medium text-slate-100">{item.actor_username ?? "system"}</div>
-                          <div className="text-[11px] text-slate-500">{item.actor_role ?? "-"}</div>
+                          <div className="text-[12px] text-slate-500">{item.actor_role ?? "-"}</div>
                         </td>
 
                         <td className="px-2 py-2 text-slate-300">
                           <div className="font-medium text-slate-100">{item.target_type ?? "-"}</div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[12px] text-slate-500">
                             {item.target_username ?? item.target_id ?? "-"}
                           </div>
                         </td>
 
                         <td className="px-2 py-2 text-slate-300">
                           <div>{item.method ?? "-"}</div>
-                          <div className="max-w-[260px] break-all text-[11px] text-slate-500">
+                          <div className="max-w-[260px] break-all text-[12px] text-slate-500">
                             {item.path ?? "-"}
                           </div>
                         </td>
@@ -487,7 +487,7 @@ export default function AdminSecurityAuditPage() {
                         <td className="px-2 py-2 text-slate-300">
                           <div>{item.client_ip ?? "-"}</div>
                           <div
-                            className="max-w-[240px] truncate text-[11px] text-slate-500"
+                            className="max-w-[240px] truncate text-[12px] text-slate-500"
                             title={item.user_agent ?? undefined}
                           >
                             {item.user_agent ?? "-"}
@@ -510,7 +510,7 @@ export default function AdminSecurityAuditPage() {
                             <div id={`audit-details-${item.id}`} className="mt-2 w-[420px] text-xs">
                               <pre
                                 aria-label={`Details JSON for event ${item.id}`}
-                                className="max-h-56 overflow-auto rounded-sm border border-slate-800 bg-slate-950 p-2 text-[11px] leading-4 text-slate-300"
+                                className="max-h-56 overflow-auto rounded-sm border border-slate-800 bg-slate-950 p-2 text-[12px] leading-4 text-slate-300"
                               >
                                 {detailsJson(item.details)}
                               </pre>
@@ -520,7 +520,7 @@ export default function AdminSecurityAuditPage() {
                                 </summary>
                                 <pre
                                   aria-label={`Full event JSON for event ${item.id}`}
-                                  className="mt-2 max-h-72 overflow-auto text-[11px]"
+                                  className="mt-2 max-h-72 overflow-auto text-[12px]"
                                 >
                                   {JSON.stringify(item, null, 2)}
                                 </pre>
@@ -580,7 +580,7 @@ function Input({
 }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
       <input

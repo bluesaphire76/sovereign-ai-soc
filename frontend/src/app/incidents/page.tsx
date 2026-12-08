@@ -70,6 +70,14 @@ const STATUS_OPTIONS = [
 ];
 
 const RISK_OPTIONS = ["ALL", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
+const PRIORITY_OPTIONS = ["ALL", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
+const CORRELATED_OPTIONS = [
+  { label: "ALL", value: "ALL" },
+  { label: "YES", value: "true" },
+  { label: "NO", value: "false" },
+];
+const ADVANCED_FILTER_INPUT_CLASS =
+  "h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-sm text-slate-100 outline-none focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/30";
 function formatTimestamp(value: string | null | undefined) {
   if (!value) return "-";
 
@@ -96,7 +104,7 @@ function Field({
 }) {
   return (
     <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 border-b border-slate-900 px-3 py-2 last:border-b-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+      <dt className="text-[11px] font-semibold text-slate-500">
         {label}
       </dt>
       <dd className="min-w-0 text-xs text-slate-300">{value}</dd>
@@ -178,6 +186,13 @@ export default function IncidentsPage() {
   const [riskFilter, setRiskFilter] = useState("ALL");
   const [searchFilter, setSearchFilter] = useState("");
   const [hostFilter, setHostFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [correlatedFilter, setCorrelatedFilter] = useState("ALL");
+  const [correlationTypeFilter, setCorrelationTypeFilter] = useState("");
+  const [mitreFilter, setMitreFilter] = useState("");
+  const [dateFromFilter, setDateFromFilter] = useState("");
+  const [dateToFilter, setDateToFilter] = useState("");
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [page, setPage] = useState(1);
   const [selectedIncidentId, setSelectedIncidentId] = useState<number | null>(null);
@@ -237,6 +252,12 @@ export default function IncidentsPage() {
       if (riskFilter !== "ALL") params.set("risk", riskFilter.toLowerCase());
       if (searchFilter.trim()) params.set("search", searchFilter.trim());
       if (hostFilter.trim()) params.set("host", hostFilter.trim());
+      if (priorityFilter !== "ALL") params.set("priority", priorityFilter);
+      if (correlatedFilter !== "ALL") params.set("correlated", correlatedFilter);
+      if (correlationTypeFilter.trim()) params.set("correlation_type", correlationTypeFilter.trim());
+      if (mitreFilter.trim()) params.set("mitre", mitreFilter.trim());
+      if (dateFromFilter) params.set("date_from", dateFromFilter);
+      if (dateToFilter) params.set("date_to", dateToFilter);
       if (demoMode) params.set("demo_only", "true");
 
       const response = await authFetch(`/incidents?${params.toString()}`);
@@ -254,7 +275,35 @@ export default function IncidentsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [demoMode, hostFilter, page, riskFilter, searchFilter, statusFilter]);
+  }, [
+    correlatedFilter,
+    correlationTypeFilter,
+    dateFromFilter,
+    dateToFilter,
+    demoMode,
+    hostFilter,
+    mitreFilter,
+    page,
+    priorityFilter,
+    riskFilter,
+    searchFilter,
+    statusFilter,
+  ]);
+
+  // Links such as /incidents?host=srv-01 or ?status=NEW open the list pre-filtered.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const query = new URLSearchParams(window.location.search);
+      const status = query.get("status")?.toUpperCase();
+      const risk = query.get("risk")?.toUpperCase();
+      if (status && STATUS_OPTIONS.includes(status)) setStatusFilter(status);
+      if (risk && RISK_OPTIONS.includes(risk)) setRiskFilter(risk);
+      if (query.get("host")) setHostFilter(query.get("host") ?? "");
+      if (query.get("search")) setSearchFilter(query.get("search") ?? "");
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     fetchCurrentUser()
@@ -280,11 +329,21 @@ export default function IncidentsPage() {
     return () => window.clearTimeout(timer);
   }, [incidents, selectedIncidentId]);
 
+  function resetAdvancedFilters() {
+    setPriorityFilter("ALL");
+    setCorrelatedFilter("ALL");
+    setCorrelationTypeFilter("");
+    setMitreFilter("");
+    setDateFromFilter("");
+    setDateToFilter("");
+  }
+
   function resetFilters() {
     setStatusFilter("ALL");
     setRiskFilter("ALL");
     setSearchFilter("");
     setHostFilter("");
+    resetAdvancedFilters();
     setDemoMode(false);
     setPage(1);
     setSelectedIncidentId(null);
@@ -295,6 +354,7 @@ export default function IncidentsPage() {
     setRiskFilter("ALL");
     setSearchFilter("");
     setHostFilter("");
+    resetAdvancedFilters();
     setDemoMode(true);
     setPage(1);
     setSelectedIncidentId(null);
@@ -449,7 +509,7 @@ export default function IncidentsPage() {
               }}
             />
             <label className="block">
-              <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+              <span className="mb-1 block text-[11px] font-medium text-slate-500">
                 Host
               </span>
               <input
@@ -476,6 +536,92 @@ export default function IncidentsPage() {
               placeholder="Search rule, AI text, MITRE, raw alert..."
             />
           </div>
+
+          <div className="mt-3">
+            <EnterpriseButton
+              onClick={() => setShowMoreFilters((value) => !value)}
+              tone="ghost"
+              size="xs"
+              aria-expanded={showMoreFilters}
+              aria-controls="incident-advanced-filters"
+            >
+              {showMoreFilters ? "Fewer filters" : "More filters"}
+            </EnterpriseButton>
+          </div>
+
+          {showMoreFilters && (
+            <div
+              id="incident-advanced-filters"
+              className="mt-3 grid gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2 xl:grid-cols-6"
+            >
+              <EnterpriseSelect
+                label="Priority"
+                value={priorityFilter}
+                options={PRIORITY_OPTIONS.map((item) => ({ label: item, value: item }))}
+                onChange={(value) => {
+                  setPriorityFilter(value);
+                  setPage(1);
+                }}
+              />
+              <EnterpriseSelect
+                label="Correlated"
+                value={correlatedFilter}
+                options={CORRELATED_OPTIONS}
+                onChange={(value) => {
+                  setCorrelatedFilter(value);
+                  setPage(1);
+                }}
+              />
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">Correlation type</span>
+                <input
+                  value={correlationTypeFilter}
+                  onChange={(event) => {
+                    setCorrelationTypeFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="e.g. brute_force"
+                  className={ADVANCED_FILTER_INPUT_CLASS}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">MITRE technique</span>
+                <input
+                  value={mitreFilter}
+                  onChange={(event) => {
+                    setMitreFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="e.g. T1110"
+                  className={ADVANCED_FILTER_INPUT_CLASS}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">From</span>
+                <input
+                  type="date"
+                  value={dateFromFilter}
+                  onChange={(event) => {
+                    setDateFromFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  className={ADVANCED_FILTER_INPUT_CLASS}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-500">To</span>
+                <input
+                  type="date"
+                  value={dateToFilter}
+                  onChange={(event) => {
+                    setDateToFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  className={ADVANCED_FILTER_INPUT_CLASS}
+                />
+              </label>
+            </div>
+          )}
         </EnterprisePanel>
 
         {error && (
@@ -490,15 +636,15 @@ export default function IncidentsPage() {
             <div className="min-w-0 border-r border-slate-800">
               <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-3 py-2">
                 <div>
-                  <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-300">
+                  <h2 className="text-[12px] font-semibold text-slate-300">
                     Incident grid
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[12px] text-slate-500">
                     Select a row to inspect the summary pane. Open detail for the full workflow.
                   </p>
                 </div>
 
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[12px] text-slate-500">
                   {data?.limit ?? 20} rows per page
                 </span>
               </div>
@@ -510,7 +656,7 @@ export default function IncidentsPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[1080px] table-fixed border-collapse text-left text-[12px]">
-                    <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+                    <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                       <tr>
                         <th className="w-[48px] px-2 py-2 text-center font-semibold">Select</th>
                         <th className="w-[150px] px-2 py-2 font-semibold">Severity / risk</th>
@@ -566,7 +712,7 @@ export default function IncidentsPage() {
                                     {incident.rule ?? "-"}
                                   </Link>
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                    <span className="font-mono text-[10px] uppercase tracking-wide text-slate-600">
+                                    <span className="font-mono text-[11px] text-slate-600">
                                       Level {incident.level ?? 0}
                                     </span>
                                     {isDemoIncident(incident) && (
@@ -591,21 +737,21 @@ export default function IncidentsPage() {
                               />
                             </td>
 
-                            <td className="px-2 py-1.5 align-top font-mono text-[11px] text-slate-300">
+                            <td className="px-2 py-1.5 align-top font-mono text-[12px] text-slate-300">
                               {incident.agent ?? "unknown"}
                             </td>
 
                             <td className="px-2 py-1.5 align-top">
-                              <span className="font-mono text-[11px] text-slate-300">
+                              <span className="font-mono text-[12px] text-slate-300">
                                 {incident.correlated ? "multi" : "single"}
                               </span>
                             </td>
 
-                            <td className="whitespace-nowrap px-2 py-1.5 align-top font-mono text-[10px] text-slate-500">
+                            <td className="whitespace-nowrap px-2 py-1.5 align-top font-mono text-[11px] text-slate-500">
                               {incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
                             </td>
 
-                            <td className="px-2 py-1.5 align-top font-mono text-[11px] font-semibold tabular-nums text-slate-300">
+                            <td className="px-2 py-1.5 align-top font-mono text-[12px] font-semibold tabular-nums text-slate-300">
                               #{incident.id}
                             </td>
 
@@ -675,7 +821,7 @@ export default function IncidentsPage() {
                           key={pageNumber}
                           onClick={() => setPage(pageNumber)}
                           aria-current={active ? "page" : undefined}
-                          className={`h-7 min-w-7 border px-2 font-mono text-[11px] font-semibold tabular-nums ${
+                          className={`h-7 min-w-7 border px-2 font-mono text-[12px] font-semibold tabular-nums ${
                             active
                               ? "border-cyan-600 bg-cyan-950 text-cyan-100"
                               : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:bg-slate-900 hover:text-slate-200"
@@ -701,10 +847,10 @@ export default function IncidentsPage() {
 
             <section aria-label="Incident inspection" className="min-w-0 bg-slate-950">
               <div className="border-b border-slate-800 px-3 py-2">
-                <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-300">
+                <h2 className="text-[12px] font-semibold text-slate-300">
                   Analyst decision support
                 </h2>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12px] text-slate-500">
                   Triage guidance generated from the selected incident context.
                 </p>
               </div>
@@ -722,7 +868,7 @@ export default function IncidentsPage() {
                           />
                         </div>
 
-                        <div className="mt-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                        <div className="mt-2 text-[11px] font-semibold text-slate-500">
                           Recommended decision
                         </div>
 
@@ -756,7 +902,7 @@ export default function IncidentsPage() {
                   </div>
 
                   <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    <div className="text-[11px] font-semibold text-slate-500">
                       Why this matters
                     </div>
                     <p className="mt-2 text-xs leading-5 text-slate-300">
@@ -765,7 +911,7 @@ export default function IncidentsPage() {
                   </div>
 
                   <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    <div className="text-[11px] font-semibold text-slate-500">
                       What to validate next
                     </div>
                     <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-slate-400 marker:text-slate-500">
@@ -808,7 +954,7 @@ export default function IncidentsPage() {
                   </dl>
 
                   <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    <div className="text-[11px] font-semibold text-slate-500">
                       Signal summary
                     </div>
                     <p className="mt-2 line-clamp-4 text-xs leading-5 text-slate-300">
@@ -817,7 +963,7 @@ export default function IncidentsPage() {
                   </div>
 
                   <div className="px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    <div className="text-[11px] font-semibold text-slate-500">
                       Workflow reminder
                     </div>
                     <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-slate-400 marker:text-slate-500">

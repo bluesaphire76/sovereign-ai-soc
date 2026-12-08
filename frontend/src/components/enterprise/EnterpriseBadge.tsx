@@ -30,7 +30,7 @@ export default function EnterpriseBadge({
         SOC_BADGE_BASE,
         SOC_TONE_CLASSES[tone].badge,
         Boolean(icon) && "gap-1",
-        size === "compact" && "h-5 whitespace-nowrap px-1.5 text-[10px] leading-none",
+        size === "compact" && "h-5 whitespace-nowrap px-2 text-[12px] leading-none",
         className
       )}
       {...props}

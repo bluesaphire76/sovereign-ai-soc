@@ -31,27 +31,67 @@ def test_dashboard_preserves_operational_data_and_prioritizes_attention() -> Non
         "/metrics/top-hosts?limit=8",
         "/metrics/risk-distribution",
         "/metrics/incident-trend?days=7",
-        "/metrics/queue-aging",
         "/metrics/detection-funnel",
     ):
         assert endpoint in source
 
     for capability in (
-        "Priority Case Queue",
-        "Top Noisy Hosts",
-        "Incident Stream",
-        "Reset filters",
-        "Previous",
-        "Next",
+        "Needs attention",
+        "Most active hosts",
+        "New incidents",
+        "Detection pipeline",
+        "SLA breached",
+        "Unassigned cases",
     ):
         assert capability in source
 
-    assert source.index("Priority Case Queue") < source.index("Incident Risk Distribution")
+    # The attention queue comes before any chart, and lists cases before new incidents.
+    assert source.index('title="Needs attention"') < source.index('title="New incidents"')
+    assert source.index("[...caseRows, ...incidentRows]") > 0
+    assert 'status: "NEW"' in source
     assert "window.setInterval" in source
     assert "}, 30000);" in source
     assert "EnterpriseMetricStrip" in source
-    assert "EnterpriseStatusBadge" in source
-    assert "EnterpriseSeverityBadge" in source
+    assert "severityIndicatorClasses" in source
+
+
+def test_incident_list_keeps_the_dashboard_stream_filters() -> None:
+    source = read(APP / "incidents" / "page.tsx")
+
+    for parameter in ("priority", "correlated", "correlation_type", "mitre", "date_from", "date_to"):
+        assert f'params.set("{parameter}"' in source
+
+    assert "More filters" in source
+    assert "window.location.search" in source
+
+
+def test_navigation_groups_pages_into_sections_with_tabs() -> None:
+    navigation = read(NAVIGATION)
+    shell = read(ROOT / "frontend" / "src" / "components" / "AppShell.tsx")
+
+    for section in ('label: "Overview"', 'label: "Incidents"', 'label: "Cases"', 'label: "Detection"',
+                    'label: "Assistant"', 'label: "Health"', 'label: "Settings"'):
+        assert section in navigation
+
+    for href in ("/executive", "/cases/kanban", "/network-events", "/dns-telemetry",
+                 "/settings/detection-control", "/system-information/operation-history",
+                 "/admin/users", "/settings/ai-providers", "/settings/ai-data-control",
+                 "/settings/semantic-memory", "/system-information/security-audit"):
+        assert f'href: "{href}"' in navigation
+
+    assert "<SectionTabs />" in shell
+
+
+def test_theme_defaults_to_dark_and_switches_without_flash() -> None:
+    layout = read(APP / "layout.tsx")
+    theme = read(ROOT / "frontend" / "src" / "lib" / "theme.ts")
+    css = read(APP / "globals.css")
+
+    assert "data-theme={SOC_DEFAULT_THEME}" in layout
+    assert "suppressHydrationWarning" in layout
+    assert "SOC_THEME_BOOTSTRAP_SCRIPT" in layout
+    assert 'SOC_DEFAULT_THEME: SocTheme = "dark"' in theme
+    assert ':root[data-theme="light"]' in css
 
 
 def test_executive_preserves_decision_hierarchy_and_supporting_queues() -> None:

@@ -102,9 +102,9 @@ type CasesResponse = {
 
 const TERMINAL_STATUSES = new Set(["CLOSED", "FALSE_POSITIVE"]);
 const CASE_TABLE_BADGE_BASE =
-  "inline-flex h-5 w-fit items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 text-[10px] font-medium leading-none";
+  "inline-flex h-5 w-fit items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 text-[11px] font-medium leading-none";
 const CASE_TABLE_PRIORITY_BADGE_BASE =
-  `${CASE_TABLE_BADGE_BASE} min-w-[58px] justify-center uppercase tracking-wide`;
+  `${CASE_TABLE_BADGE_BASE} min-w-[58px] justify-center`;
 
 function shortText(value: string | null | undefined, maxLength = 96) {
   if (!value) return "-";
@@ -793,7 +793,7 @@ export default function CasesPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-[10px] uppercase tracking-wide text-slate-500">
+                    <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-[11px] text-slate-500">
                       <tr>
                         <th className="py-1.5 pr-2">Priority</th>
                         <th className="py-1.5 pr-2">Case</th>
@@ -835,7 +835,7 @@ export default function CasesPage() {
                                 #{item.id} {shortText(item.title, 86)}
                               </Link>
                               {item.is_demo && (
-                                <span className="ml-2 inline-flex rounded-sm border border-cyan-800 bg-cyan-950/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-cyan-200">
+                                <span className="ml-2 inline-flex rounded-sm border border-cyan-800 bg-cyan-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200">
                                   Demo
                                 </span>
                               )}
@@ -940,12 +940,12 @@ export default function CasesPage() {
                                   tone="danger"
                                   size="xs"
                                   icon={<Trash2 className="h-3 w-3" />}
-                                  className="h-7 text-[10px]"
+                                  className="h-7 text-[11px]"
                                 >
                                   {deletingCaseId === item.id ? "Deleting" : "Delete"}
                                 </EnterpriseButton>
                               ) : (
-                                <span className="text-[10px] text-slate-700">—</span>
+                                <span className="text-[11px] text-slate-700">—</span>
                               )}
                             </td>
                           </tr>

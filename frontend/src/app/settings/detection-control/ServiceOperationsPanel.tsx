@@ -483,7 +483,7 @@ export default function ServiceOperationsPanel({
     <EnterpriseSection className="!border-0 !bg-transparent !px-0 !shadow-none">
       <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-cyan-300">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-cyan-300">
             <RotateCcw className="h-3.5 w-3.5" />
             Service Operations
           </div>
@@ -589,7 +589,7 @@ function ServiceCard({
           <div className="truncate text-xs font-semibold leading-4 text-slate-100">
             {service.display_name}
           </div>
-          <div className="mt-0.5 max-h-8 overflow-hidden text-[11px] leading-4 text-slate-500">
+          <div className="mt-0.5 max-h-8 overflow-hidden text-[12px] leading-4 text-slate-500">
             {service.description}
           </div>
         </div>
@@ -597,15 +597,15 @@ function ServiceCard({
       </div>
 
       <div className="mb-1.5 flex flex-wrap items-center gap-1 text-xs">
-        <span className={`rounded-sm border px-1.5 py-0.5 text-[10px] ${statusTone(service.status)}`}>
+        <span className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${statusTone(service.status)}`}>
           {service.status}
         </span>
-        <span className="rounded-sm border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-400">
+        <span className="rounded-sm border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-400">
           {service.command_family}
         </span>
         {affected && (
           <span
-            className={`rounded-sm border px-1.5 py-0.5 text-[10px] ${
+            className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${
               restartCompleted
                 ? "border-emerald-800 bg-emerald-950/50 text-emerald-200"
                 : "border-amber-800 bg-amber-950/50 text-amber-200"
@@ -617,7 +617,7 @@ function ServiceCard({
       </div>
 
       {service.last_operation && (
-        <div className="mb-2 truncate rounded-sm border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] text-slate-400">
+        <div className="mb-2 truncate rounded-sm border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
           Last {service.last_operation.operation_type}: {service.last_operation.status} /{" "}
           {formatDate(service.last_operation.created_at)}
         </div>

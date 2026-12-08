@@ -18,7 +18,7 @@ export default function CaseDetailError({
   return (
     <AppShell contentClassName="py-10">
       <div className="mx-auto max-w-3xl rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-        <div className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-300">
+        <div className="text-xs font-semibold text-orange-300">
           Case detail unavailable
         </div>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">

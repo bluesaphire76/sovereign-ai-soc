@@ -1057,7 +1057,7 @@ export default function DetectionQualityPage() {
                 />
 
                 <label>
-                  <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
                     Count per scenario
                   </span>
                   <input
@@ -1075,7 +1075,7 @@ export default function DetectionQualityPage() {
                 </label>
 
                 <label>
-                  <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
                     Host
                   </span>
                   <input
@@ -1086,7 +1086,7 @@ export default function DetectionQualityPage() {
                 </label>
 
                 <label>
-                  <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
                     Created by
                   </span>
                   <input
@@ -1298,7 +1298,7 @@ export default function DetectionQualityPage() {
 
                 <div className="overflow-x-auto" role="region" aria-label="Scenario quality data" tabIndex={0}>
                   <table className="min-w-full text-left text-xs">
-                    <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wide text-slate-500">
+                    <thead className="border-b border-slate-800 text-[11px] text-slate-500">
                       <tr>
                         <th className="px-2 py-1.5">Scenario</th>
                         <th className="px-2 py-1.5">Inc</th>
@@ -1372,7 +1372,7 @@ export default function DetectionQualityPage() {
 
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wide text-slate-500">
+                  <thead className="border-b border-slate-800 text-[11px] text-slate-500">
                     <tr>
                       <th className="px-2 py-1.5">ID</th>
                       <th className="px-2 py-1.5">Time</th>
@@ -1525,7 +1525,7 @@ function DetectionQualityBrief({
               key={item.label}
               className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5"
             >
-              <div className="truncate text-[10px] uppercase tracking-wide text-slate-500">
+              <div className="truncate text-[11px] text-slate-500">
                 {item.label}
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
@@ -1548,7 +1548,7 @@ function DetectionQualityBrief({
         <div className="rounded-sm border border-slate-800 bg-slate-950 px-2.5 py-2">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10px] uppercase tracking-wide text-slate-500">
+              <div className="text-[11px] text-slate-500">
                 Recommended next action
               </div>
               <div className="mt-1 text-xs leading-5 text-slate-300">
@@ -1559,7 +1559,7 @@ function DetectionQualityBrief({
               Analyst decision
             </EnterpriseBadge>
           </div>
-          <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-600">
+          <div className="mt-1 text-[11px] text-slate-600">
             Human validation required before tuning or release decisions
           </div>
         </div>
@@ -1567,10 +1567,10 @@ function DetectionQualityBrief({
         <div className="rounded-sm border border-violet-900/70 bg-violet-950/20 px-2.5 py-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <div className="text-[10px] uppercase leading-4 tracking-wide text-violet-300">
+              <div className="text-[11px] uppercase leading-4 tracking-wide text-violet-300">
                 AI suggestion · advisory
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
+              <div className="mt-0.5 text-[12px] text-slate-500">
                 Non-authoritative LLM-assisted execution guidance
               </div>
             </div>
@@ -1607,20 +1607,20 @@ function DetectionQualityBrief({
             />
           ) : actionGuidance ? (
             <>
-              <ol className="mt-2 space-y-1 text-[11px] leading-4 text-slate-300">
+              <ol className="mt-2 space-y-1 text-[12px] leading-4 text-slate-300">
                 {actionGuidance.how_to_execute.map((step, index) => (
                   <li key={`${step}-${index}`} className="flex gap-1.5">
-                    <span className="mt-0.5 h-4 min-w-4 rounded-sm border border-violet-800 bg-violet-950 text-center text-[10px] leading-4 text-violet-200">
+                    <span className="mt-0.5 h-4 min-w-4 rounded-sm border border-violet-800 bg-violet-950 text-center text-[11px] leading-4 text-violet-200">
                       {index + 1}
                     </span>
                     <span>{step}</span>
                   </li>
                 ))}
               </ol>
-              <div className="mt-2 border-t border-violet-900/50 pt-1.5 text-[10px] leading-4 text-slate-500">
+              <div className="mt-2 border-t border-violet-900/50 pt-1.5 text-[11px] leading-4 text-slate-500">
                 {actionGuidance.validation_notes}
               </div>
-              <div className="mt-1 text-[10px] leading-4 text-slate-600">
+              <div className="mt-1 text-[11px] leading-4 text-slate-600">
                 Model: {formatGuidanceModelLabel(actionGuidance)}
                 {actionGuidance.model ? ` (${actionGuidance.model})` : ""}
                 {typeof actionGuidance.llm_latency_ms === "number"
@@ -1634,7 +1634,7 @@ function DetectionQualityBrief({
               </div>
             </>
           ) : (
-            <div className="mt-2 rounded-sm border border-violet-900/40 bg-slate-950 px-2 py-1.5 text-[11px] leading-4 text-slate-500">
+            <div className="mt-2 rounded-sm border border-violet-900/40 bg-slate-950 px-2 py-1.5 text-[12px] leading-4 text-slate-500">
               Generate an advisory AI suggestion for this recommended action. Deterministic metrics and analyst review remain authoritative.
             </div>
           )}

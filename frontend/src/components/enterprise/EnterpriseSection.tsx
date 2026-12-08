@@ -23,7 +23,7 @@ export default function EnterpriseSection({
       className={cx(
         SOC_CONTROL_CLASSES.section,
         "min-w-0",
-        dense ? "p-4" : "p-5",
+        dense ? "p-5" : "p-6",
         className
       )}
     >
@@ -31,13 +31,13 @@ export default function EnterpriseSection({
         <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-200">
+              <h2 className="text-base font-semibold tracking-tight text-slate-100">
                 {title}
               </h2>
             )}
 
             {description && (
-              <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+              <p className="mt-0.5 max-w-3xl text-sm leading-5 text-slate-400">
                 {description}
               </p>
             )}

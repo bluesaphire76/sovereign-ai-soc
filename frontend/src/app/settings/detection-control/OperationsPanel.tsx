@@ -642,7 +642,7 @@ function OperationsTable({
     <div className="overflow-hidden rounded-lg border border-slate-800">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[980px] divide-y divide-slate-800 text-left text-xs">
-          <thead className="bg-slate-950 text-[11px] uppercase tracking-wide text-slate-500">
+          <thead className="bg-slate-950 text-[12px] text-slate-500">
             <tr>
               <th className="px-3 py-2">Entry</th>
               <th className="px-3 py-2">State</th>
@@ -671,34 +671,34 @@ function OperationsTable({
                   >
                     {item.name}
                   </EnterpriseButton>
-                  <div className="mt-1 truncate text-[11px] text-slate-500">
+                  <div className="mt-1 truncate text-[12px] text-slate-500">
                     {item.type.replaceAll("_", " ")} / {item.rule_key}
                   </div>
-                  <div className="mt-1 truncate text-[11px] text-slate-600">
+                  <div className="mt-1 truncate text-[12px] text-slate-600">
                     {item.owner || "-"} / {item.source_system || item.source}
                   </div>
                 </td>
                 <td className="px-3 py-2">
                   <EnterpriseBadge tone={toneForState(item.state)} size="compact">{item.state.replaceAll("_", " ")}</EnterpriseBadge>
                   {!item.enabled && (
-                    <div className="mt-1 text-[11px] text-slate-500">disabled</div>
+                    <div className="mt-1 text-[12px] text-slate-500">disabled</div>
                   )}
                 </td>
                 <td className="px-3 py-2">
                   <EnterpriseBadge tone={toneForScope(item.scope_classification)} size="compact">{item.scope_classification.replaceAll("_", " ")}</EnterpriseBadge>
-                  <div className="mt-1 max-w-[220px] truncate text-[11px] text-slate-500" title={item.scope}>
+                  <div className="mt-1 max-w-[220px] truncate text-[12px] text-slate-500" title={item.scope}>
                     {item.scope || "-"}
                   </div>
                 </td>
                 <td className="px-3 py-2">
                   <EnterpriseBadge tone={toneForReview(item.review_status)} size="compact">{item.review_status.replaceAll("_", " ")}</EnterpriseBadge>
-                  <div className="mt-1 text-[11px] text-slate-500">
+                  <div className="mt-1 text-[12px] text-slate-500">
                     expires {formatDate(item.expires_at)}
                   </div>
                 </td>
                 <td className="px-3 py-2 text-slate-300">
                   {item.hit_count ?? "-"}
-                  <div className="mt-1 text-[11px] text-slate-500">
+                  <div className="mt-1 text-[12px] text-slate-500">
                     {item.hit_count_source.replaceAll("_", " ")}
                   </div>
                 </td>
@@ -815,13 +815,13 @@ function OperationDetail({
       </div>
 
       {item.scope_reasons.length > 0 && (
-        <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2 text-[11px] text-slate-500">
+        <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2 text-[12px] text-slate-500">
           {item.scope_reasons.join(" / ")}
         </div>
       )}
 
       <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2">
-        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="mb-2 text-xs font-medium text-slate-500">
           Review Workflow
         </div>
         <div className="grid gap-2">
@@ -880,10 +880,10 @@ function OperationDetail({
 
       <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="text-xs font-medium text-slate-500">
             {preview ? "Preview / expected matches" : "Match Evidence"}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[12px] text-slate-500">
             {observedCount ?? "-"} observed / {countSource?.replaceAll("_", " ") || "not run"}
           </div>
         </div>
@@ -899,11 +899,11 @@ function OperationDetail({
                   <span className="text-slate-500">#{match.id}</span>
                   <span className="text-slate-600">{formatDate(match.timestamp)}</span>
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500">
+                <div className="mt-1 text-[12px] text-slate-500">
                   {match.agent || "-"} / {match.rule_id || "-"} / level {match.level ?? "-"}
                 </div>
                 {match.payload_preview && (
-                  <div className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-600">
+                  <div className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-600">
                     {match.payload_preview}
                   </div>
                 )}

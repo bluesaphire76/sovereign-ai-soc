@@ -1137,14 +1137,14 @@ function CaseAiDecisionSupportRenderer({
         >
           <div className="mb-3 border-b border-slate-800 pb-2">
             <div className="flex items-center justify-between gap-3">
-              <h4 className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-300">
+              <h4 className="text-xs font-semibold text-cyan-300">
                 {section.title}
               </h4>
-              <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400">
+              <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-400">
                 {section.items.length || "-"}
               </span>
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-500">
+            <p className="mt-1 text-[12px] leading-4 text-slate-500">
               {section.description}
             </p>
           </div>
@@ -1243,7 +1243,7 @@ function CaseAiAnalysisFallback({ analysis }: { analysis: string }) {
   return (
     <div className="space-y-3 rounded-xl border border-orange-800 bg-orange-950/20 p-4">
       <div>
-        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-300">
+        <div className="text-[11px] font-semibold text-orange-300">
           AI analysis fallback
         </div>
         <p className="mt-2 text-sm leading-6 text-slate-300">
@@ -1276,7 +1276,7 @@ function CaseDecisionField({
 }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-1 break-words text-sm leading-5 text-slate-200">
@@ -1311,7 +1311,7 @@ function EnterpriseCaseAiAnalysis({
         <div className="border-b border-slate-800 bg-gradient-to-r from-slate-900 via-violet-950/40 to-slate-900 p-4">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-300">
+              <div className="text-[11px] font-semibold text-violet-300">
                 Sovereign AI Case Assessment
               </div>
               <h3 className="mt-2 text-lg font-semibold tracking-tight text-slate-100">
@@ -1397,7 +1397,7 @@ function CaseCollapsibleSection({
               <span>{title}</span>
             </div>
             {description && (
-              <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{description}</p>
+              <p className="mt-0.5 text-[12px] leading-4 text-slate-500">{description}</p>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -1474,7 +1474,7 @@ function SemanticContextList({
     <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="text-xs font-semibold text-slate-100">{title}</div>
-        <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+        <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
           {items.length}
         </span>
       </div>
@@ -1494,16 +1494,16 @@ function SemanticContextList({
                     {semanticItemTitle(item)}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                       {item.source_type.replaceAll("_", " ")}
                     </span>
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                       Score {formatSemanticScore(item.score)}
                     </span>
                     {semanticItemMeta(item).map((value) => (
                       <span
                         key={value}
-                        className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400"
+                        className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400"
                       >
                         {value}
                       </span>
@@ -1554,7 +1554,7 @@ function CaseClosureSemanticContextPanel({
               <Bot className="h-3.5 w-3.5 text-cyan-300" />
               Semantic closure context
             </div>
-            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusClass}`}>
+            <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${statusClass}`}>
               {status}
             </span>
           </div>
@@ -1585,19 +1585,19 @@ function CaseClosureSemanticContextPanel({
         <>
           <div className="mt-3 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Similar closures</div>
+              <div className="text-[9px] text-slate-500">Similar closures</div>
               <div className="text-sm font-semibold text-slate-100">{context.similar_closures.length}</div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Detection controls</div>
+              <div className="text-[9px] text-slate-500">Detection controls</div>
               <div className="text-sm font-semibold text-slate-100">{context.related_detection_controls.length}</div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Historical incidents</div>
+              <div className="text-[9px] text-slate-500">Historical incidents</div>
               <div className="text-sm font-semibold text-slate-100">{context.similar_historical_incidents.length}</div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Playbooks</div>
+              <div className="text-[9px] text-slate-500">Playbooks</div>
               <div className="text-sm font-semibold text-slate-100">{context.related_playbooks.length}</div>
             </div>
           </div>
@@ -2823,7 +2823,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Owner
                   </span>
                   <input
@@ -2840,7 +2840,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Assignee
                   </span>
                   <input
@@ -2857,7 +2857,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     SLA due date
                   </span>
                   <input
@@ -2874,7 +2874,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Status
                   </span>
                   <select
@@ -2897,7 +2897,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Severity review
                   </span>
                   <select
@@ -2919,7 +2919,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
               </div>
 
               <label className="mt-2 block">
-                <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                <span className="mb-1 block text-xs text-slate-500">
                   Status reason / analyst comment
                 </span>
                 <textarea
@@ -3064,7 +3064,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                    <span className="mb-1 block text-xs text-slate-500">
                       Title
                     </span>
                     <input
@@ -3081,7 +3081,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                    <span className="mb-1 block text-xs text-slate-500">
                       Due date
                     </span>
                     <input
@@ -3098,7 +3098,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                    <span className="mb-1 block text-xs text-slate-500">
                       Category
                     </span>
                     <select
@@ -3121,7 +3121,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                    <span className="mb-1 block text-xs text-slate-500">
                       Priority
                     </span>
                     <select
@@ -3143,7 +3143,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </div>
 
                 <label className="mt-2 block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Description
                   </span>
                   <textarea
@@ -3309,7 +3309,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                               <div className="text-sm font-medium text-slate-100">
                                 {item.title}
                               </div>
-                              <div className="mt-1 text-xs uppercase tracking-wide text-slate-500">
+                              <div className="mt-1 text-xs text-slate-500">
                                 {timelineEventLabel(item.event_type)}
                               </div>
                             </div>
@@ -3536,7 +3536,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
                   {caseClosure.missing_items.length > 0 && (
                     <div className="mt-3">
-                      <div className="mb-2 text-xs uppercase tracking-wide text-orange-300">
+                      <div className="mb-2 text-xs text-orange-300">
                         What still needs to be fixed
                       </div>
                       <ul className="list-inside list-disc space-y-1 text-xs text-slate-300">
@@ -3567,7 +3567,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
               <div className="mb-3 rounded-md border border-slate-800 bg-slate-950 p-3">
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    <div className="text-xs font-semibold text-slate-400">
                       Closure approval
                     </div>
                     <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -3613,7 +3613,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                    <span className="mb-1 block text-xs text-slate-500">
                       Approved by
                     </span>
                     <input
@@ -3639,7 +3639,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Closure decision
                   </span>
                   <select
@@ -3661,7 +3661,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Final severity
                   </span>
                   <select
@@ -3684,7 +3684,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
               <div className="mt-2 grid gap-3 md:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Root cause / conclusion
                   </span>
                   <textarea
@@ -3702,7 +3702,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Evidence reviewed
                   </span>
                   <textarea
@@ -3720,7 +3720,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Actions summary
                   </span>
                   <textarea
@@ -3738,7 +3738,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 </label>
 
                 <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                  <span className="mb-1 block text-xs text-slate-500">
                     Residual risk
                   </span>
                   <textarea
@@ -3757,7 +3757,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
               </div>
 
               <label className="mt-2 block">
-                <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
+                <span className="mb-1 block text-xs text-slate-500">
                   Closure reason
                 </span>
                 <textarea
@@ -3863,7 +3863,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                         {(event.old_value || event.new_value) && (
                           <div className="mt-3 grid gap-3 md:grid-cols-2">
                             <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-                              <div className="mb-1 text-xs uppercase tracking-wide text-slate-500">
+                              <div className="mb-1 text-xs text-slate-500">
                                 Old value
                               </div>
                               <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-slate-400">
@@ -3872,7 +3872,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                             </div>
 
                             <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-                              <div className="mb-1 text-xs uppercase tracking-wide text-slate-500">
+                              <div className="mb-1 text-xs text-slate-500">
                                 New value
                               </div>
                               <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-slate-400">
@@ -4069,7 +4069,7 @@ function CaseQuickActions({
 
         <div className="flex min-h-20 flex-col justify-between rounded-md border border-slate-800 bg-slate-950 p-2.5">
           <div className="truncate text-xs font-semibold text-slate-200">Current blockers</div>
-          <div className="mt-1 space-y-0.5 text-[11px] leading-4 text-slate-500">
+          <div className="mt-1 space-y-0.5 text-[12px] leading-4 text-slate-500">
             <div className="truncate">Actions: {actionCount} total · {openActionCount} open</div>
             <div className="truncate">AI: {hasAIAnalysis ? "available" : "missing"}</div>
             <div className="truncate">Closure: {closureReady ? "ready" : "blocked"}</div>
@@ -4136,7 +4136,7 @@ function QuickActionButton({
         <span className="truncate">{isRunning ? "Working..." : title}</span>
       </div>
       <div
-        className={`mt-1 line-clamp-2 text-[11px] leading-4 ${
+        className={`mt-1 line-clamp-2 text-[12px] leading-4 ${
           success ? "text-slate-800" : danger ? "text-red-300" : "text-slate-500"
         }`}
       >
@@ -4260,11 +4260,11 @@ function CommandMetric({
   return (
     <div className={`flex h-14 min-w-0 items-center justify-between gap-3 rounded-md border px-2.5 py-2 ${toneClass}`}>
       <div className="min-w-0">
-        <div className="truncate text-[10px] uppercase tracking-wide text-slate-500">{title}</div>
+        <div className="truncate text-[11px] text-slate-500">{title}</div>
         <div className="truncate text-sm font-semibold text-slate-100">
           {value}
         </div>
-        <div className="truncate text-[10px] leading-3 text-slate-500">
+        <div className="truncate text-[11px] leading-3 text-slate-500">
           {description}
         </div>
       </div>
@@ -4316,12 +4316,12 @@ function ReportDownloadCard({
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-xs font-semibold text-slate-100">{title}</h3>
-          <p className="mt-1 text-[11px] leading-4 text-slate-400">
+          <p className="mt-1 text-[12px] leading-4 text-slate-400">
             {description}
           </p>
         </div>
 
-        <span className="shrink-0 rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-300">
+        <span className="shrink-0 rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-300">
           {format}
         </span>
       </div>
@@ -4333,7 +4333,7 @@ function ReportDownloadCard({
           }
           tone={buttonTone}
           size="xs"
-          className="h-7 w-full text-[11px]"
+          className="h-7 w-full text-[12px]"
         >
           Download
         </EnterpriseButton>
@@ -4353,7 +4353,7 @@ function CaseMetadataRow({
 }) {
   return (
     <div className={`min-w-0 border-b border-slate-900 pb-2 ${className ?? ""}`}>
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <dt className="text-[11px] font-semibold text-slate-500">
         {label}
       </dt>
       <dd className="mt-0.5 break-words text-xs text-slate-300">{value}</dd>

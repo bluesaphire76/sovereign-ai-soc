@@ -651,7 +651,7 @@ export default function LifecyclePanel({
               <FilterSelect label="Source" value={sourceFilter} onChange={setSourceFilter} options={["ALL", ...SOURCE_SYSTEMS]} />
               <FilterSelect label="Validation" value={validationFilter} onChange={setValidationFilter} options={VALIDATION_FILTERS} />
               <label>
-                <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                <span className="mb-1 block text-[11px] font-medium text-slate-500">
                   Owner
                 </span>
                 <input
@@ -785,7 +785,7 @@ function LifecycleTable({
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
       <table className="w-full min-w-[1100px] divide-y divide-slate-800 text-left text-xs">
-        <thead className="bg-slate-900 text-[11px] uppercase tracking-wide text-slate-500">
+        <thead className="bg-slate-900 text-[12px] text-slate-500">
           <tr>
             <th className="px-3 py-2">Title</th>
             <th className="px-3 py-2">Policy</th>
@@ -815,7 +815,7 @@ function LifecycleTable({
                 >
                   {item.title}
                 </EnterpriseButton>
-                <div className="mt-1 truncate text-[11px] text-slate-500">
+                <div className="mt-1 truncate text-[12px] text-slate-500">
                   {item.rule_key}
                 </div>
               </td>
@@ -1009,7 +1009,7 @@ function LifecycleDetail({
 
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
         <DetailBlock title="Rule Content">
-          <pre className="max-h-72 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[11px] leading-4 text-slate-300">
+          <pre className="max-h-72 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[12px] leading-4 text-slate-300">
             {prettyJson(item.content_json)}
           </pre>
         </DetailBlock>
@@ -1022,7 +1022,7 @@ function LifecycleDetail({
                 <MiniCount label="Removed" value={diff.summary.removed_count} />
                 <MiniCount label="Modified" value={diff.summary.modified_count} />
               </div>
-              <div className="max-h-44 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[11px]">
+              <div className="max-h-44 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[12px]">
                 {diff.modified.slice(0, 6).map((entry) => (
                   <div key={entry.rule_id} className="mb-2">
                     <div className="font-medium text-slate-200">{entry.name || entry.rule_id}</div>
@@ -1035,7 +1035,7 @@ function LifecycleDetail({
               </div>
               <details className="mt-2 text-xs text-slate-400">
                 <summary className={`cursor-pointer ${SOC_CONTROL_CLASSES.focus}`}>Raw lifecycle diff</summary>
-                <pre className="mt-2 max-h-72 overflow-auto text-[11px]">{prettyJson(diff)}</pre>
+                <pre className="mt-2 max-h-72 overflow-auto text-[12px]">{prettyJson(diff)}</pre>
               </details>
             </div>
           ) : (
@@ -1055,7 +1055,7 @@ function LifecycleDetail({
                   <span className="text-slate-500">{event.from_state || "-"} -&gt; {event.to_state || "-"}</span>
                   <span className="text-slate-600">{formatDate(event.timestamp)}</span>
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500">
+                <div className="mt-1 text-[12px] text-slate-500">
                   {event.actor || "system"} {event.comment ? `/ ${event.comment}` : ""}
                 </div>
               </div>
@@ -1188,7 +1188,7 @@ function TextInput({
 }) {
   return (
     <label>
-      <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
       <input
@@ -1216,7 +1216,7 @@ function TextArea({
 }) {
   return (
     <label>
-      <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
       <textarea
@@ -1242,7 +1242,7 @@ function DetailBlock({
 }) {
   return (
     <div className={`rounded-md border border-slate-800 bg-slate-900 p-2 ${className}`}>
-      <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <div className="mb-2 text-xs font-medium text-slate-500">
         {title}
       </div>
       {children}
@@ -1262,7 +1262,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
 function MiniCount({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md border border-slate-800 bg-slate-950 p-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-[12px] text-slate-500">{label}</div>
       <div className="mt-1 text-sm font-semibold text-slate-100">{value}</div>
     </div>
   );

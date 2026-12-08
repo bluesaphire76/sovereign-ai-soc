@@ -79,7 +79,7 @@ function AssistantBlock({
     <section className="min-w-0">
       {showHeading ? (
         <div className="mb-1.5 flex flex-wrap items-center gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+          <h4 className="text-xs font-semibold text-slate-300">
             {ASSISTANT_BLOCK_LABELS[block.kind]}
           </h4>
           {block.provenance_classes.map((provenanceClass) => (
@@ -101,14 +101,14 @@ function AssistantBlock({
           className="mt-1.5 flex flex-wrap items-center gap-1.5"
           aria-label={`Sources for ${ASSISTANT_BLOCK_LABELS[block.kind]}`}
         >
-          <span className="text-[10px] uppercase tracking-wide text-slate-500">
+          <span className="text-[11px] text-slate-500">
             Cites
           </span>
           {block.source_ids.map((sourceId) => {
             const sourceIndex = sourceIndexes.get(sourceId);
             if (sourceIndex === undefined) {
               return (
-                <span key={sourceId} className="text-[11px] text-slate-400">
+                <span key={sourceId} className="text-[12px] text-slate-400">
                   [{sourceId}]
                 </span>
               );
@@ -120,7 +120,7 @@ function AssistantBlock({
                 href={`#${sourceTargetId}`}
                 onClick={() => document.getElementById(sourceTargetId)?.focus()}
                 className={cx(
-                  "rounded-sm text-[11px] font-semibold text-cyan-300 hover:text-cyan-200",
+                  "rounded-sm text-[12px] font-semibold text-cyan-300 hover:text-cyan-200",
                   SOC_CONTROL_CLASSES.focus,
                 )}
                 aria-label={`Jump to source ${sourceId}`}
@@ -132,7 +132,7 @@ function AssistantBlock({
         </div>
       ) : null}
       {block.kind === "recommended_checks" || block.kind === "next_check" ? (
-        <p className="mt-1.5 text-[11px] leading-5 text-amber-200/80">
+        <p className="mt-1.5 text-[12px] leading-5 text-amber-200/80">
           Generated guidance for analyst review. No action has been executed or approved.
         </p>
       ) : null}
@@ -222,7 +222,7 @@ export default function AssistantAnswer({
         {response.generation_kind === "deterministic_fallback" ? (
           <div
             role="status"
-            className="mt-3 flex items-start gap-2 border-l-2 border-amber-700 pl-3 text-[11px] leading-5 text-amber-200/90"
+            className="mt-3 flex items-start gap-2 border-l-2 border-amber-700 pl-3 text-[12px] leading-5 text-amber-200/90"
           >
             <AlertTriangle
               aria-hidden="true"
@@ -242,7 +242,7 @@ export default function AssistantAnswer({
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3
             id={`${anchorPrefix}-sources-heading`}
-            className="text-xs font-semibold uppercase tracking-wide text-slate-300"
+            className="text-xs font-semibold text-slate-300"
           >
             Evidence and sources
           </h3>
@@ -261,7 +261,7 @@ export default function AssistantAnswer({
           <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
           <h3
             id={`${anchorPrefix}-limitations-heading`}
-            className="text-xs font-semibold uppercase tracking-wide text-slate-300"
+            className="text-xs font-semibold text-slate-300"
           >
             Limitations
           </h3>

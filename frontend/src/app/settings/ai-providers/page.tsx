@@ -140,7 +140,7 @@ function statusTone(value: boolean | null | undefined) {
 
 function StatusBadge({ value, label }: { value: boolean | null | undefined; label: string }) {
   return (
-    <span className={`inline-flex h-6 items-center rounded-sm border px-2 text-[11px] ${statusTone(value)}`}>
+    <span className={`inline-flex h-6 items-center rounded-sm border px-2 text-[12px] ${statusTone(value)}`}>
       {label}
     </span>
   );
@@ -542,7 +542,7 @@ export default function AiProvidersPage() {
 
         <EnterpriseSection title="Provider registry">
           <div className="-mx-4 -mb-4 overflow-hidden border-t border-slate-800">
-            <div className="grid grid-cols-12 gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className="grid grid-cols-12 gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2 text-[12px] font-semibold text-slate-400">
               <div className="col-span-4">Provider</div>
               <div className="col-span-2">Status</div>
               <div className="col-span-2">Model</div>
@@ -570,7 +570,7 @@ export default function AiProvidersPage() {
                       {healthIcon(providerHealth)}
                       <div className="min-w-0">
                         <div className="truncate font-semibold text-slate-100">{provider.display_name}</div>
-                        <div className="truncate text-[11px] text-slate-500">
+                        <div className="truncate text-[12px] text-slate-500">
                           {provider.key} · {provider.type}
                         </div>
                       </div>
@@ -591,26 +591,26 @@ export default function AiProvidersPage() {
                   </div>
 
                   <div className="col-span-6 md:col-span-2">
-                    <div className="text-[11px] text-slate-500">Health</div>
+                    <div className="text-[12px] text-slate-500">Health</div>
                     <div className="mt-1 text-xs text-slate-200">
                       {providerHealth?.safe_message ?? "Not checked"}
                     </div>
                     {providerHealth?.latency_ms !== null && providerHealth?.latency_ms !== undefined && (
-                      <div className="mt-1 text-[11px] text-slate-500">{providerHealth.latency_ms} ms</div>
+                      <div className="mt-1 text-[12px] text-slate-500">{providerHealth.latency_ms} ms</div>
                     )}
                   </div>
 
                   <div className="col-span-6 md:col-span-2">
-                    <div className="text-[11px] text-slate-500">Model</div>
+                    <div className="text-[12px] text-slate-500">Model</div>
                     <div className="mt-1 truncate text-xs text-slate-200">{provider.model || "-"}</div>
-                    <div className="mt-1 text-[11px] text-slate-500">
+                    <div className="mt-1 text-[12px] text-slate-500">
                       Base URL {provider.base_url_configured ? "configured" : "missing"}
                       {provider.api_key_configured !== null
                         ? ` · API key ${provider.api_key_configured ? "present" : "missing"}`
                         : ""}
                     </div>
                     {provider.type === "LOCAL_LLAMA_CPP" && (
-                      <div className="mt-2 space-y-1 text-[11px] text-slate-400">
+                      <div className="mt-2 space-y-1 text-[12px] text-slate-400">
                         <div className="truncate">API {runtime.api_base_url ?? provider.base_url ?? "-"}</div>
                         <div className="truncate">Router {llamaDetails?.router_base_url ?? runtime.router_base_url ?? "-"}</div>
                         <div className="truncate">Loaded {loadedModels.length ? loadedModels.join(", ") : "none"}</div>
@@ -619,9 +619,9 @@ export default function AiProvidersPage() {
                   </div>
 
                   <div className="col-span-8 md:col-span-2">
-                    <div className="text-[11px] text-slate-500">Redaction</div>
+                    <div className="text-[12px] text-slate-500">Redaction</div>
                     <div className="mt-1 text-xs font-medium text-slate-200">{provider.redaction_mode}</div>
-                    <div className="mt-1 line-clamp-2 text-[11px] text-slate-500">
+                    <div className="mt-1 line-clamp-2 text-[12px] text-slate-500">
                       {formatList(provider.feature_allowlist)}
                     </div>
                   </div>
@@ -637,7 +637,7 @@ export default function AiProvidersPage() {
                       {testingKey === provider.key ? "Testing" : "Test"}
                     </button>
                     {result && (
-                      <div className={`text-right text-[11px] ${result.success ? "text-emerald-300" : "text-rose-300"}`}>
+                      <div className={`text-right text-[12px] ${result.success ? "text-emerald-300" : "text-rose-300"}`}>
                         {result.safe_message}
                       </div>
                     )}
@@ -646,7 +646,7 @@ export default function AiProvidersPage() {
                         href={llamaDetails?.native_ui_url ?? runtime.native_ui_url ?? "#"}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200"
+                        className="inline-flex items-center gap-1 text-[12px] text-cyan-300 hover:text-cyan-200"
                       >
                         <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
                         Open llama.cpp native UI
@@ -663,7 +663,7 @@ export default function AiProvidersPage() {
                           <StatusBadge value={providerHealth?.reachable} label={providerHealth?.reachable ? "Reachable" : "Not reachable"} />
                         </div>
                       </div>
-                      <div className="grid gap-2 text-[11px] text-slate-400 md:grid-cols-3">
+                      <div className="grid gap-2 text-[12px] text-slate-400 md:grid-cols-3">
                         <div className="truncate">Configured models: {formatProfileModels(runtime.profile_models)}</div>
                         <div className="truncate">Router base: {llamaDetails?.router_base_url ?? runtime.router_base_url ?? "-"}</div>
                         <div className="truncate">Native UI: {llamaDetails?.native_ui_url ?? runtime.native_ui_url ?? "-"}</div>
@@ -675,14 +675,14 @@ export default function AiProvidersPage() {
                               <span className="truncate text-xs font-medium text-slate-200">{profile.profile}</span>
                               <StatusBadge value={profile.active} label={profile.status || (profile.active ? "loaded" : "idle")} />
                             </div>
-                            <div className="mt-1 truncate text-[11px] text-slate-500">{profile.model}</div>
-                            <div className="mt-1 text-[11px] text-slate-500">
+                            <div className="mt-1 truncate text-[12px] text-slate-500">{profile.model}</div>
+                            <div className="mt-1 text-[12px] text-slate-500">
                               {profile.available ? "Available" : "Unavailable"}
                             </div>
                           </div>
                         ))}
                         {!profileStatuses.length && (
-                          <div className="text-[11px] text-slate-500">No AI SOC llama.cpp profiles reported.</div>
+                          <div className="text-[12px] text-slate-500">No AI SOC llama.cpp profiles reported.</div>
                         )}
                       </div>
                     </div>
@@ -706,7 +706,7 @@ export default function AiProvidersPage() {
                           Enabled
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Base URL
                           <input
                             value={providerDrafts[provider.key].base_url}
@@ -720,7 +720,7 @@ export default function AiProvidersPage() {
                           />
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Model
                           <input
                             value={providerDrafts[provider.key].model}
@@ -734,7 +734,7 @@ export default function AiProvidersPage() {
                           />
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Timeout
                           <input
                             value={providerDrafts[provider.key].timeout_seconds}
@@ -748,7 +748,7 @@ export default function AiProvidersPage() {
                           />
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Max tokens
                           <input
                             value={providerDrafts[provider.key].max_tokens}
@@ -762,7 +762,7 @@ export default function AiProvidersPage() {
                           />
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Feature allowlist
                           <input
                             value={providerDrafts[provider.key].feature_allowlist}
@@ -776,7 +776,7 @@ export default function AiProvidersPage() {
                           />
                         </label>
 
-                        <label className="block text-[11px] text-slate-500">
+                        <label className="block text-[12px] text-slate-500">
                           Redaction
                           <select
                             value={providerDrafts[provider.key].redaction_mode}
@@ -852,17 +852,17 @@ export default function AiProvidersPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400">
+                <div className="grid grid-cols-3 gap-2 text-[12px] text-slate-400">
                   <div>
-                    <div className="uppercase tracking-wide text-slate-600">Context</div>
+                    <div className="text-slate-600">Context</div>
                     <div className="mt-1 text-slate-200">{profile.num_ctx}</div>
                   </div>
                   <div>
-                    <div className="uppercase tracking-wide text-slate-600">Timeout</div>
+                    <div className="text-slate-600">Timeout</div>
                     <div className="mt-1 text-slate-200">{profile.timeout_seconds}s</div>
                   </div>
                   <div>
-                    <div className="uppercase tracking-wide text-slate-600">Keep alive</div>
+                    <div className="text-slate-600">Keep alive</div>
                     <div className="mt-1 text-slate-200">{profile.keep_alive}</div>
                   </div>
                 </div>

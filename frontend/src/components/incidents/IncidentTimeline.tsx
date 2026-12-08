@@ -256,7 +256,7 @@ function SummaryCell({
 }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
         {icon}
         {label}
       </div>
@@ -267,7 +267,7 @@ function SummaryCell({
 
 function Chip({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`inline-flex h-5 max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 text-[10px] font-medium leading-none ${className}`}>
+    <span className={`inline-flex h-5 max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 text-[11px] font-medium leading-none ${className}`}>
       {children}
     </span>
   );
@@ -299,7 +299,7 @@ function TimelineEvent({ item }: { item: TimelineItem }) {
               <p className="mt-1 break-words text-xs leading-5 text-slate-400">{item.summary}</p>
             )}
           </div>
-          <div className="shrink-0 text-left text-[11px] leading-5 text-slate-500 md:text-right">
+          <div className="shrink-0 text-left text-[12px] leading-5 text-slate-500 md:text-right">
             <div>{formatTimestamp(item.timestamp)}</div>
             <div>{item.source_system ?? "unknown source"}</div>
           </div>
@@ -335,10 +335,10 @@ function TimelineEvent({ item }: { item: TimelineItem }) {
 
         {detailText && (
           <details className="mt-2 rounded-md border border-slate-800 bg-slate-900/70">
-            <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200">
+            <summary className="cursor-pointer px-2 py-1.5 text-[12px] font-medium text-slate-400 hover:text-slate-200">
               Details
             </summary>
-            <pre className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 text-[11px] leading-5 text-slate-300">
+            <pre className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 text-[12px] leading-5 text-slate-300">
               {detailText}
             </pre>
           </details>
@@ -438,11 +438,11 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
                 Advanced Incident Timeline
               </h2>
             </div>
-            <p className="mt-0.5 text-[11px] leading-4 text-slate-500">
+            <p className="mt-0.5 text-[12px] leading-4 text-slate-500">
               Unified incident, telemetry, AI, case and analyst activity from linked records.
             </p>
           </div>
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
+          <span className="shrink-0 text-[11px] text-cyan-300">
             {isOpen ? "Close" : "Open"}
           </span>
         </div>
@@ -550,7 +550,7 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
         )}
 
         {data && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
             <span>
               Showing {data.returned_count} of {data.filtered_count} matching events
             </span>
@@ -563,10 +563,10 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
 
         {data?.capabilities.unavailable_categories.length ? (
           <details className="rounded-md border border-slate-800 bg-slate-900/60">
-            <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200">
+            <summary className="cursor-pointer px-2 py-1.5 text-[12px] font-medium text-slate-400 hover:text-slate-200">
               Capability notes
             </summary>
-            <div className="grid gap-1 border-t border-slate-800 p-2 text-[11px] leading-4 text-slate-500 md:grid-cols-2">
+            <div className="grid gap-1 border-t border-slate-800 p-2 text-[12px] leading-4 text-slate-500 md:grid-cols-2">
               {data.capabilities.unavailable_categories.slice(0, 8).map((item) => (
                 <div key={item.category}>
                   <span className="font-medium text-slate-300">{categoryLabel(item.category)}:</span> {item.reason}

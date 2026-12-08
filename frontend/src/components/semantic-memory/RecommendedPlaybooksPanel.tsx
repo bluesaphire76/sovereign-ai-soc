@@ -94,10 +94,10 @@ export default function RecommendedPlaybooksPanel({
                 <BookOpen className="h-3.5 w-3.5 text-cyan-300" />
                 Recommended Playbooks
               </div>
-              <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusClass(status)}`}>
+              <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${statusClass(status)}`}>
                 {status}
               </span>
-              <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+              <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                 {recommendations.length} result{recommendations.length === 1 ? "" : "s"}
               </span>
             </div>
@@ -123,7 +123,7 @@ export default function RecommendedPlaybooksPanel({
         </div>
         {generationStatus !== "idle" ? (
           <p
-            className="mt-2 text-[11px] font-medium text-cyan-300"
+            className="mt-2 text-[12px] font-medium text-cyan-300"
             role="status"
           >
             {generationStatus.charAt(0).toUpperCase() +
@@ -164,23 +164,23 @@ export default function RecommendedPlaybooksPanel({
                     {item.title || sourceLabel(item.source)}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                       {categoryLabel(item.category)}
                     </span>
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                       Score {formatScore(item.score)}
                     </span>
                     {item.relevance_score !== undefined && item.relevance_score !== null ? (
-                      <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                      <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                         Relevance {item.relevance_score}
                       </span>
                     ) : null}
                     {item.chunk_index !== undefined && item.chunk_index !== null ? (
-                      <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                      <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                         Chunk {item.chunk_index}
                       </span>
                     ) : null}
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                       {sourceLabel(item.source)}
                     </span>
                   </div>
@@ -195,7 +195,7 @@ export default function RecommendedPlaybooksPanel({
 
               <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)_minmax(0,0.8fr)]">
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                     <BookOpen className="h-3 w-3 text-cyan-300" />
                     Why suggested
                   </div>
@@ -210,7 +210,7 @@ export default function RecommendedPlaybooksPanel({
                 </div>
 
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                     <CheckCircle2 className="h-3 w-3 text-emerald-300" />
                     Recommended checks
                   </div>
@@ -220,7 +220,7 @@ export default function RecommendedPlaybooksPanel({
                       "Review this playbook against deterministic evidence.",
                     ).slice(0, 4).map((check, checkIndex) => (
                       <li key={check} className="flex gap-2">
-                        <span className="mt-0.5 text-[10px] text-slate-500">
+                        <span className="mt-0.5 text-[11px] text-slate-500">
                           {checkIndex + 1}.
                         </span>
                         <span>{check}</span>
@@ -230,7 +230,7 @@ export default function RecommendedPlaybooksPanel({
                 </div>
 
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                     <MapPin className="h-3 w-3 text-cyan-300" />
                     Where to verify
                   </div>
@@ -238,7 +238,7 @@ export default function RecommendedPlaybooksPanel({
                     {compactList(item.gui_targets, "Current detail page").slice(0, 5).map((target) => (
                       <span
                         key={target}
-                        className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-300"
+                        className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-300"
                       >
                         {target}
                       </span>
@@ -248,7 +248,7 @@ export default function RecommendedPlaybooksPanel({
               </div>
 
               <div className="mt-3 border-t border-slate-800 pt-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <div className="text-[11px] font-semibold text-slate-500">
                   Supporting excerpt
                 </div>
                 <p className="mt-1 line-clamp-3 text-xs leading-5 text-slate-500">

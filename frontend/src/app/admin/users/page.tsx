@@ -332,7 +332,7 @@ export default function AdminUsersPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1080px] text-left text-xs">
-                <thead className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+                <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
                   <tr>
                     {["Username", "Display name", "Role", "Status", "Last login", "Actions"].map((label) => (
                       <th key={label} scope="col" className="px-2 py-2">
@@ -513,7 +513,7 @@ function Input({
 } & Pick<InputHTMLAttributes<HTMLInputElement>, "type" | "autoComplete" | "required" | "minLength">) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[10px] font-medium uppercase text-slate-500">{label}</span>
+      <span className="mb-1 block text-[11px] font-medium uppercase text-slate-500">{label}</span>
       <input
         {...props}
         value={value}

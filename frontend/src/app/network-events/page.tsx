@@ -78,9 +78,9 @@ type NetworkEventsSummary = {
 
 const EVENT_TYPES = ["", "alert", "dns", "http", "tls", "flow"];
 const NETWORK_BADGE_BASE =
-  "inline-flex h-5 w-fit items-center whitespace-nowrap rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide";
+  "inline-flex h-5 w-fit items-center whitespace-nowrap rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide";
 const COUNT_BADGE_BASE =
-  "inline-flex h-5 min-w-8 items-center justify-center rounded-sm border border-slate-700 bg-slate-950 px-2 font-mono text-[10px] font-semibold text-slate-300";
+  "inline-flex h-5 min-w-8 items-center justify-center rounded-sm border border-slate-700 bg-slate-950 px-2 font-mono text-[11px] font-semibold text-slate-300";
 function formatDate(value: string | null) {
   if (!value) return "—";
 
@@ -340,7 +340,7 @@ export default function NetworkEventsPage() {
             ) : (
               <div className="overflow-x-auto" role="region" aria-label="Network events" tabIndex={0}>
                 <table className="w-full min-w-[1120px] table-fixed text-left text-[12px]">
-                <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+                <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                   <tr>
                     <th className="w-[170px] px-2 py-2 font-semibold">Time</th>
                     <th className="w-[90px] px-2 py-2 font-semibold">Type</th>
@@ -354,7 +354,7 @@ export default function NetworkEventsPage() {
                 <tbody className="divide-y divide-slate-900">
                   {visibleEvents.map((item) => (
                     <tr key={item.id} className="align-top text-slate-300 hover:bg-slate-900/50">
-                      <td className="px-2 py-2 font-mono text-[10px] text-slate-500">
+                      <td className="px-2 py-2 font-mono text-[11px] text-slate-500">
                         {formatDate(item.event_timestamp)}
                       </td>
                       <td className="px-2 py-2">
@@ -362,11 +362,11 @@ export default function NetworkEventsPage() {
                           {item.event_type}
                         </span>
                       </td>
-                      <td className="px-2 py-2 font-mono text-[11px]">
+                      <td className="px-2 py-2 font-mono text-[12px]">
                         {compactValue(item.src_ip)}
                         {item.src_port ? <span className="text-slate-500">:{item.src_port}</span> : null}
                       </td>
-                      <td className="px-2 py-2 font-mono text-[11px]">
+                      <td className="px-2 py-2 font-mono text-[12px]">
                         {compactValue(item.dest_ip)}
                         {item.dest_port ? <span className="text-slate-500">:{item.dest_port}</span> : null}
                       </td>
@@ -382,7 +382,7 @@ export default function NetworkEventsPage() {
                         )}
                       </td>
                       <td className="px-2 py-2">
-                        <div className="font-mono text-[11px] text-slate-300">{compactValue(item.proto)}</div>
+                        <div className="font-mono text-[12px] text-slate-300">{compactValue(item.proto)}</div>
                         <div className="font-mono text-xs text-slate-500">{compactValue(item.app_proto)}</div>
                       </td>
                       <td className="px-2 py-2">
@@ -423,11 +423,11 @@ function DestinationRankedRow({ item }: { item: TopDestinationItem }) {
   return (
     <div className="rounded-sm border border-slate-800 bg-slate-950/80 px-3 py-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="truncate font-mono text-[11px] text-slate-300">{compactValue(item.dest_ip)}</span>
+        <span className="truncate font-mono text-[12px] text-slate-300">{compactValue(item.dest_ip)}</span>
         <span className={COUNT_BADGE_BASE}>{item.count}</span>
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] leading-4 text-slate-500">
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4 text-slate-500">
         <span>
           Country: <span className="text-slate-400">{country}</span>
         </span>

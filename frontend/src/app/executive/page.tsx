@@ -644,7 +644,7 @@ function ManagementActionQueue({ data }: { data: ExecutiveSummary }) {
                 <div className="min-w-0 text-xs leading-5 text-slate-300" title={item}>
                   <span className="line-clamp-2">{item}</span>
                 </div>
-                <div className="text-right text-[11px] text-slate-500">
+                <div className="text-right text-[12px] text-slate-500">
                   {action.metric}
                 </div>
               </div>
@@ -713,7 +713,7 @@ function ExposureMatrix({ rows }: { rows: ExposureRow[] }) {
       ) : (
         <div className="overflow-x-auto rounded-md border border-slate-800" role="region" aria-label="Exposure distribution" tabIndex={0}>
           <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
               <tr>
                 <th className="px-2 py-1.5">Category</th>
                 <th className="px-2 py-1.5">State</th>
@@ -826,7 +826,7 @@ function CasesQueue({ cases }: { cases: ExecutiveSummary["latest_cases"] }) {
       ) : (
         <div className="overflow-x-auto rounded-md border border-slate-800">
           <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
               <tr>
                 <th className="px-2 py-1.5">Case</th>
                 <th className="px-2 py-1.5">Status</th>
@@ -890,7 +890,7 @@ function HighRiskIncidentQueue({
       ) : (
         <div className="overflow-x-auto rounded-md border border-slate-800">
           <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
               <tr>
                 <th className="px-2 py-1.5">Incident</th>
                 <th className="px-2 py-1.5">Time</th>
@@ -998,7 +998,7 @@ function BriefCell({
 }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-1 break-words text-xs leading-5 text-slate-200">
@@ -1023,7 +1023,7 @@ function AssuranceRow({
 }) {
   return (
     <div className="grid gap-2 px-2.5 py-2 md:grid-cols-[150px_72px_minmax(0,1fr)]">
-      <div title={title} className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div title={title} className="truncate text-[11px] font-semibold text-slate-500">
         {title}
       </div>
       <div className="flex md:justify-end">
@@ -1033,7 +1033,7 @@ function AssuranceRow({
         <div className="truncate" title={detail}>
           {detail}
         </div>
-        <div className="truncate text-[11px] text-slate-500" title={meta}>
+        <div className="truncate text-[12px] text-slate-500" title={meta}>
           {meta}
         </div>
       </div>
@@ -1086,7 +1086,7 @@ function CompactField({
 }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-0.5 truncate text-xs font-semibold text-slate-200">
@@ -1108,10 +1108,10 @@ function DenseList({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
-        <h3 className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <h3 className="text-[11px] font-semibold text-slate-400">
           {title}
         </h3>
-        <span className="text-[10px] tabular-nums text-slate-500">{count}</span>
+        <span className="text-[11px] tabular-nums text-slate-500">{count}</span>
       </div>
       <div className="space-y-1.5">{children}</div>
     </div>
@@ -1135,7 +1135,7 @@ function ConsoleRow({
         <div className="truncate text-xs font-medium text-slate-200" title={title}>
           {title}
         </div>
-        <div className="truncate text-[11px] text-slate-500">{meta}</div>
+        <div className="truncate text-[12px] text-slate-500">{meta}</div>
       </div>
       <Badge tone={tone}>{value}</Badge>
     </div>

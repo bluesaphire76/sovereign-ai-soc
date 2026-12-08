@@ -38,7 +38,7 @@ export default function EnterprisePageHeader({
     <header
       className={cx(
         "flex flex-col gap-3 md:flex-row md:items-start md:justify-between",
-        density === "compact" ? "mb-4" : "mb-5",
+        density === "compact" ? "mb-5" : "mb-6",
         divided && "border-b border-slate-800 pb-4",
         className
       )}
@@ -47,7 +47,7 @@ export default function EnterprisePageHeader({
         {breadcrumbs && <div className="mb-2">{breadcrumbs}</div>}
 
         {(eyebrow || icon) && (
-          <div className="mb-1.5 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-cyan-300">
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
             {icon}
             {eyebrow}
           </div>
@@ -68,7 +68,7 @@ export default function EnterprisePageHeader({
         </div>
 
         {description && (
-          <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-400">
             {description}
           </p>
         )}

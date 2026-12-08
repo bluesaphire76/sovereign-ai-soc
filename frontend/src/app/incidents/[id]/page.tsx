@@ -1331,7 +1331,7 @@ function EmptyState({ label }: { label: string }) {
 function DenseField({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-slate-200">
@@ -1393,7 +1393,7 @@ function ExecutiveBrief({
           ))}
           {action && (
             <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-              <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="text-[11px] font-medium text-slate-500">
                 AI brief
               </div>
               <div className="mt-1 flex items-center">{action}</div>
@@ -1403,7 +1403,7 @@ function ExecutiveBrief({
       )}
 
       <details className="rounded-md border border-slate-800 bg-slate-950">
-        <summary className="cursor-pointer px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400 hover:text-cyan-200">
+        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold text-slate-400 hover:text-cyan-200">
           Full assessment detail
         </summary>
         <div className="max-h-64 space-y-1.5 overflow-auto border-t border-slate-800 p-2.5">
@@ -1541,10 +1541,10 @@ function ResponseBoard({
   return (
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="text-[11px] font-semibold text-slate-400">
           Response board
         </div>
-        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-950 px-2 text-[10px] leading-none text-slate-400">
+        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-950 px-2 text-[11px] leading-none text-slate-400">
           {sourceLabel}
         </span>
       </div>
@@ -1552,12 +1552,12 @@ function ResponseBoard({
       {(remediationLoading && structuredItems.length === 0) || remediationError ? (
         <div className="space-y-1.5 border-b border-slate-800 bg-slate-950 px-2.5 py-2">
           {remediationLoading && structuredItems.length === 0 && (
-            <div className="text-[11px] leading-4 text-cyan-200">
+            <div className="text-[12px] leading-4 text-cyan-200">
               Generating remediation intelligence...
             </div>
           )}
           {remediationError && (
-            <div className="text-[11px] leading-4 text-amber-300">
+            <div className="text-[12px] leading-4 text-amber-300">
               Remediation intelligence unavailable. Showing AI/context fallback.
             </div>
           )}
@@ -1568,10 +1568,10 @@ function ResponseBoard({
         {phases.map((phase) => (
           <div key={phase.key} className="min-h-32 bg-slate-950">
             <div className="border-b border-slate-800 px-2.5 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+              <div className="text-[11px] font-semibold text-emerald-300">
                 {phase.key}
               </div>
-              <div className="mt-0.5 text-[11px] leading-4 text-slate-500">
+              <div className="mt-0.5 text-[12px] leading-4 text-slate-500">
                 {phase.description}
               </div>
             </div>
@@ -1585,7 +1585,7 @@ function ResponseBoard({
                     <div className="text-xs font-semibold leading-5 text-slate-100">
                       {item.title}
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-400">
                       {item.children.join(" ") || "-"}
                     </div>
                   </div>
@@ -1651,7 +1651,7 @@ function RemediationDryRunPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Remediation dry-run
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1675,7 +1675,7 @@ function RemediationDryRunPanel({
 
       <div className="grid gap-px bg-slate-800 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Findings
           </div>
           {topFindings.length === 0 ? (
@@ -1688,11 +1688,11 @@ function RemediationDryRunPanel({
                     <Badge tone={toneForDryRunStatus(finding.status)}>{finding.status}</Badge>
                     <span className="text-xs font-semibold text-slate-100">{finding.title}</span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {finding.description}
                   </p>
                   {finding.recommendation && (
-                    <p className="mt-1 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 text-[12px] leading-4 text-cyan-200">
                       {finding.recommendation}
                     </p>
                   )}
@@ -1703,7 +1703,7 @@ function RemediationDryRunPanel({
         </div>
 
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Governance gates
           </div>
           <div className="space-y-1.5">
@@ -1715,7 +1715,7 @@ function RemediationDryRunPanel({
                   </Badge>
                   <span className="text-xs font-semibold text-slate-100">{gate.action_title}</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                <p className="mt-1 text-[12px] leading-4 text-slate-400">
                   {gate.approval_requirement}: {gate.reason}
                 </p>
               </div>
@@ -1724,11 +1724,11 @@ function RemediationDryRunPanel({
 
           {blockers.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-red-300">
+              <div className="text-[11px] font-semibold text-red-300">
                 Blockers
               </div>
               {blockers.map((blocker, index) => (
-                <div key={`${blocker}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${blocker}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {blocker}
                 </div>
               ))}
@@ -1736,11 +1736,11 @@ function RemediationDryRunPanel({
           )}
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Next safe steps
             </div>
             {dryRun.next_safe_steps.slice(0, 4).map((step) => (
-              <div key={step} className="text-[11px] leading-4 text-slate-300">
+              <div key={step} className="text-[12px] leading-4 text-slate-300">
                 {step}
               </div>
             ))}
@@ -1798,7 +1798,7 @@ function RollbackReadinessPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Rollback readiness
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1822,7 +1822,7 @@ function RollbackReadinessPanel({
 
       <div className="grid gap-px bg-slate-800 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Action readiness
           </div>
           {actions.length === 0 ? (
@@ -1840,17 +1840,17 @@ function RollbackReadinessPanel({
                     </Badge>
                     <span className="text-xs font-semibold text-slate-100">{action.title}</span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {action.action_type} · rollback {action.rollback_available ? "available for review" : "not ready"}
                     {action.approval_required ? " · approval required" : ""}
                   </p>
                   {action.rollback_steps[0] && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-cyan-200">
                       {action.rollback_steps[0]}
                     </p>
                   )}
                   {action.validation_steps[0] && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-400">
                       Validation: {action.validation_steps[0]}
                     </p>
                   )}
@@ -1863,11 +1863,11 @@ function RollbackReadinessPanel({
         <div className="space-y-2 bg-slate-950 p-2.5">
           {blockers.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-red-300">
+              <div className="text-[11px] font-semibold text-red-300">
                 Blockers
               </div>
               {blockers.map((blocker, index) => (
-                <div key={`${blocker}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${blocker}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {blocker}
                 </div>
               ))}
@@ -1876,11 +1876,11 @@ function RollbackReadinessPanel({
 
           {warnings.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-300">
+              <div className="text-[11px] font-semibold text-orange-300">
                 Warnings
               </div>
               {warnings.map((warning, index) => (
-                <div key={`${warning}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${warning}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {warning}
                 </div>
               ))}
@@ -1888,11 +1888,11 @@ function RollbackReadinessPanel({
           )}
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Notes
             </div>
             {readiness.notes.slice(0, 3).map((note) => (
-              <div key={note} className="text-[11px] leading-4 text-slate-300">
+              <div key={note} className="text-[12px] leading-4 text-slate-300">
                 {note}
               </div>
             ))}
@@ -1948,7 +1948,7 @@ function RemediationAuditTrailPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Remediation audit trail
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1988,13 +1988,13 @@ function RemediationAuditTrailPanel({
                       {record.event_type}
                     </span>
                   </div>
-                  <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">
+                  <div className="mt-1 text-[11px] text-slate-500">
                     {formatTimestamp(record.timestamp)} · {record.actor} · {record.actor_role}
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-300">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-300">
                     {record.summary}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
+                  <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-500">
                     {record.rationale}
                   </p>
                 </div>
@@ -2011,11 +2011,11 @@ function RemediationAuditTrailPanel({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Notes
             </div>
             {auditTrail.notes.slice(0, 3).map((note) => (
-              <div key={note} className="text-[11px] leading-4 text-slate-300">
+              <div key={note} className="text-[12px] leading-4 text-slate-300">
                 {note}
               </div>
             ))}
@@ -2046,16 +2046,16 @@ function AnalystNotesPanel({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="text-[11px] font-semibold text-slate-500">
           Investigation rationale
         </div>
-        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-900 px-2 text-[10px] leading-none text-slate-400">
+        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-900 px-2 text-[11px] leading-none text-slate-400">
           {notes.length} notes
         </span>
       </div>
 
       {isViewer && (
-        <p className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-[11px] leading-4 text-slate-500">
+        <p className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-[12px] leading-4 text-slate-500">
           Read-only access: your role can review existing analyst notes but cannot add new notes.
         </p>
       )}
@@ -2085,7 +2085,7 @@ function AnalystNotesPanel({
         <div className="max-h-48 divide-y divide-slate-800 overflow-auto rounded-md border border-slate-800 bg-slate-950">
           {notes.map((note) => (
             <div key={note.id} className="px-2.5 py-2">
-              <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">
+              <div className="mb-1 text-[11px] text-slate-500">
                 {formatTimestamp(note.created_at)} · {note.created_by ?? "local_analyst"}
               </div>
               <p className="whitespace-pre-wrap text-xs leading-5 text-slate-200">{note.note}</p>
@@ -2113,17 +2113,17 @@ function GovernanceList({
 
   return (
     <div className="rounded-md border border-slate-800 bg-slate-950">
-      <div className={`border-b border-slate-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide ${classes.text}`}>
+      <div className={`border-b border-slate-800 px-2.5 py-1.5 text-[11px] font-semibold ${classes.text}`}>
         {title}
       </div>
       {values.length === 0 ? (
-        <div className="px-2.5 py-2 text-[11px] leading-4 text-slate-500">
+        <div className="px-2.5 py-2 text-[12px] leading-4 text-slate-500">
           {emptyLabel}
         </div>
       ) : (
         <div className="divide-y divide-slate-800">
           {values.map((item, index) => (
-            <div key={`${title}-${item}-${index}`} className="px-2.5 py-2 text-[11px] leading-4 text-slate-300">
+            <div key={`${title}-${item}-${index}`} className="px-2.5 py-2 text-[12px] leading-4 text-slate-300">
               {item}
             </div>
           ))}
@@ -2173,7 +2173,7 @@ function AIGovernancePanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             AI Governance
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -2304,7 +2304,7 @@ function ReplaySimulationPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Replay Simulation
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -2329,13 +2329,13 @@ function ReplaySimulationPanel({
 
       <div className="grid gap-px bg-slate-800 xl:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Phase timeline
           </div>
           <div className="divide-y divide-slate-800 rounded-md border border-slate-800">
             {replay.timeline.map((entry) => (
               <div key={`${entry.step}-${entry.phase}`} className="grid grid-cols-[2rem_1fr] gap-2 px-2.5 py-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-sm border border-slate-700 bg-slate-900 text-[10px] font-semibold text-slate-300">
+                <div className="flex h-6 w-6 items-center justify-center rounded-sm border border-slate-700 bg-slate-900 text-[11px] font-semibold text-slate-300">
                   {entry.step}
                 </div>
                 <div className="min-w-0">
@@ -2345,14 +2345,14 @@ function ReplaySimulationPanel({
                       {entry.title}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-500">
+                  <div className="mt-0.5 text-[11px] text-slate-500">
                     {entry.phase.replaceAll("_", " ")}
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {entry.description}
                   </p>
                   {entry.policy_notes.length > 0 && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-cyan-200">
                       {entry.policy_notes.join(" ")}
                     </p>
                   )}
@@ -2363,7 +2363,7 @@ function ReplaySimulationPanel({
         </div>
 
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Proposed action replay
           </div>
           {replay.proposed_actions.length === 0 ? (
@@ -2412,10 +2412,10 @@ function ReplaySimulationPanel({
                     <div className="mt-1 text-xs font-semibold text-slate-100">
                       {action.title}
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-4 text-slate-400">
+                    <div className="mt-0.5 text-[12px] leading-4 text-slate-400">
                       {action.action_type} · rollback {action.rollback_status} · governance {action.governance_status}
                     </div>
-                    <div className="mt-1 text-[11px] leading-4 text-slate-500">
+                    <div className="mt-1 text-[12px] leading-4 text-slate-500">
                       {action.controlled_execution_supported
                         ? `${action.execution_label ?? "Internal workflow action"} · ${action.controlled_action_type ?? "ALLOWLISTED"} · gate ${gateStatus}`
                         : action.unsupported_reason ?? "Requires external connector or playbook integration."}
@@ -2423,7 +2423,7 @@ function ReplaySimulationPanel({
 
                     {action.controlled_execution_supported && (
                       <div className="mt-2 space-y-1.5 rounded-md border border-slate-800 bg-slate-950 p-2">
-                        <label className="flex items-start gap-2 text-[11px] leading-4 text-slate-400">
+                        <label className="flex items-start gap-2 text-[12px] leading-4 text-slate-400">
                           <input
                             type="checkbox"
                             className="mt-0.5 h-3.5 w-3.5 rounded border-slate-700 bg-slate-950"
@@ -2450,7 +2450,7 @@ function ReplaySimulationPanel({
                             {loadingAction ? "Recording..." : "Execute approved action"}
                           </CommandButton>
                           {!canOperate && (
-                            <span className="text-[11px] leading-4 text-slate-500">
+                            <span className="text-[12px] leading-4 text-slate-500">
                               Read-only role cannot execute workflow actions.
                             </span>
                           )}
@@ -2459,7 +2459,7 @@ function ReplaySimulationPanel({
                     )}
 
                     {actionResult && (
-                      <div className="mt-2 rounded-md border border-emerald-900/60 bg-emerald-950/20 p-2 text-[11px] leading-4 text-emerald-200">
+                      <div className="mt-2 rounded-md border border-emerald-900/60 bg-emerald-950/20 p-2 text-[12px] leading-4 text-emerald-200">
                         <div className="font-semibold">{actionResult.status}</div>
                         <div className="mt-0.5">{actionResult.summary}</div>
                         <div className="mt-0.5 text-emerald-300">
@@ -2474,7 +2474,7 @@ function ReplaySimulationPanel({
           )}
 
           {executionError && (
-            <div className="rounded-md border border-amber-900/70 bg-amber-950/20 px-2.5 py-2 text-[11px] leading-4 text-amber-300">
+            <div className="rounded-md border border-amber-900/70 bg-amber-950/20 px-2.5 py-2 text-[12px] leading-4 text-amber-300">
               {executionError}
             </div>
           )}
@@ -2501,15 +2501,15 @@ function ReplaySimulationPanel({
           )}
 
           <div className="rounded-md border border-slate-800 bg-slate-900/50 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Final recommendation
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-300">
+            <p className="mt-1 text-[12px] leading-4 text-slate-300">
               {replay.final_recommendation}
             </p>
           </div>
 
-          <div className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2 text-[11px] leading-4 text-slate-500">
+          <div className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2 text-[12px] leading-4 text-slate-500">
             {replay.notes.slice(0, 4).join(" ")}
           </div>
         </div>
@@ -2574,7 +2574,7 @@ function CorrelationConsole({
       <div className="rounded-md border border-slate-800 bg-slate-950 px-3 py-2">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+            <div className="text-[11px] font-semibold text-cyan-300">
               Why this became an incident
             </div>
             <p className="mt-1 text-xs leading-5 text-slate-300">
@@ -2604,7 +2604,7 @@ function CorrelationConsole({
 
       <div className="grid gap-2 xl:grid-cols-[1.05fr_0.95fr]">
         <div className="rounded-md border border-slate-800 bg-slate-950">
-          <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+          <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
             Correlation event sequence
           </div>
           <div className="divide-y divide-slate-800">
@@ -2615,7 +2615,7 @@ function CorrelationConsole({
             ) : (
               timelineEvents.map((event, index) => (
                 <div key={`${event.relationship}-${event.id ?? index}`} className="grid grid-cols-[82px_1fr] gap-2 px-2.5 py-2">
-                  <div className="text-[10px] leading-4 text-slate-500">
+                  <div className="text-[11px] leading-4 text-slate-500">
                     {event.relationship === "current" ? "Current" : "Related"}
                     <div className="mt-0.5 h-full border-l border-slate-800 pl-2 text-slate-600">
                       {index + 1}
@@ -2635,24 +2635,24 @@ function CorrelationConsole({
                           Related signal
                         </span>
                       )}
-                      <span className="shrink-0 text-[10px] text-slate-500">
+                      <span className="shrink-0 text-[11px] text-slate-500">
                         risk {event.risk_score ?? 0}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-slate-500">
                       {shortTimestamp(event.timestamp)}
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-300">
+                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-300">
                       {event.rule ?? "-"}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         {event.agent ?? "unknown host"}
                       </span>
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         level {event.level ?? "-"}
                       </span>
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         corr {event.correlation_score ?? 0}
                       </span>
                     </div>
@@ -2671,11 +2671,11 @@ function CorrelationConsole({
                   <div className="truncate text-xs font-semibold text-cyan-300">
                     {formatCorrelationLabel(name)}
                   </div>
-                  <span className="min-w-10 text-right text-[11px] text-slate-500">
+                  <span className="min-w-10 text-right text-[12px] text-slate-500">
                     w {pattern.weight ?? 0}
                   </span>
                 </div>
-                <div className="line-clamp-2 text-[11px] leading-4 text-slate-400">
+                <div className="line-clamp-2 text-[12px] leading-4 text-slate-400">
                   {(pattern.keywords ?? []).join(", ") || "No keywords recorded."}
                 </div>
               </div>
@@ -2689,15 +2689,15 @@ function CorrelationConsole({
                   <div className="truncate text-xs font-semibold text-cyan-300">
                     {chain.name ?? "Unnamed chain"}
                   </div>
-                  <span className="min-w-8 text-right text-[11px] text-slate-500">
+                  <span className="min-w-8 text-right text-[12px] text-slate-500">
                     +{chain.score_bonus ?? 0}
                   </span>
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-400">
                   {chain.reason ?? "No explanation available."}
                 </div>
                 {chain.correlation_type && (
-                  <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-600">
+                  <div className="mt-1 text-[11px] text-slate-600">
                     {formatCorrelationLabel(chain.correlation_type)}
                   </div>
                 )}
@@ -2708,7 +2708,7 @@ function CorrelationConsole({
       </div>
 
       <div className="rounded-md border border-slate-800 bg-slate-950">
-        <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+        <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
           Related alerts / incidents
         </div>
         {relatedCorrelationEvents.length === 0 ? (
@@ -2735,14 +2735,14 @@ function CorrelationConsole({
                   <div className="truncate text-xs text-slate-300">
                     {event.rule ?? "-"}
                   </div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500">
                     {event.agent ?? "unknown host"} · {shortTimestamp(event.timestamp)}
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   risk {event.risk_score ?? 0}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   corr {event.correlation_score ?? 0}
                 </div>
               </div>
@@ -2778,7 +2778,7 @@ function DenseList({
 
   return (
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
-      <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+      <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
         {title}
       </div>
       {!hasChildren ? (
@@ -2805,15 +2805,15 @@ function AuditTrail({ auditEvents }: { auditEvents: AuditEvent[] }) {
             <div className="truncate text-xs font-semibold text-slate-200">
               {event.event_type}
             </div>
-            <div className="shrink-0 text-right text-[10px] text-slate-500">
+            <div className="shrink-0 text-right text-[11px] text-slate-500">
               {formatTimestamp(event.created_at)}
             </div>
           </div>
-          <div className="mt-1 line-clamp-1 text-[11px] text-slate-400">
+          <div className="mt-1 line-clamp-1 text-[12px] text-slate-400">
             {event.old_value ?? "-"} -&gt; {event.new_value ?? "-"}
           </div>
           {event.comment && (
-            <div className="mt-1 line-clamp-2 rounded-sm bg-slate-900 px-2 py-1 text-[11px] text-slate-300">
+            <div className="mt-1 line-clamp-2 rounded-sm bg-slate-900 px-2 py-1 text-[12px] text-slate-300">
               {event.comment}
             </div>
           )}
@@ -2834,7 +2834,7 @@ function EvidenceBlock({
 }) {
   return (
     <details open={defaultOpen} className="rounded-md border border-slate-800 bg-slate-950">
-      <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500 hover:text-cyan-200">
+      <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-slate-500 hover:text-cyan-200">
         {title}
       </summary>
       <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-slate-800 p-3 text-xs leading-5 text-slate-300">
@@ -2895,7 +2895,7 @@ function NetworkEvidencePanel({
             <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-[11px] font-semibold text-slate-500">
                     Matched IPs
                   </p>
                   <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -2904,7 +2904,7 @@ function NetworkEvidencePanel({
                 </div>
 
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-[11px] font-semibold text-slate-500">
                     Matched hosts
                   </p>
                   <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -2924,7 +2924,7 @@ function NetworkEvidencePanel({
           ) : (
             <div className="overflow-x-auto rounded-sm border border-slate-800">
               <table className="min-w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Time</th>
                     <th className="px-3 py-2">Type</th>
@@ -3013,7 +3013,7 @@ function DnsEvidencePanel({
           <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[11px] font-semibold text-slate-500">
                   Matched agents
                 </p>
                 <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -3022,7 +3022,7 @@ function DnsEvidencePanel({
               </div>
 
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[11px] font-semibold text-slate-500">
                   Matched client IPs
                 </p>
                 <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -3031,7 +3031,7 @@ function DnsEvidencePanel({
               </div>
             </div>
 
-            <p className="mt-2 text-[10px] text-slate-500">
+            <p className="mt-2 text-[11px] text-slate-500">
               {evidence.reason.replaceAll("_", " ")}
             </p>
           </div>
@@ -3041,10 +3041,10 @@ function DnsEvidencePanel({
               {evidence.summary.query_types.map((item) => (
                 <span
                   key={item.query_type ?? "unknown"}
-                  className={`inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}
+                  className={`inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}
                 >
                   {item.query_type ?? "UNKNOWN"}
-                  <span className="font-mono text-[10px] opacity-80">{item.count}</span>
+                  <span className="font-mono text-[11px] opacity-80">{item.count}</span>
                 </span>
               ))}
             </div>
@@ -3057,7 +3057,7 @@ function DnsEvidencePanel({
           ) : (
             <div className="overflow-x-auto rounded-sm border border-slate-800">
               <table className="min-w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Time</th>
                     <th className="px-3 py-2">Type</th>
@@ -3074,7 +3074,7 @@ function DnsEvidencePanel({
                         {formatDnsEvidenceTimestamp(item.event_timestamp)}
                       </td>
                       <td className="px-3 py-2">
-                        <span className={`inline-flex h-5 items-center rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}>
+                        <span className={`inline-flex h-5 items-center rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}>
                           {item.query_type ?? "UNKNOWN"}
                         </span>
                       </td>
@@ -3131,10 +3131,10 @@ function CompactDisclosure({
               <span>{title}</span>
             </div>
             {description && (
-              <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{description}</p>
+              <p className="mt-0.5 text-[12px] leading-4 text-slate-500">{description}</p>
             )}
           </div>
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
+          <span className="shrink-0 text-[11px] text-cyan-300">
             {isOpen ? "Close" : "Open"}
           </span>
         </div>
@@ -3364,7 +3364,7 @@ function IncidentCommandCenterRefoundation({
               </EnterpriseButton>
             </div>
             {!canOperate ? (
-              <p className="mt-2 text-[11px] leading-4 text-slate-500">
+              <p className="mt-2 text-[12px] leading-4 text-slate-500">
                 Lifecycle updates are read-only for this role.
               </p>
             ) : null}
@@ -3388,7 +3388,7 @@ function IncidentCommandCenterRefoundation({
 
       <section aria-labelledby="incident-why-heading" className="space-y-3">
         <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-why-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
+          <h2 id="incident-why-heading" className="text-sm font-semibold text-slate-200">
             Why it matters
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -3416,7 +3416,7 @@ function IncidentCommandCenterRefoundation({
 
       <section aria-labelledby="incident-investigation-heading" className="space-y-3">
         <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-investigation-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
+          <h2 id="incident-investigation-heading" className="text-sm font-semibold text-slate-200">
             Investigation
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -3490,7 +3490,7 @@ function IncidentCommandCenterRefoundation({
 
       <section aria-labelledby="incident-ai-heading" className="space-y-3">
         <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-ai-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
+          <h2 id="incident-ai-heading" className="text-sm font-semibold text-slate-200">
             AI analysis
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -3638,7 +3638,7 @@ function IncidentCommandCenterRefoundation({
 
       <section aria-labelledby="incident-response-heading" className="space-y-3">
         <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-response-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
+          <h2 id="incident-response-heading" className="text-sm font-semibold text-slate-200">
             Actions & response
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -3668,7 +3668,7 @@ function IncidentCommandCenterRefoundation({
         >
           <div className="space-y-3">
             <div className="rounded-md border border-slate-800 bg-slate-950 p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="text-[11px] font-semibold text-slate-500">
                 Remediation objective
               </div>
               <p className="mt-1 text-sm leading-6 text-slate-300">{planObjective}</p>

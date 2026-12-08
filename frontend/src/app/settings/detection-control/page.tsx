@@ -1600,7 +1600,7 @@ function VersionGovernancePanel({
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]">
         <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="mb-2 text-xs font-medium text-slate-500">
             Active Configuration
           </div>
 
@@ -1654,7 +1654,7 @@ function VersionGovernancePanel({
             </EnterpriseButton>
           </div>
 
-          <div className="mt-2 text-[11px] text-slate-500">
+          <div className="mt-2 text-[12px] text-slate-500">
             Proposed entries in this domain: {proposedCount}
           </div>
         </div>
@@ -1704,15 +1704,15 @@ function ConfigValidationPanel({ result }: { result: ConfigValidationResult | nu
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="text-xs font-medium text-slate-500">
           Validation
         </div>
-        <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${statusTone(!result.valid ? "ERROR" : result.warnings.length ? "WARNING" : result.severity)}`}>
+        <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${statusTone(!result.valid ? "ERROR" : result.warnings.length ? "WARNING" : result.severity)}`}>
           {result.valid ? "valid" : "blocked"} / {result.severity}
         </span>
       </div>
 
-      <div className="mb-2 text-[11px] text-slate-500">
+      <div className="mb-2 text-[12px] text-slate-500">
         {result.requires_restart
           ? `Restart required: ${result.affected_services.join(", ")}`
           : "No restart flagged"}
@@ -1744,7 +1744,7 @@ function ConfigDiffPanel({ diff }: { diff: ConfigDiff | null }) {
 
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-      <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <div className="mb-2 text-xs font-medium text-slate-500">
         Diff Preview
       </div>
 
@@ -1754,7 +1754,7 @@ function ConfigDiffPanel({ diff }: { diff: ConfigDiff | null }) {
         <DiffCount label="Modified" value={diff.summary.modified_count} />
       </div>
 
-      <div className="max-h-40 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[11px] text-slate-400">
+      <div className="max-h-40 overflow-auto rounded-md border border-slate-800 bg-slate-900 p-2 text-[12px] text-slate-400">
         {diff.summary.added_count + diff.summary.removed_count + diff.summary.modified_count > 0 ? (
           <div className="space-y-2.5">
             {diff.added.length > 0 && (
@@ -1780,7 +1780,7 @@ function ConfigDiffPanel({ diff }: { diff: ConfigDiff | null }) {
       </div>
       <details className="mt-2 text-xs text-slate-400">
         <summary className={`cursor-pointer ${SOC_CONTROL_CLASSES.focus}`}>Raw diff / technical changes</summary>
-        <pre className="mt-2 max-h-72 overflow-auto text-[11px]">{JSON.stringify(diff, null, 2)}</pre>
+        <pre className="mt-2 max-h-72 overflow-auto text-[12px]">{JSON.stringify(diff, null, 2)}</pre>
       </details>
     </div>
   );
@@ -1811,7 +1811,7 @@ function diffItemLabel(item: Record<string, unknown>) {
 function DiffCount({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md border border-slate-800 bg-slate-900 p-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-[12px] text-slate-500">{label}</div>
       <div className="mt-1 text-sm font-semibold text-slate-100">{value}</div>
     </div>
   );
@@ -1953,12 +1953,12 @@ function VersionHistoryTable({
 }) {
   return (
     <div className="mt-3 overflow-hidden rounded-lg border border-slate-800">
-      <div className="border-b border-slate-800 bg-slate-950 px-3 py-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <div className="border-b border-slate-800 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-500">
         Version History
       </div>
       <div className="max-h-[220px] overflow-auto">
         <table className="w-full min-w-[1040px] divide-y divide-slate-800 text-left text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-950 text-[11px] uppercase tracking-wide text-slate-500">
+          <thead className="sticky top-0 z-10 bg-slate-950 text-[12px] text-slate-500">
             <tr>
               <th className="px-3 py-2">Version</th>
               <th className="px-3 py-2">Status</th>
@@ -1981,7 +1981,7 @@ function VersionHistoryTable({
                 <tr key={version.id} className="align-top hover:bg-slate-800/40">
                   <td className="px-3 py-2 text-slate-200">v{version.version_number}</td>
                   <td className="px-3 py-2">
-                    <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${statusTone(version.status)}`}>
+                    <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${statusTone(version.status)}`}>
                       {version.status}
                     </span>
                   </td>
@@ -2062,7 +2062,7 @@ function ManagedRulesTable({
     <div className="overflow-hidden rounded-lg border border-slate-800">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1040px] divide-y divide-slate-800 text-left text-xs">
-          <thead className="bg-slate-950 text-[11px] uppercase tracking-wide text-slate-500">
+          <thead className="bg-slate-950 text-[12px] text-slate-500">
             <tr>
               <th className="px-3 py-2">Type</th>
               <th className="px-3 py-2">Name</th>
@@ -2082,7 +2082,7 @@ function ManagedRulesTable({
                   <div className="font-medium text-slate-100">{rule.name}</div>
                   <div className="mt-1 leading-5 text-slate-500">{rule.reason}</div>
                   {rule.requires_apply && (
-                    <div className="mt-1 text-[11px] text-amber-300">
+                    <div className="mt-1 text-[12px] text-amber-300">
                       Apply required: {rule.affected_service || "service policy"}
                     </div>
                   )}
@@ -2095,7 +2095,7 @@ function ManagedRulesTable({
                 </td>
                 <td className="px-3 py-2">
                   <div className="mb-1 text-slate-300">{rule.enabled ? "enabled" : "disabled"}</div>
-                  <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${statusTone(rule.status)}`}>
+                  <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${statusTone(rule.status)}`}>
                     {rule.status}
                   </span>
                 </td>
@@ -2223,7 +2223,7 @@ function DetectionSemanticContextList({
     <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="text-xs font-semibold text-slate-100">{title}</div>
-        <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+        <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
           {items.length}
         </span>
       </div>
@@ -2241,16 +2241,16 @@ function DetectionSemanticContextList({
                 {detectionSemanticItemTitle(item)}
               </div>
               <div className="mt-1 flex flex-wrap gap-1">
-                <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                   {item.source_type.replaceAll("_", " ")}
                 </span>
-                <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+                <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
                   Score {formatSemanticScore(item.score)}
                 </span>
                 {detectionSemanticItemMeta(item).map((value) => (
                   <span
                     key={value}
-                    className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400"
+                    className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400"
                   >
                     {value}
                   </span>
@@ -2297,7 +2297,7 @@ function DetectionControlSemanticContextPanel({
               <Bot className="h-3.5 w-3.5 text-cyan-300" />
               Semantic Tuning Context / Advisory
             </div>
-            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusClass}`}>
+            <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${statusClass}`}>
               {status}
             </span>
           </div>
@@ -2329,7 +2329,7 @@ function DetectionControlSemanticContextPanel({
         <>
           <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
             <div className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">
+              <div className="text-[9px] text-slate-500">
                 Detection controls
               </div>
               <div className="text-sm font-semibold text-slate-100">
@@ -2337,7 +2337,7 @@ function DetectionControlSemanticContextPanel({
               </div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">
+              <div className="text-[9px] text-slate-500">
                 Case closures
               </div>
               <div className="text-sm font-semibold text-slate-100">
@@ -2345,7 +2345,7 @@ function DetectionControlSemanticContextPanel({
               </div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">
+              <div className="text-[9px] text-slate-500">
                 Historical incidents
               </div>
               <div className="text-sm font-semibold text-slate-100">
@@ -2353,7 +2353,7 @@ function DetectionControlSemanticContextPanel({
               </div>
             </div>
             <div className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Playbooks</div>
+              <div className="text-[9px] text-slate-500">Playbooks</div>
               <div className="text-sm font-semibold text-slate-100">
                 {context.related_playbooks.length}
               </div>
@@ -2575,7 +2575,7 @@ function ValidationPanel({ result }: { result: ValidationResult | null }) {
     <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-100">Validation Result</h2>
-        <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${statusTone(!result.valid ? "ERROR" : result.warnings.length ? "WARNING" : result.severity)}`}>
+        <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${statusTone(!result.valid ? "ERROR" : result.warnings.length ? "WARNING" : result.severity)}`}>
           {result.valid ? "valid" : "invalid"} / {result.severity}
         </span>
       </div>
@@ -2636,7 +2636,7 @@ function InventoryTable({
     <div className="overflow-hidden rounded-lg border border-slate-800">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1040px] divide-y divide-slate-800 text-left text-xs">
-          <thead className="bg-slate-950 text-[11px] uppercase tracking-wide text-slate-500">
+          <thead className="bg-slate-950 text-[12px] text-slate-500">
             <tr>
               <th className="px-3 py-2">Name</th>
               <th className="px-3 py-2">Source</th>
@@ -2663,7 +2663,7 @@ function InventoryTable({
                     <div className="mt-1 leading-5 text-slate-600">{item.reason}</div>
                   </td>
                   <td className="px-3 py-2">
-                    <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${sourceTone(item.source)}`}>
+                    <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${sourceTone(item.source)}`}>
                       {item.source}
                     </span>
                   </td>
@@ -2678,11 +2678,11 @@ function InventoryTable({
                     </div>
                   </td>
                   <td className="px-3 py-2">
-                    <span className={`inline-flex rounded-md border px-2 py-1 text-[11px] ${statusTone(status)}`}>
+                    <span className={`inline-flex rounded-md border px-2 py-1 text-[12px] ${statusTone(status)}`}>
                       {status}
                     </span>
                     {validationStatus && (
-                      <div className="mt-1 text-[11px] text-slate-500">
+                      <div className="mt-1 text-[12px] text-slate-500">
                         validation: {validationStatus}
                       </div>
                     )}

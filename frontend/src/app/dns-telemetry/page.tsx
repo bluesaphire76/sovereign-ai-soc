@@ -64,9 +64,9 @@ type DnsEventsSummary = {
 
 const QUERY_TYPES = ["", "A", "AAAA", "HTTPS", "CNAME", "MX", "TXT", "SRV", "PTR"];
 const DNS_BADGE_BASE =
-  "inline-flex h-5 w-fit items-center whitespace-nowrap rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide";
+  "inline-flex h-5 w-fit items-center whitespace-nowrap rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide";
 const COUNT_BADGE_BASE =
-  "inline-flex h-5 min-w-8 items-center justify-center rounded-sm border border-slate-700 bg-slate-950 px-2 font-mono text-[10px] font-semibold text-slate-300";
+  "inline-flex h-5 min-w-8 items-center justify-center rounded-sm border border-slate-700 bg-slate-950 px-2 font-mono text-[11px] font-semibold text-slate-300";
 function formatDate(value: string | null | undefined) {
   if (!value) return "—";
 
@@ -319,7 +319,7 @@ export default function DnsTelemetryPage() {
                   ) : (
                     <div className="overflow-x-auto" role="region" aria-label="DNS events" tabIndex={0}>
                       <table className="w-full min-w-[850px] table-fixed text-left text-xs">
-                        <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wide text-slate-500">
+                        <thead className="border-b border-slate-800 text-[11px] text-slate-500">
                           <tr>
                             <th className="px-2 py-2 font-medium">Time</th>
                             <th className="px-2 py-2 font-medium">Client</th>
@@ -339,15 +339,15 @@ export default function DnsTelemetryPage() {
                                 <div className="font-medium text-slate-200">
                                   {compactValue(item.agent_name)}
                                 </div>
-                                <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                                <div className="mt-0.5 font-mono text-[11px] text-slate-500">
                                   {compactValue(item.client_ip)}
                                 </div>
                               </td>
                               <td className="max-w-[360px] px-2 py-2">
-                                <div className="truncate font-mono text-[11px] text-cyan-100" title={item.query_name ?? ""}>
+                                <div className="truncate font-mono text-[12px] text-cyan-100" title={item.query_name ?? ""}>
                                   {compactValue(item.query_name)}
                                 </div>
-                                <div className="mt-0.5 truncate text-[10px] text-slate-500" title={item.raw_line ?? ""}>
+                                <div className="mt-0.5 truncate text-[11px] text-slate-500" title={item.raw_line ?? ""}>
                                   {compactValue(item.raw_line)}
                                 </div>
                               </td>
@@ -356,12 +356,12 @@ export default function DnsTelemetryPage() {
                                   {item.query_type ?? "UNKNOWN"}
                                 </span>
                               </td>
-                              <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-slate-300">
+                              <td className="whitespace-nowrap px-2 py-2 font-mono text-[12px] text-slate-300">
                                 {compactValue(item.resolver_ip)}
                               </td>
                               <td className="px-2 py-2">
                                 <div className="text-slate-300">{compactValue(item.source)}</div>
-                                <div className="mt-0.5 text-[10px] text-slate-500">
+                                <div className="mt-0.5 text-[11px] text-slate-500">
                                   {compactValue(item.collector)}
                                 </div>
                               </td>
@@ -384,7 +384,7 @@ export default function DnsTelemetryPage() {
                           className="flex items-center justify-between gap-2 rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5"
                         >
                           <span
-                            className="truncate font-mono text-[11px] text-slate-300"
+                            className="truncate font-mono text-[12px] text-slate-300"
                             title={item.query_name ?? ""}
                           >
                             {item.query_name ?? "unknown"}

@@ -509,7 +509,7 @@ function KanbanColumn({
           <h2 className="truncate text-sm font-semibold text-slate-100">
             {column.title}
           </h2>
-          <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-500">
+          <p className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-500">
             {column.description}
           </p>
         </div>
@@ -632,7 +632,7 @@ function CaseCard({
           <CompactMetric label="Actions" value={`${completedActions}/${totalActions}`} />
         </div>
 
-        <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[10px] text-slate-500">
+        <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[11px] text-slate-500">
           <span className="truncate">{item.correlation_type ?? "No correlation"}</span>
         </div>
       </article>
@@ -694,7 +694,7 @@ function CaseCard({
           {item.queue_flags.slice(0, 2).map((flag) => (
             <span
               key={flag}
-              className="max-w-full truncate rounded-md border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-400"
+              className="max-w-full truncate rounded-md border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-400"
             >
               {flag.replaceAll("_", " ")}
             </span>
@@ -702,7 +702,7 @@ function CaseCard({
         </div>
       )}
 
-      <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[10px] text-slate-500">
+      <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[11px] text-slate-500">
         Updated {formatTimestamp(item.updated_at)}
       </div>
     </article>
@@ -720,11 +720,11 @@ function CompactMetric({
 }) {
   return (
     <div className="min-w-0 rounded-md border border-slate-800 bg-slate-900/70 px-1.5 py-1">
-      <div className="text-[9px] uppercase tracking-wide text-slate-500">
+      <div className="text-[9px] text-slate-500">
         {label}
       </div>
       <div
-        className={`truncate text-[11px] leading-4 ${
+        className={`truncate text-[12px] leading-4 ${
           warning ? "text-orange-300" : "text-slate-200"
         }`}
         title={value}

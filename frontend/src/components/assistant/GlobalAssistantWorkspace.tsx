@@ -370,7 +370,7 @@ export default function GlobalAssistantWorkspace() {
       <div className="px-4 pt-4 sm:px-6">{header}</div>
 
       {capabilities?.decision_boundary ? (
-        <p className="px-4 pb-3 text-[11px] leading-5 text-slate-500 sm:px-6">
+        <p className="px-4 pb-3 text-[12px] leading-5 text-slate-500 sm:px-6">
           {capabilities.decision_boundary}
         </p>
       ) : null}
@@ -535,7 +535,7 @@ export default function GlobalAssistantWorkspace() {
                   </EnterpriseButton>
                 ))}
             </div>
-            <label className="inline-flex items-center gap-2 text-[11px] text-slate-500">
+            <label className="inline-flex items-center gap-2 text-[12px] text-slate-500">
               <input
                 type="checkbox"
                 checked={semanticDiscovery}

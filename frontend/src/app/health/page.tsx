@@ -532,7 +532,7 @@ export default function HealthPage() {
                   />
 
                   <div className="min-w-0 rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5">
-                    <div className="text-[10px] uppercase tracking-wide text-slate-500">
+                    <div className="text-[11px] text-slate-500">
                       Rule
                     </div>
                     <div
@@ -931,13 +931,13 @@ function AiProviderRuntimePanel({
                   <MetricRow label="Router base" value={readString(details, ["router_base_url"], "-")} />
                   <MetricRow label="API base" value={readString(details, ["api_base_url"], "-")} />
                   <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5">
-                    <div className="truncate text-[11px] text-slate-400">Native UI</div>
+                    <div className="truncate text-[12px] text-slate-400">Native UI</div>
                     <a
                       href={readString(details, ["native_ui_url"], "#")}
                       target="_blank"
                       rel="noreferrer"
                       className={cx(
-                        "inline-flex max-w-[13rem] items-center gap-1 truncate text-[11px] font-medium text-cyan-300 hover:text-cyan-200",
+                        "inline-flex max-w-[13rem] items-center gap-1 truncate text-[12px] font-medium text-cyan-300 hover:text-cyan-200",
                         SOC_CONTROL_CLASSES.focus
                       )}
                     >
@@ -1015,11 +1015,11 @@ function CollapsibleMetricGroup({
       >
         <span className="min-w-0">
           <span className="block truncate text-xs font-semibold text-slate-100">{title}</span>
-          <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">
+          <span className="mt-0.5 block text-[12px] leading-4 text-slate-500">
             {description}
           </span>
         </span>
-        <span className="mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 text-[11px] font-medium text-slate-300">
+        <span className="mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 text-[12px] font-medium text-slate-300">
           {open ? "Collapse" : "Expand"}
           <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
@@ -1047,7 +1047,7 @@ function MetricRow({
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5">
-      <div className="truncate text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-[12px] text-slate-400">{label}</div>
       <EnterpriseBadge
         tone={healthTone(tone)}
         size="compact"
@@ -1121,11 +1121,11 @@ function ComponentTile({ item }: { item: HealthComponent }) {
             <div className="truncate text-xs font-semibold text-slate-100">
               {componentLabel(item.component)}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[12px] text-slate-500">
               {item.latency_ms} ms
             </div>
             {nonBlocking && (
-              <div className="text-[10px] text-slate-500">
+              <div className="text-[11px] text-slate-500">
                 non-blocking
               </div>
             )}
@@ -1136,18 +1136,18 @@ function ComponentTile({ item }: { item: HealthComponent }) {
       </div>
 
       <div
-        className="h-8 overflow-hidden text-[11px] leading-4 text-slate-400"
+        className="h-8 overflow-hidden text-[12px] leading-4 text-slate-400"
         title={item.message}
       >
         {item.message}
       </div>
 
       <details className="mt-2 rounded-sm border border-slate-800 bg-slate-950 px-2 py-1">
-        <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-300">
+        <summary className="cursor-pointer text-[12px] text-slate-500 hover:text-slate-300">
           Details
         </summary>
 
-        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] leading-4 text-slate-400">
+        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[11px] leading-4 text-slate-400">
           {JSON.stringify(item.details ?? {}, null, 2)}
         </pre>
       </details>
@@ -1158,7 +1158,7 @@ function ComponentTile({ item }: { item: HealthComponent }) {
 function CompactField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5">
-      <div className="text-[10px] uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] text-slate-500">
         {label}
       </div>
       <div className="truncate text-xs text-slate-200" title={value}>

@@ -37,10 +37,10 @@ function latency(value: number) {
 function TechnicalGroup({ title, items }: { title: string; items: Detail[] }) {
   return (
     <section aria-label={title}>
-      <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+      <h4 className="mb-2 text-[11px] font-semibold text-slate-400">
         {title}
       </h4>
-      <dl className="grid gap-x-5 gap-y-2 text-[11px] text-slate-500 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="grid gap-x-5 gap-y-2 text-[12px] text-slate-500 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
           <div key={item.label} className="min-w-0">
             <dt>{item.label}</dt>

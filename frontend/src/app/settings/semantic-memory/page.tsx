@@ -231,14 +231,14 @@ function MetricCard({
   return (
     <article className="flex min-h-[46px] items-center justify-between gap-2 rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5 shadow-sm">
       <div className="min-w-0">
-        <div className="truncate text-[9px] font-medium uppercase tracking-wide text-slate-500">
+        <div className="truncate text-[9px] font-medium text-slate-500">
           {title}
         </div>
         <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
           <span className="truncate text-base font-semibold leading-5 text-slate-100">
             {value}
           </span>
-          <span className="min-w-0 truncate text-[10px] leading-3 text-slate-500">
+          <span className="min-w-0 truncate text-[11px] leading-3 text-slate-500">
             {subtitle}
           </span>
         </div>
@@ -259,7 +259,7 @@ function MiniStat({
 }) {
   return (
     <div className="min-w-0 rounded-sm bg-slate-900 px-2 py-1.5">
-      <div className="truncate text-[9px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="truncate text-[9px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-0.5 truncate text-xs font-semibold leading-5 text-slate-200">{value}</div>
@@ -273,7 +273,7 @@ function KnowledgeDocumentCard({ document }: { document: IndexDocument }) {
       <div className="flex min-w-0 items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-100">{document.source}</div>
-          <div className="mt-1 inline-flex rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+          <div className="mt-1 inline-flex rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
             {titleCase(document.source_type ?? "unknown")}
           </div>
         </div>
@@ -298,13 +298,13 @@ function SearchResultCard({ result }: { result: SearchResult }) {
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-100">{result.source}</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               {titleCase(result.source_type ?? "unknown")}
             </span>
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Chunk {result.chunk_index ?? "-"}
             </span>
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Score {formatScore(result.score)}
             </span>
           </div>
@@ -316,7 +316,7 @@ function SearchResultCard({ result }: { result: SearchResult }) {
       </div>
 
       <div className="mt-3 rounded-md border border-slate-800 bg-slate-900/60 p-2.5">
-        <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+        <div className="mb-1.5 text-[11px] font-medium text-slate-500">
           Preview
         </div>
         <ul className="space-y-1.5 text-slate-400">
@@ -364,12 +364,12 @@ function Section({
                 <span className="truncate">{title}</span>
               </div>
               {description && (
-                <p className="mt-0.5 max-w-5xl text-[11px] leading-4 text-slate-500">
+                <p className="mt-0.5 max-w-5xl text-[12px] leading-4 text-slate-500">
                   {description}
                 </p>
               )}
             </div>
-            <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
+            <span className="shrink-0 text-[11px] text-cyan-300">
               {isOpen ? "Close" : "Open"}
             </span>
           </div>
@@ -491,7 +491,7 @@ function Boundary({ text }: { text?: string }) {
 
 function RunbookCommand({ command }: { command: string }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-[11px] text-slate-300">
+    <div className="overflow-x-auto rounded-md border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-[12px] text-slate-300">
       {command}
     </div>
   );
@@ -524,7 +524,7 @@ function OperationResultCard({ result }: { result: SemanticOperationResult }) {
           <CheckCircle2 className={`h-3.5 w-3.5 ${isApply ? "text-emerald-300" : "text-cyan-300"}`} />
           <span className="truncate font-semibold text-slate-100">{title}</span>
         </div>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${
+        <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${
           isApply
             ? "border-emerald-800 text-emerald-200"
             : "border-cyan-800 text-cyan-200"
@@ -542,7 +542,7 @@ function OperationResultCard({ result }: { result: SemanticOperationResult }) {
       {result.candidate_reasons && Object.keys(result.candidate_reasons).length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {Object.entries(result.candidate_reasons).map(([key, value]) => (
-            <span key={key} className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span key={key} className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               {titleCase(key)}: {formatNumber(value)}
             </span>
           ))}
@@ -551,22 +551,22 @@ function OperationResultCard({ result }: { result: SemanticOperationResult }) {
       {(result.detection_control_records !== undefined || result.case_closure_records !== undefined) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {result.detection_control_records !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Detection Control: {formatNumber(result.detection_control_records)}
             </span>
           )}
           {result.case_closure_records !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Case Closure: {formatNumber(result.case_closure_records)}
             </span>
           )}
           {result.case_closure_skipped_non_final !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Non-final Skipped: {formatNumber(result.case_closure_skipped_non_final)}
             </span>
           )}
           {result.pruned_points !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-400">
               Pruned: {formatNumber(result.pruned_points)}
             </span>
           )}
@@ -597,11 +597,11 @@ function AutoIndexSourceCard({
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold text-slate-100">{label}</div>
-          <div className="mt-0.5 truncate text-[11px] text-slate-500">
+          <div className="mt-0.5 truncate text-[12px] text-slate-500">
             {state?.last_source || "No automatic refresh recorded"}
           </div>
         </div>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusTone(status)}`}>
+        <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${statusTone(status)}`}>
           {status}
         </span>
       </div>
@@ -612,7 +612,7 @@ function AutoIndexSourceCard({
         <MiniStat label="Errors" value={formatNumber(state?.failure_count)} />
       </div>
 
-      <div className="mt-2 space-y-1 text-[11px] leading-4 text-slate-500">
+      <div className="mt-2 space-y-1 text-[12px] leading-4 text-slate-500">
         <div>Last success: {formatDateTime(state?.last_success_at)}</div>
         <div>Last attempt: {formatDateTime(state?.last_attempt_at)}</div>
         {state?.last_reason && <div>Reason: {titleCase(state.last_reason)}</div>}
@@ -633,7 +633,7 @@ function AutoIndexFreshnessPanel({ status }: { status: AutoIndexStatusResponse }
       <div className="grid gap-1.5 text-xs sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           title="Auto Index"
-          value={<span className={`rounded-md border px-1.5 py-0.5 text-[10px] leading-none ${statusTone(status.status)}`}>{status.status}</span>}
+          value={<span className={`rounded-md border px-1.5 py-0.5 text-[11px] leading-none ${statusTone(status.status)}`}>{status.status}</span>}
           subtitle={status.mode}
           icon={<RefreshCw className="h-3.5 w-3.5" />}
         />
@@ -683,13 +683,13 @@ function AutoIndexFreshnessPanel({ status }: { status: AutoIndexStatusResponse }
                   <div className="truncate text-slate-200">
                     {AUTO_INDEX_SOURCE_LABELS[event.source_type] || titleCase(event.source_type)} · {event.source}
                   </div>
-                  <div className="truncate text-[11px] text-slate-500">
+                  <div className="truncate text-[12px] text-slate-500">
                     {titleCase(event.reason)}
                     {event.error ? ` · ${event.error}` : ""}
                   </div>
                 </div>
                 <div>
-                  <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusTone(event.status)}`}>
+                  <span className={`rounded-md border px-1.5 py-0.5 text-[11px] ${statusTone(event.status)}`}>
                     {event.status}
                   </span>
                 </div>
@@ -964,7 +964,7 @@ export default function SemanticMemoryPage() {
                 Back to Dashboard
               </Link>
 
-              <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-cyan-300">
+              <div className="mb-1 flex items-center gap-2 text-xs font-medium text-cyan-300">
                 <Database className="h-3.5 w-3.5" />
                 Settings
               </div>
@@ -1002,7 +1002,7 @@ export default function SemanticMemoryPage() {
               <section className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-6">
                 <MetricCard
                   title="Status"
-                  value={<span className={`rounded-md border px-1.5 py-0.5 text-[10px] leading-none ${statusTone(indexStatus.status)}`}>{indexStatus.status}</span>}
+                  value={<span className={`rounded-md border px-1.5 py-0.5 text-[11px] leading-none ${statusTone(indexStatus.status)}`}>{indexStatus.status}</span>}
                   subtitle={capabilities.provider}
                   icon={<ShieldCheck className="h-3.5 w-3.5" />}
                 />
@@ -1066,20 +1066,20 @@ export default function SemanticMemoryPage() {
               >
                 <div className="grid gap-2 text-xs lg:grid-cols-2">
                   <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-                    <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">Allowed</div>
+                    <div className="mb-1.5 text-[11px] font-medium text-slate-500">Allowed</div>
                     <div className="flex flex-wrap gap-1.5">
                       {capabilities.allowed_uses.map((item) => (
-                        <span key={item} className="rounded-md border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-[11px] text-emerald-200">
+                        <span key={item} className="rounded-md border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-[12px] text-emerald-200">
                           {titleCase(item)}
                         </span>
                       ))}
                     </div>
                   </div>
                   <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-                    <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">Forbidden</div>
+                    <div className="mb-1.5 text-[11px] font-medium text-slate-500">Forbidden</div>
                     <div className="flex flex-wrap gap-1.5">
                       {capabilities.forbidden_uses.map((item) => (
-                        <span key={item} className="rounded-md border border-red-900 bg-red-950/40 px-2 py-1 text-[11px] text-red-200">
+                        <span key={item} className="rounded-md border border-red-900 bg-red-950/40 px-2 py-1 text-[12px] text-red-200">
                           {titleCase(item)}
                         </span>
                       ))}

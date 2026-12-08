@@ -29,7 +29,7 @@ export default function EnterpriseSelect({
 
   return (
     <label htmlFor={selectId} className={cx("block", className)}>
-      <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-[11px] font-medium text-slate-500">
         {label}
       </span>
       <select

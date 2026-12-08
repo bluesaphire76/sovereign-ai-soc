@@ -277,14 +277,14 @@ function ModeCard({
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-100">{detail.label}</div>
-          <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wide text-slate-600">{mode}</div>
+          <div className="mt-0.5 font-mono text-[11px] text-slate-600">{mode}</div>
         </div>
-        <span className={`shrink-0 rounded-sm border px-1.5 py-0.5 text-[10px] ${riskClasses(mode)}`}>
+        <span className={`shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] ${riskClasses(mode)}`}>
           {detail.risk}
         </span>
       </div>
       <div className="text-xs leading-5 text-slate-400">{detail.summary}</div>
-      <div className="mt-3 grid gap-1 text-[11px] text-slate-500">
+      <div className="mt-3 grid gap-1 text-[12px] text-slate-500">
         <div className="truncate">{detail.exposure}</div>
         <div className="truncate">{detail.data}</div>
       </div>
@@ -309,7 +309,7 @@ function statusTone(value: boolean | null | undefined) {
 
 function StatusBadge({ value, label }: { value: boolean | null | undefined; label: string }) {
   return (
-    <span className={`inline-flex h-6 items-center rounded-sm border px-2 text-[11px] ${statusTone(value)}`}>
+    <span className={`inline-flex h-6 items-center rounded-sm border px-2 text-[12px] ${statusTone(value)}`}>
       {label}
     </span>
   );
@@ -329,14 +329,14 @@ function SummaryCard({
   return (
     <article className="flex min-h-[46px] items-center justify-between gap-2 rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5 shadow-sm">
       <div className="min-w-0">
-        <div className="truncate text-[9px] font-medium uppercase tracking-wide text-slate-500">
+        <div className="truncate text-[9px] font-medium text-slate-500">
           {title}
         </div>
         <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
           <span className="truncate text-base font-semibold leading-5 text-slate-100">
             {value}
           </span>
-          <span className="min-w-0 truncate text-[10px] leading-3 text-slate-500">
+          <span className="min-w-0 truncate text-[11px] leading-3 text-slate-500">
             {subtitle}
           </span>
         </div>
@@ -615,7 +615,7 @@ export default function AiDataControlPage() {
               <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-cyan-300 hover:text-cyan-200">
                 Back to Dashboard
               </Link>
-              <div className="inline-flex items-center gap-2 rounded-sm border border-cyan-900/70 bg-cyan-950/20 px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-cyan-200">
+              <div className="inline-flex items-center gap-2 rounded-sm border border-cyan-900/70 bg-cyan-950/20 px-2 py-1 text-[12px] font-medium text-cyan-200">
                 <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
                 AI Data Control
               </div>
@@ -680,7 +680,7 @@ export default function AiDataControlPage() {
         <div className="grid gap-3 xl:grid-cols-[300px_minmax(0,1fr)_360px]">
           <section className="rounded-sm border border-slate-800 bg-slate-950">
             <div className="border-b border-slate-800 px-3 py-3">
-              <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
                 <ListChecks className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Feature Library
               </div>
@@ -688,7 +688,7 @@ export default function AiDataControlPage() {
             <div className="max-h-[700px] overflow-y-auto p-2">
               {Object.entries(groupedFeatures).map(([group, items]) => (
                 <div key={group} className="mb-3 last:mb-0">
-                  <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                  <div className="mb-1 px-1 text-[11px] font-semibold text-slate-600">
                     {group}
                   </div>
                   <div className="space-y-1">
@@ -709,13 +709,13 @@ export default function AiDataControlPage() {
                           <div className="flex min-w-0 items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold text-slate-100">{policy.display_name}</div>
-                              <div className="mt-0.5 truncate text-[10px] text-slate-600">{policy.feature_key}</div>
+                              <div className="mt-0.5 truncate text-[11px] text-slate-600">{policy.feature_key}</div>
                             </div>
-                            <span className={`shrink-0 rounded-sm border px-1.5 py-0.5 text-[10px] ${riskClasses(policy.mode)}`}>
+                            <span className={`shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] ${riskClasses(policy.mode)}`}>
                               {detail.risk}
                             </span>
                           </div>
-                          <div className="mt-1 truncate text-[11px] text-slate-500">{detail.label}</div>
+                          <div className="mt-1 truncate text-[12px] text-slate-500">{detail.label}</div>
                         </button>
                       );
                     })}
@@ -729,7 +729,7 @@ export default function AiDataControlPage() {
             <div className="border-b border-slate-800 px-3 py-3">
               <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
                     <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
                     Policy Workbench
                   </div>
@@ -745,7 +745,7 @@ export default function AiDataControlPage() {
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div className="text-sm font-semibold text-slate-100">Data exposure posture</div>
-                    <div className="font-mono text-[10px] uppercase tracking-wide text-slate-600">{editState.mode}</div>
+                    <div className="font-mono text-[11px] text-slate-600">{editState.mode}</div>
                   </div>
                   <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                     {policyModes.map((mode) => (
@@ -786,7 +786,7 @@ export default function AiDataControlPage() {
                         />
                       ))}
                     </div>
-                    <div className="mt-2 truncate text-[11px] text-slate-600">{formatCsv(editState.allowed_provider_keys)}</div>
+                    <div className="mt-2 truncate text-[12px] text-slate-600">{formatCsv(editState.allowed_provider_keys)}</div>
                   </div>
 
                   <div className="rounded-sm border border-slate-800 bg-slate-900/40 p-3">
@@ -810,7 +810,7 @@ export default function AiDataControlPage() {
                         />
                       ))}
                     </div>
-                    <div className="mt-2 truncate text-[11px] text-slate-600">{formatCsv(editState.allowed_roles)}</div>
+                    <div className="mt-2 truncate text-[12px] text-slate-600">{formatCsv(editState.allowed_roles)}</div>
                   </div>
                 </div>
 
@@ -854,7 +854,7 @@ export default function AiDataControlPage() {
 
           <aside className="rounded-sm border border-slate-800 bg-slate-950">
             <div className="border-b border-slate-800 px-3 py-3">
-              <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
                 <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Impact Review
               </div>
@@ -922,7 +922,7 @@ export default function AiDataControlPage() {
                 <div className="mt-1 text-xs text-slate-500">Evaluate payload exposure before enabling wider access.</div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <label className="text-[11px] text-slate-500">
+                <label className="text-[12px] text-slate-500">
                   Feature
                   <select
                     value={previewFeature}
@@ -934,7 +934,7 @@ export default function AiDataControlPage() {
                     ))}
                   </select>
                 </label>
-                <label className="text-[11px] text-slate-500">
+                <label className="text-[12px] text-slate-500">
                   Provider
                   <select
                     value={previewProvider}
@@ -989,21 +989,21 @@ export default function AiDataControlPage() {
             {previewDecision && (
               <div className="mb-3 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Mode</div>
+                  <div className="text-[11px] text-slate-500">Mode</div>
                   <div className="mt-1 truncate text-xs text-slate-200">{modeDetail(previewDecision.mode).label}</div>
                 </div>
                 <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Action</div>
+                  <div className="text-[11px] text-slate-500">Action</div>
                   <div className="mt-1 truncate text-xs text-slate-200">{previewDecision.action}</div>
                 </div>
                 <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Redaction</div>
+                  <div className="text-[11px] text-slate-500">Redaction</div>
                   <div className="mt-1 truncate text-xs text-slate-200">
                     {previewDecision.redaction_applied ? "Applied" : "Not needed"}
                   </div>
                 </div>
                 <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Payload hash</div>
+                  <div className="text-[11px] text-slate-500">Payload hash</div>
                   <div className="mt-1 truncate font-mono text-xs text-slate-200">{previewDecision.payload_hash ?? "-"}</div>
                 </div>
               </div>
@@ -1019,7 +1019,7 @@ export default function AiDataControlPage() {
             <h2 className="text-sm font-semibold text-slate-100">Recent Policy Decisions</h2>
             <div className="mt-1 text-xs text-slate-500">Audit trail for evaluated, allowed, denied and previewed AI data policy decisions.</div>
           </div>
-          <div className="grid grid-cols-12 gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <div className="grid grid-cols-12 gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2 text-[12px] font-semibold text-slate-400">
             <div className="col-span-3">Event</div>
             <div className="col-span-2">Feature</div>
             <div className="col-span-2">Provider</div>
@@ -1040,7 +1040,7 @@ export default function AiDataControlPage() {
                   />
                 </div>
                 <div className="col-span-4 truncate md:col-span-2">{decision.actor_username ?? decision.actor_role ?? "-"}</div>
-                <div className="col-span-2 text-right font-mono text-[11px] text-slate-500">
+                <div className="col-span-2 text-right font-mono text-[12px] text-slate-500">
                   {decision.details.payload_hash ? decision.details.payload_hash.slice(0, 7) : "-"}
                 </div>
               </div>
