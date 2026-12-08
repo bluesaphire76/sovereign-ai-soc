@@ -19,4 +19,9 @@ export {
   EnterpriseErrorState,
   EnterpriseSkeleton,
 } from "./EnterpriseStates";
+export {
+  default as EnterpriseTabs,
+  EnterpriseTabPanel,
+  type EnterpriseTabItem,
+} from "./EnterpriseTabs";
 export { default as EnterpriseTooltip } from "./EnterpriseTooltip";

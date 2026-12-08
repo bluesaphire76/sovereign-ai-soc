@@ -15,6 +15,9 @@ HEALTH = APP / "health" / "page.tsx"
 DETECTION_QUALITY = APP / "detection-quality" / "page.tsx"
 SEMANTIC_STYLES = ROOT / "frontend" / "src" / "lib" / "semantic-styles.ts"
 NAVIGATION = ROOT / "frontend" / "src" / "lib" / "navigation.ts"
+INCIDENT_DETAIL = APP / "incidents" / "[id]" / "page.tsx"
+ENTERPRISE_TABS = ROOT / "frontend" / "src" / "components" / "enterprise" / "EnterpriseTabs.tsx"
+AI_ANALYSIS = ROOT / "frontend" / "src" / "lib" / "ai-analysis.ts"
 
 
 def read(path: Path) -> str:
@@ -92,6 +95,68 @@ def test_theme_defaults_to_dark_and_switches_without_flash() -> None:
     assert "SOC_THEME_BOOTSTRAP_SCRIPT" in layout
     assert 'SOC_DEFAULT_THEME: SocTheme = "dark"' in theme
     assert ':root[data-theme="light"]' in css
+
+
+def test_incident_detail_leads_with_ai_assessment_and_tabs() -> None:
+    source = read(INCIDENT_DETAIL)
+    tabs = read(ENTERPRISE_TABS)
+    analysis = read(AI_ANALYSIS)
+
+    assessment = source.index("<IncidentAiAssessment")
+    tab_list = source.index("<EnterpriseTabs")
+    assert assessment < tab_list
+
+    for tab_id, label in (
+        ("overview", "Overview"),
+        ("ai", "AI analysis"),
+        ("evidence", "Evidence"),
+        ("graph", "Graph"),
+        ("response", "Response"),
+        ("activity", "Activity"),
+        ("raw", "Raw data"),
+    ):
+        assert f'{{ id: "{tab_id}", label: "{label}"' in source
+        assert f'tab === "{tab_id}"' in source
+
+    # Every former section is still reachable from a tab.
+    for component in (
+        "<IncidentKeyEvents",
+        "<IncidentTimeline incidentId={incident.id} embedded />",
+        "<CorrelationConsole",
+        "<NetworkEvidencePanel",
+        "<DnsEvidencePanel",
+        "<InvestigationGraph",
+        "<ContextualAssistantPanel",
+        "<ResponseBoard",
+        "<GovernedRemediationPanel",
+        "<RecommendedPlaybooksPanel",
+        "<AIGovernancePanel",
+        "<RemediationDryRunPanel",
+        "<RollbackReadinessPanel",
+        "<ReplaySimulationPanel",
+        "<AnalystNotesPanel",
+        "<AuditTrail",
+        "<RemediationAuditTrailPanel",
+        'title="Raw Wazuh alert"',
+    ):
+        assert component in source, component
+
+    # The tab survives a reload and the AI card can jump to the assistant.
+    assert "window.location.hash" in source
+    assert "window.history.replaceState" in source
+    assert "INCIDENT_ASSISTANT_ANCHOR" in source
+    assert "Create case" in source and "Apply status" in source
+
+    # Remediation detail endpoints can generate a plan with the AI model, so
+    # they load only when the analyst opens the panels that show them.
+    assert source.count("if (!remediationDetailsRequested || remediationLoading) {") == 4
+    assert source.count("onOpenChange={(open) => open && onRequestRemediationDetails()}") == 2
+
+    # The incident's own alert is not listed as a related event.
+    assert 'String(event.id) !== incidentId' in source
+    assert 'role="tablist"' in tabs and 'role="tabpanel"' in tabs
+    assert 'event.key === "ArrowRight"' in tabs
+    assert "short executive summary" in analysis
 
 
 def test_executive_preserves_decision_hierarchy_and_supporting_queues() -> None:
