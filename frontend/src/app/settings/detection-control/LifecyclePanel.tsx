@@ -107,7 +107,6 @@ export default function LifecyclePanel({
   refreshToken,
   onAttentionChange,
   onConfigChanged,
-  onOpenServices,
 }: {
   /** False while another tab is open: the panel keeps its state but shows no dialog. */
   active: boolean;
@@ -116,7 +115,6 @@ export default function LifecyclePanel({
   refreshToken: number;
   onAttentionChange: (attention: PanelAttention) => void;
   onConfigChanged: () => Promise<void>;
-  onOpenServices: () => void;
 }) {
   const [data, setData] = useState<LifecycleListResponse | null>(null);
   const [knownStates, setKnownStates] = useState<Record<number, LifecycleState>>({});
@@ -578,7 +576,6 @@ export default function LifecyclePanel({
           onClose={closeItem}
           onDelete={(item) => { setError(null); setDeleteTarget(item); }}
           onEdit={editItem}
-          onOpenServices={() => { closeItem(); onOpenServices(); }}
         />
       )}
 

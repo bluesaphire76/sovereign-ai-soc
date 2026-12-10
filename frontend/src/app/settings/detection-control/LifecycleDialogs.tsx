@@ -6,12 +6,12 @@ import {
   EnterpriseErrorState,
   EnterpriseField,
   EnterpriseModal,
-  EnterpriseTextButton,
   ENTERPRISE_FIELD_CLASS,
 } from "@/components/enterprise";
 import type { AuthUser } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { cx, type SocTone } from "@/lib/semantic-styles";
+import { enforcementText } from "./entries";
 import {
   POLICY_TYPES,
   SOURCE_SYSTEMS,
@@ -155,7 +155,6 @@ export function LifecycleDetailsDialog({
   result,
   saving,
   onClose,
-  onOpenServices,
   ...actions
 }: LifecyclePermissions &
   LifecycleActionHandlers & {
@@ -165,7 +164,6 @@ export function LifecycleDetailsDialog({
     result: { message: string; tone: SocTone } | null;
     saving: boolean;
     onClose: () => void;
-    onOpenServices: () => void;
   }) {
   const view = lifecycleStateView(item.state);
   const pendingText = error ? "Not available." : "Loading...";
@@ -195,17 +193,7 @@ export function LifecycleDetailsDialog({
         ? `Record #${item.related_config_version_id}`
         : "None yet",
     },
-    {
-      label: "Restart after applying",
-      value: item.restart_recommended ? (
-        <>
-          {item.affected_services.join(", ") || "Recommended"}{" "}
-          <EnterpriseTextButton onClick={onOpenServices}>Open services</EnterpriseTextButton>
-        </>
-      ) : (
-        item.affected_services.join(", ") || "Not needed"
-      ),
-    },
+    { label: "After applying", value: enforcementText(item.enforcement) },
     ...(item.disabled_at ? [{ label: "Disabled", value: formatDateTime(item.disabled_at) }] : []),
     ...texts.flatMap(([label, value]) => (value ? [{ label, value, wide: true }] : [])),
   ];
@@ -377,7 +365,9 @@ export function LifecycleEditorDialog({
           </EnterpriseField>
           <EnterpriseField
             label="Match criteria (JSON)"
-            hint={editing ? undefined : "The values shown are an example: replace them."}
+            hint={`All fields must match; a list or commas mean any of the values.${
+              editing ? "" : " The values shown are an example: replace them."
+            }`}
             className="sm:col-span-2"
           >
             {textArea("match_json", 5, true)}

@@ -25,8 +25,10 @@ import {
 } from "./shared";
 
 function changeFact(row: EntryRow): string {
-  if (row.rule?.requires_apply) {
-    return `Apply a new version, then restart ${row.rule.affected_service || "the affected service"}`;
+  if (row.rule) {
+    return row.rule.type === "NOISE_SUPPRESSION" || row.rule.type === "EXCEPTION"
+      ? "Apply a new version: the worker then uses it, without a restart"
+      : "Record only: make the same change in Wazuh or Suricata";
   }
 
   return row.item?.requires_reload ? "Needs a reload" : "No reload needed";

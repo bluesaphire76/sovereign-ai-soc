@@ -597,6 +597,9 @@ function EventProcessing({
   });
 
   const modeTone = ingestModeTone(ingestModeDisplay.label);
+  // Suppressions and exceptions from Detection control that the worker is using.
+  const managedEntries = readNumber(workerDetails, ["managed_policy", "active_entries"]);
+  const managedPolicyError = readString(workerDetails, ["managed_policy", "error"], "");
   const lastEventAt = readString(
     batchMetrics,
     ["latest_event_timestamp"],
@@ -678,6 +681,16 @@ function EventProcessing({
                 { label: "Batch size", value: formatNumber(batchSize) },
                 { label: "Poll interval", value: formatNumber(pollInterval, "s") },
                 { label: "Total processed", value: formatNumber(totalProcessed) },
+                {
+                  label: "Own suppressions",
+                  value: (
+                    <Toned tone={managedPolicyError ? "warning" : "neutral"}>
+                      {managedPolicyError
+                        ? `${formatNumber(managedEntries)} (not updated: ${managedPolicyError})`
+                        : formatNumber(managedEntries)}
+                    </Toned>
+                  ),
+                },
               ]}
             />
             <MetricGroup

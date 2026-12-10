@@ -23,7 +23,6 @@ import {
   EnterpriseSkeleton,
   EnterpriseTabPanel,
   EnterpriseTabs,
-  EnterpriseTextButton,
   type EnterpriseTabItem,
 } from "@/components/enterprise";
 import AppShell from "@/components/AppShell";
@@ -59,6 +58,7 @@ import {
   type ManagedRulesResponse,
   type RuleFormState,
   type ValidationResult,
+  effectText,
 } from "./entries";
 import {
   LOADING_ATTENTION,
@@ -88,7 +88,7 @@ const TAB_DESCRIPTIONS: Record<TabId, string> = {
   changes: "Proposed changes: an analyst writes a draft, an administrator approves and applies it.",
   review: "Suppressions, exceptions and rules that must be checked from time to time.",
   versions: "Every applied configuration is a numbered version that can be restored.",
-  "service-operations": "The services behind detection. Some changes take effect only after a restart.",
+  "service-operations": "The services behind detection. Applied suppressions and exceptions need no restart.",
 };
 
 const TABS_ID_PREFIX = "detection-control";
@@ -122,7 +122,6 @@ type LifecyclePanelProps = {
   refreshToken: number;
   onAttentionChange: (attention: PanelAttention) => void;
   onConfigChanged: () => Promise<void>;
-  onOpenServices: () => void;
 };
 
 const LifecyclePanel = dynamic<LifecyclePanelProps>(() => import("./LifecyclePanel"), {
@@ -297,7 +296,7 @@ export default function DetectionControlPlanePage() {
   const [selectedVersionDetails, setSelectedVersionDetails] = useState<ConfigVersion | null>(null);
   const [applyRequested, setApplyRequested] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState<ConfigVersion | null>(null);
-  const [versionNotice, setVersionNotice] = useState<{ text: string; restart: boolean } | null>(null);
+  const [versionNotice, setVersionNotice] = useState<string | null>(null);
   const [semanticContext, setSemanticContext] =
     useState<DetectionControlSemanticContextResponse | null>(null);
   const [semanticContextLoading, setSemanticContextLoading] = useState(false);
@@ -783,10 +782,9 @@ export default function DetectionControlPlanePage() {
       setConfigDiff(result.diff);
       setSelectedVersionDetails(null);
       setApplyRequested(false);
-      setVersionNotice({
-        text: `A new ${CONFIG_DOMAIN_LABELS[selectedDomain].toLowerCase()} version is active.`,
-        restart: result.validation.requires_restart,
-      });
+      setVersionNotice(
+        `A new ${CONFIG_DOMAIN_LABELS[selectedDomain].toLowerCase()} version is active. ${effectText(result.validation.enforcement)}`
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to apply config");
@@ -828,10 +826,9 @@ export default function DetectionControlPlanePage() {
       setConfigDiff(result.diff);
       setSelectedVersionDetails(null);
       setRollbackTarget(null);
-      setVersionNotice({
-        text: `Version ${version.version_number} was restored as a new active version.`,
-        restart: result.validation.requires_restart,
-      });
+      setVersionNotice(
+        `Version ${version.version_number} was restored as a new active version. ${effectText(result.validation.enforcement)}`
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to rollback config");
@@ -961,7 +958,6 @@ export default function DetectionControlPlanePage() {
                 refreshToken={refreshToken}
                 onAttentionChange={setChangesAttention}
                 onConfigChanged={loadData}
-                onOpenServices={() => selectTab("service-operations")}
               />
             </LifecyclePanelBoundary>
           </TabPane>
@@ -978,16 +974,7 @@ export default function DetectionControlPlanePage() {
           <TabPane id="versions" current={tab}>
             {versionNotice && (
               <Notice tone="success" className="mb-4" onDismiss={() => setVersionNotice(null)}>
-                {versionNotice.text}
-                {versionNotice.restart && (
-                  <>
-                    {" "}
-                    It takes effect after a restart.{" "}
-                    <EnterpriseTextButton onClick={() => selectTab("service-operations")}>
-                      Open services
-                    </EnterpriseTextButton>
-                  </>
-                )}
+                {versionNotice}
               </Notice>
             )}
             <VersionsPanel
@@ -1110,7 +1097,7 @@ export default function DetectionControlPlanePage() {
           title={`Roll back to version ${rollbackTarget.version_number}`}
           description={CONFIG_DOMAIN_LABELS[rollbackTarget.config_domain]}
           reasonLabel="Reason for the rollback"
-          confirmation={`Restore version ${rollbackTarget.version_number} as a new active version. This may require a service restart to take effect.`}
+          confirmation={`Restore version ${rollbackTarget.version_number} as a new active version. ${effectText(rollbackTarget.enforcement)}`}
           confirmLabel="Roll back"
           confirmTone="danger"
           busy={versionActionRunning}

@@ -14,7 +14,10 @@ import { SOC_TABLE_CLASSES, cx } from "@/lib/semantic-styles";
 import {
   CONFIG_DOMAINS,
   CONFIG_DOMAIN_LABELS,
+  effectText,
+  enforcementText,
   type ConfigDomain,
+  type Enforcement,
   type ManagedRule,
   type ValidationResult,
 } from "./entries";
@@ -52,20 +55,16 @@ export type ConfigVersion = {
   source_identifier: string | null;
   requires_restart: boolean;
   affected_services: string[];
+  enforcement: Enforcement;
   config_payload?: { items: ManagedRule[] };
 };
 
 export type ConfigValidationResult = ValidationResult & {
-  requires_restart: boolean;
-  affected_services: string[];
+  enforcement: Enforcement;
 };
 
 function byLine(date: string | null, actor: string | null) {
   return `${formatDateTime(date)}${actor ? ` by ${actor}` : ""}`;
-}
-
-function restartLabel(version: Pick<ConfigVersion, "requires_restart" | "affected_services">) {
-  return version.requires_restart ? version.affected_services.join(", ") || "Required" : "Not needed";
 }
 
 export default function VersionsPanel({
@@ -130,7 +129,7 @@ export default function VersionsPanel({
                 facts={[
                   { label: "Activated", value: byLine(activeVersion.activated_at, activeVersion.activated_by) },
                   { label: "Validation", value: validationLabel(activeVersion.validation_status) },
-                  { label: "Restart needed to take effect", value: restartLabel(activeVersion) },
+                  { label: "Effect", value: enforcementText(activeVersion.enforcement) },
                   {
                     label: "Checksum",
                     value: <span className="font-mono text-[13px]">{activeVersion.checksum_short || "-"}</span>,
@@ -171,11 +170,7 @@ export default function VersionsPanel({
                         errors={validation.messages}
                         warnings={validation.warnings}
                       />
-                      <p className="text-slate-500">
-                        {validation.requires_restart
-                          ? `Needs a restart of ${validation.affected_services.join(", ")}.`
-                          : "No restart needed."}
-                      </p>
+                      <p className="text-slate-500">{effectText(validation.enforcement)}</p>
                     </div>
                   ) : (
                     <p className="text-slate-500">Checks every entry. Changes nothing.</p>
@@ -390,7 +385,7 @@ export function VersionDetailsDialog({
             { label: "Status", value: versionStatusLabel(version.status) },
             { label: "Created", value: byLine(version.created_at, version.created_by) },
             { label: "Activated", value: byLine(version.activated_at, version.activated_by) },
-            { label: "Restart needed to take effect", value: restartLabel(version) },
+            { label: "Effect", value: enforcementText(version.enforcement) },
             {
               label: "Restores an earlier version",
               value: version.rollback_of_version_id ? `Yes, record #${version.rollback_of_version_id}` : "No",

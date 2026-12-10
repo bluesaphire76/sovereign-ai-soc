@@ -98,7 +98,10 @@ export default function EntryEditorDialog({
               </select>
             </EnterpriseField>
 
-            <EnterpriseField label="Scope" hint="For example a host name. Keep it narrow.">
+            <EnterpriseField
+              label="Scope"
+              hint="A host name, host:NAME, user:NAME, rule:ID or a network such as 10.20.30.0/24. Use global only for a narrow match."
+            >
               <input
                 value={form.scope}
                 onChange={(event) => onChange({ ...form, scope: event.target.value })}
@@ -130,7 +133,11 @@ export default function EntryEditorDialog({
               />
             </EnterpriseField>
 
-            <EnterpriseField label="Value to match" className="sm:col-span-2">
+            <EnterpriseField
+              label="Value to match"
+              hint={MATCHER_KINDS.find((kind) => kind.value === form.matcher_kind)?.hint}
+              className="sm:col-span-2"
+            >
               <textarea
                 value={form.matcher_value}
                 onChange={(event) => onChange({ ...form, matcher_value: event.target.value })}

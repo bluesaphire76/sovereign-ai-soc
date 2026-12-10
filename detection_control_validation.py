@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import Any, Mapping
 
 from pydantic import BaseModel, Field
+
+from detection_matching import matcher_problems, regex_problem
 
 
 ALLOWED_RULE_TYPES = {
@@ -157,16 +158,21 @@ def validate_detection_control_payload(
         warnings.append("Global scope should be used only for narrow, reviewed matchers.")
 
     if normalized["matcher_kind"] == "REGEX" and matcher:
-        try:
-            re.compile(matcher)
-        except re.error as exc:
-            messages.append(f"Regex matcher does not compile: {exc}")
+        problem = regex_problem(matcher)
+        if problem:
+            messages.append(problem)
 
     if normalized["matcher_kind"] == "JSON" and matcher:
         _validate_json(matcher, messages)
 
     if normalized["matcher_kind"] == "YAML" and matcher:
         _validate_yaml(matcher, messages)
+
+    # The worker acts on these two types: an entry it cannot read would do nothing.
+    if not messages and normalized["type"] in {"NOISE_SUPPRESSION", "EXCEPTION"}:
+        errors, matcher_warnings = matcher_problems(normalized)
+        messages.extend(errors)
+        warnings.extend(matcher_warnings)
 
     if messages:
         return DetectionControlValidationResult(

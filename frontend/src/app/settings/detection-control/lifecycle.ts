@@ -1,4 +1,5 @@
 import type { SocTone } from "@/lib/semantic-styles";
+import type { Enforcement } from "./entries";
 import { plainLabel, type ConfigDiff } from "./shared";
 
 export type PolicyType = "DETECTION_RULE" | "NOISE_SUPPRESSION" | "EXCEPTION";
@@ -50,6 +51,7 @@ export type LifecycleItem = {
   source_system: string | null;
   config_domain: string;
   restart_recommended: boolean;
+  enforcement: Enforcement;
   affected_services: string[];
   allowed_transitions: string[];
   created_at: string | null;
@@ -172,7 +174,7 @@ export function emptyDraft(owner = ""): LifecycleDraft {
   const content = {
     source: "wazuh",
     match: {
-      host: "atomicstar",
+      host: "HOST-NAME",
       rule_group: "pam,sudo",
     },
     action: "suppress",

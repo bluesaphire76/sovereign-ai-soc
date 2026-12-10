@@ -165,13 +165,48 @@ export const RULE_TYPES: RuleType[] = [
   "SERVICE_CONTROL",
 ];
 
-export const MATCHER_KINDS: Array<{ value: MatcherKind; label: string }> = [
-  { value: "CONTAINS", label: "Contains" },
-  { value: "EXACT", label: "Exact text" },
-  { value: "REGEX", label: "Regular expression" },
-  { value: "JSON", label: "JSON" },
-  { value: "YAML", label: "YAML" },
+export const MATCHER_KINDS: Array<{ value: MatcherKind; label: string; hint: string }> = [
+  {
+    value: "CONTAINS",
+    label: "Contains",
+    hint: "Text that appears inside any value of the alert, for example in the log line.",
+  },
+  {
+    value: "EXACT",
+    label: "Exact text",
+    hint: "One whole value of the alert, for example the full rule description.",
+  },
+  {
+    value: "REGEX",
+    label: "Regular expression",
+    hint: "Tried on each value of the alert. Upper and lower case are the same.",
+  },
+  {
+    value: "JSON",
+    label: "Alert fields (JSON)",
+    hint: 'The safest choice. All fields must match, for example {"rule_id": "60602", "host": "PC-01", "level_max": 9}. A list means any of its values.',
+  },
+  {
+    value: "YAML",
+    label: "Alert fields (YAML)",
+    hint: "Like JSON: all fields must match, and a list means any of its values.",
+  },
 ];
+
+/** Who acts on the entries of a configuration area. */
+export type Enforcement = "worker" | "record_only";
+
+export function enforcementText(enforcement: Enforcement) {
+  return enforcement === "worker"
+    ? "Applied by the AI SOC worker, without a restart"
+    : "Record only: deploy it in Wazuh or Suricata";
+}
+
+export function effectText(enforcement: Enforcement) {
+  return enforcement === "worker"
+    ? "The worker uses it from its next check, without a restart."
+    : "This area is a record: make the same change in Wazuh or Suricata yourself.";
+}
 
 export const CONFIG_DOMAINS: ConfigDomain[] = [
   "noise_suppression",

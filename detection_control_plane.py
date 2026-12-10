@@ -135,7 +135,7 @@ def serialize_detection_control_rule(row: DetectionControlRule) -> dict[str, Any
         "metadata": _metadata(row.metadata_json),
         "requires_apply": requires_apply,
         "affected_service": affected_service,
-        "restart_note": "Restart orchestration will be enabled in Step 3.",
+        "restart_note": "Applied versions need no restart.",
     }
 
 
