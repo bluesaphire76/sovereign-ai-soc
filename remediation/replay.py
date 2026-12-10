@@ -520,7 +520,8 @@ def build_remediation_replay_response(
 
 
 def generate_incident_remediation_replay(incident_id: int) -> RemediationReplayResponse:
-    intelligence = generate_remediation_intelligence(incident_id)
+    # Reads the saved plan: only an explicit POST may call the model.
+    intelligence = generate_remediation_intelligence(incident_id, generate_llm=False)
     plan = build_remediation_plan_from_intelligence(intelligence)
 
     try:

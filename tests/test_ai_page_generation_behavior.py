@@ -95,6 +95,26 @@ def test_get_routes_never_generate_and_post_routes_explicitly_generate() -> None
     ) is True
 
 
+def test_reading_remediation_details_never_calls_the_model() -> None:
+    for module, function_name in (
+        ("simulation.py", "generate_incident_remediation_dry_run"),
+        ("rollback_engine.py", "generate_incident_remediation_rollback_readiness"),
+        ("audit_trail.py", "generate_incident_remediation_audit_trail"),
+        ("replay.py", "generate_incident_remediation_replay"),
+        # Executes an action of the plan on screen, so it must not write a new one.
+        ("controlled_soar.py", "execute_approved_controlled_soar_action"),
+    ):
+        assert (
+            _keyword_value(
+                ROOT / "remediation" / module,
+                function_name,
+                "generate_remediation_intelligence",
+                "generate_llm",
+            )
+            is False
+        ), module
+
+
 def test_pages_use_explicit_post_controls_and_block_duplicate_submit() -> None:
     incident = INCIDENT_PAGE.read_text(encoding="utf-8")
     case = CASE_PAGE.read_text(encoding="utf-8")

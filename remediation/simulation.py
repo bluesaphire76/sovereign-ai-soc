@@ -507,7 +507,8 @@ def _next_safe_steps(status: RemediationSimulationStatus) -> list[str]:
 def generate_incident_remediation_dry_run(
     incident_id: int,
 ) -> RemediationDryRunSimulationResponse:
-    intelligence = generate_remediation_intelligence(incident_id)
+    # Reads the saved plan: only an explicit POST may call the model.
+    intelligence = generate_remediation_intelligence(incident_id, generate_llm=False)
     plan = _plan_from_intelligence(intelligence)
     findings = _finding_previews(plan)
     rollback = assess_plan_rollback_readiness(plan)
