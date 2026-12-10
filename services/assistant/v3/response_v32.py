@@ -492,6 +492,12 @@ def build_v32_messages(
             "describe_sql_aggregates_as_analytical_results_not_raw_recorded_facts": True,
             "do_not_discuss_query_execution_sql_filters_or_provenance": True,
             "include_time_meaning_in_the_direct_result_not_as_a_separate_statement": True,
+            # Publication rules enforced by the typed guards, stated explicitly so
+            # that models other than the original one do not have to infer them.
+            "copy_required_anchors_verbatim_in_each_proposition": True,
+            "name_the_incident_or_case_explicitly_in_each_proposition": True,
+            "never_mix_different_incidents_or_cases_in_one_proposition": True,
+            "select_proof_units_from_one_authority_group_per_proposition": True,
         },
     }
     serialized = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
@@ -523,7 +529,17 @@ def build_v32_messages(
         "scope, value, authority and semantic role. Never add an interpretation, "
         "causal link, security conclusion, recommendation or relationship not stated "
         "by that proof unit. The proof system, not you, decides publication and "
-        "attribution. Return only the required structured object."
+        "attribution. Hard publication rules checked by the proof system: "
+        "(1) every proposition must contain, copied verbatim, every required anchor "
+        "of each proof unit it selects (full rule names, incident and case numbers, "
+        "hosts, statuses, numbers); never shorten, translate or paraphrase an anchor, "
+        "and name the incident or case explicitly (for example 'Incident 5' or "
+        "'Incidente 5') instead of 'it', 'both' or 'the two'; "
+        "(2) never combine proof units scoped to different incidents or cases in one "
+        "proposition: write one proposition per incident or case; "
+        "(3) select proof units for one proposition from a single "
+        "evidence_by_authority group. "
+        "Return only the required structured object."
     )
     return V32PromptBuildResult(
         messages=[
