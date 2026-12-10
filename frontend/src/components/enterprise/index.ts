@@ -3,9 +3,12 @@ export { default as EnterpriseBreadcrumbs } from "./EnterpriseBreadcrumbs";
 export { default as EnterpriseButton } from "./EnterpriseButton";
 export { default as EnterpriseChartCard } from "./EnterpriseChartCard";
 export { default as EnterpriseConfirmationDialog } from "./EnterpriseConfirmationDialog";
+export { default as EnterpriseDisclosure } from "./EnterpriseDisclosure";
+export { default as EnterpriseFactList, type EnterpriseFact } from "./EnterpriseFactList";
 export { default as EnterpriseIconButton } from "./EnterpriseIconButton";
 export { default as EnterpriseMetricCard } from "./EnterpriseMetricCard";
 export { default as EnterpriseMetricStrip } from "./EnterpriseMetricStrip";
+export { default as EnterpriseMenu, type EnterpriseMenuItem } from "./EnterpriseMenu";
 export { default as EnterpriseModal } from "./EnterpriseModal";
 export { default as EnterprisePageHeader } from "./EnterprisePageHeader";
 export { default as EnterprisePanel } from "./EnterprisePanel";
@@ -24,4 +27,5 @@ export {
   EnterpriseTabPanel,
   type EnterpriseTabItem,
 } from "./EnterpriseTabs";
+export { default as EnterpriseTextButton } from "./EnterpriseTextButton";
 export { default as EnterpriseTooltip } from "./EnterpriseTooltip";

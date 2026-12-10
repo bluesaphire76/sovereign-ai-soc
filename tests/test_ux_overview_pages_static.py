@@ -16,7 +16,9 @@ DETECTION_QUALITY = APP / "detection-quality" / "page.tsx"
 SEMANTIC_STYLES = ROOT / "frontend" / "src" / "lib" / "semantic-styles.ts"
 NAVIGATION = ROOT / "frontend" / "src" / "lib" / "navigation.ts"
 INCIDENT_DETAIL = APP / "incidents" / "[id]" / "page.tsx"
+CASE_DETAIL = APP / "cases" / "[id]" / "page.tsx"
 ENTERPRISE_TABS = ROOT / "frontend" / "src" / "components" / "enterprise" / "EnterpriseTabs.tsx"
+ENTERPRISE_MENU = ROOT / "frontend" / "src" / "components" / "enterprise" / "EnterpriseMenu.tsx"
 AI_ANALYSIS = ROOT / "frontend" / "src" / "lib" / "ai-analysis.ts"
 
 
@@ -157,6 +159,79 @@ def test_incident_detail_leads_with_ai_assessment_and_tabs() -> None:
     assert 'role="tablist"' in tabs and 'role="tabpanel"' in tabs
     assert 'event.key === "ArrowRight"' in tabs
     assert "short executive summary" in analysis
+
+
+def test_case_detail_leads_with_ai_assessment_and_tabs() -> None:
+    source = read(CASE_DETAIL)
+    menu = read(ENTERPRISE_MENU)
+
+    assessment = source.index("<CaseAiAssessment")
+    tab_list = source.index("<EnterpriseTabs")
+    assert assessment < tab_list
+
+    for tab_id, label in (
+        ("overview", "Overview"),
+        ("ai", "AI analysis"),
+        ("incidents", "Incidents"),
+        ("graph", "Graph"),
+        ("actions", "Actions"),
+        ("response", "Response"),
+        ("closure", "Closure"),
+        ("activity", "Activity"),
+    ):
+        assert f'{{ id: "{tab_id}", label: "{label}"' in source
+        assert f'tab === "{tab_id}"' in source
+
+    # Every former section is still reachable from a tab, the header or a dialog.
+    for component in (
+        "<CaseOverviewTab",
+        "<CaseAiTab",
+        "<ContextualAssistantPanel",
+        "<CaseIncidentTable",
+        "<InvestigationGraph",
+        "<CaseActionRow",
+        "handleCreateActionFromSuggestion",
+        "handleCreateAction()",
+        "<GovernedRemediationPanel",
+        "<RecommendedPlaybooksPanel",
+        "<CaseClosureReadiness",
+        "handleSaveClosureChecklist",
+        "<CaseClosureSemanticContextPanel",
+        "<CaseTimelineList",
+        "<CaseAuditList",
+        "/executive-pdf",
+        "/evidence-pack?format=markdown",
+        "?format=markdown",
+        "?format=json",
+        "<EnterpriseModal",
+        "handleSaveWorkflow",
+    ):
+        assert component in source, component
+
+    for quick_action in ("ASSIGN_TO_ME", "START_INVESTIGATION", "ESCALATE_CASE", "CLOSE_CASE"):
+        assert f'handleCaseQuickAction("{quick_action}")' in source
+
+    # The tab survives a reload and the AI card can jump to the assistant.
+    assert "window.location.hash" in source
+    assert "window.history.replaceState" in source
+    assert "CASE_ASSISTANT_ANCHOR" in source
+
+    # Viewers get read-only views instead of hidden form controls, and the
+    # old CSS overrides that shrank every font on the page are gone.
+    assert "ai-soc-case-viewer-readonly-style" not in source
+    assert "data-case-focus" not in source
+    assert "<CaseClosureSummary" in source
+
+    # The AI card reads an explicit recommendation from the text: the stored
+    # recommended_* fields come from a first-keyword scan of the whole answer.
+    assert "statedRecommendation(" in source
+    assert "parseAiAnalysisSections(analysis)" in source
+    assert "caseAnalysisLooksCut(" in source
+
+    # Workflow changes refresh closure readiness, the audit log and the timeline.
+    assert source.count("await refreshCaseActivity();") >= 7
+
+    assert '"pointerdown"' in menu and 'event.key !== "Escape"' in menu
 
 
 def test_executive_preserves_decision_hierarchy_and_supporting_queues() -> None:

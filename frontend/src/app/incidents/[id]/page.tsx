@@ -12,8 +12,11 @@ import {
   EnterpriseBadge,
   EnterpriseBreadcrumbs,
   EnterpriseButton,
+  EnterpriseDisclosure,
   EnterpriseErrorState,
+  EnterpriseFactList,
   EnterpriseIconButton,
+  EnterpriseMenu,
   EnterprisePageHeader,
   EnterprisePanel,
   EnterpriseSection,
@@ -21,15 +24,16 @@ import {
   EnterpriseStatusBadge,
   EnterpriseTabPanel,
   EnterpriseTabs,
+  EnterpriseTextButton,
+  type EnterpriseFact,
   type EnterpriseTabItem,
 } from "@/components/enterprise";
-import { ENTERPRISE_BUTTON_TONE_CLASSES } from "@/components/enterprise/EnterpriseButton";
+import AiSectionList from "@/components/ai/AiSectionList";
 import {
   findAiSection,
   firstSentence,
   parseAiAnalysisSections,
   sectionText,
-  type AiAnalysisSection,
 } from "@/lib/ai-analysis";
 import {
   SOC_CONTROL_CLASSES,
@@ -50,7 +54,6 @@ import RecommendedPlaybooksPanel, {
 } from "../../../components/semantic-memory/RecommendedPlaybooksPanel";
 import {
   Brain,
-  ChevronDown,
   FileDown,
   FileText,
   MessageSquare,
@@ -3060,63 +3063,6 @@ function DnsEvidencePanel({
   );
 }
 
-function CompactDisclosure({
-  title,
-  description,
-  icon,
-  children,
-  open = false,
-  onOpenChange,
-}: {
-  title: string;
-  description?: string;
-  icon?: ReactNode;
-  children: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const [isOpen, setIsOpen] = useState(open);
-
-  return (
-    <details
-      open={isOpen}
-      onToggle={(event) => {
-        const next = event.currentTarget.open;
-        setIsOpen(next);
-        onOpenChange?.(next);
-      }}
-      className={cx(SOC_CONTROL_CLASSES.section, "min-w-0 overflow-hidden")}
-    >
-      <summary
-        className={cx(
-          "cursor-pointer list-none px-5 py-4 hover:bg-slate-800/40 [&::-webkit-details-marker]:hidden",
-          SOC_CONTROL_CLASSES.focus
-        )}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-100">
-              {icon && <span className="text-slate-400">{icon}</span>}
-              <span>{title}</span>
-            </div>
-            {description && (
-              <p className="mt-0.5 text-sm leading-5 text-slate-400">{description}</p>
-            )}
-          </div>
-          <ChevronDown
-            aria-hidden="true"
-            className={cx(
-              "mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform",
-              isOpen && "rotate-180"
-            )}
-          />
-        </div>
-      </summary>
-      <div className="border-t border-slate-800 p-5">{children}</div>
-    </details>
-  );
-}
-
 function AsyncLine({
   loading,
   error,
@@ -3200,70 +3146,6 @@ function recommendedChecks(
 
   const triage = parseAiAnalysisSections(incident.ai_analysis);
   return findAiSection(triage, "recommended checks", "recommended check")?.bullets ?? [];
-}
-
-type IncidentFact = { label: string; value: ReactNode; mono?: boolean };
-
-function FactList({ facts }: { facts: IncidentFact[] }) {
-  return (
-    <dl className="divide-y divide-slate-800">
-      {facts.map((fact) => (
-        <div
-          key={fact.label}
-          className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2 first:pt-0 last:pb-0"
-        >
-          <dt className="text-sm text-slate-500">{fact.label}</dt>
-          <dd
-            className={cx(
-              "min-w-0 break-words text-sm text-slate-200",
-              fact.mono && "font-mono text-[13px]"
-            )}
-          >
-            {fact.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function TextLinkButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cx(
-        "rounded-sm text-sm font-medium text-cyan-400 hover:text-cyan-300",
-        SOC_CONTROL_CLASSES.focus
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function AiSectionList({ sections }: { sections: AiAnalysisSection[] }) {
-  return (
-    <div className="space-y-5">
-      {sections.map((section, index) => (
-        <div key={`${section.title}-${index}`}>
-          <h3 className="text-sm font-semibold text-slate-100">{section.title}</h3>
-          {section.paragraphs.map((paragraph, paragraphIndex) => (
-            <p key={paragraphIndex} className="mt-1.5 text-sm leading-6 text-slate-300">
-              {paragraph}
-            </p>
-          ))}
-          {section.bullets.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-600">
-              {section.bullets.map((bullet, bulletIndex) => (
-                <li key={bulletIndex}>{bullet}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function IncidentAiAssessment({
@@ -3444,7 +3326,7 @@ function IncidentOverviewTab({
   const correlationScore =
     parsedCorrelationSummary?.final_correlation_score ?? incident.correlation_score;
 
-  const facts: IncidentFact[] = [
+  const facts: EnterpriseFact[] = [
     { label: "Rule", value: incident.rule ?? "-" },
     { label: "Wazuh level", value: incident.level ?? "-", mono: true },
     {
@@ -3530,16 +3412,16 @@ function IncidentOverviewTab({
           )}
 
           <div className="mt-4">
-            <TextLinkButton onClick={() => onSelectTab("evidence")}>
+            <EnterpriseTextButton onClick={() => onSelectTab("evidence")}>
               Correlation details and evidence
-            </TextLinkButton>
+            </EnterpriseTextButton>
           </div>
         </EnterpriseSection>
       </div>
 
       <div className="min-w-0 space-y-5">
         <EnterpriseSection title="Key facts">
-          <FactList facts={facts} />
+          <EnterpriseFactList facts={facts} />
         </EnterpriseSection>
 
         {checks.length > 0 && (
@@ -3571,9 +3453,9 @@ function IncidentOverviewTab({
               <p className="text-sm text-slate-500">No playbook has been matched yet.</p>
             )}
             <div className="mt-3">
-              <TextLinkButton onClick={() => onSelectTab("response")}>
+              <EnterpriseTextButton onClick={() => onSelectTab("response")}>
                 {topPlaybook ? "Review in Response" : "Find playbooks in Response"}
-              </TextLinkButton>
+              </EnterpriseTextButton>
             </div>
           </EnterpriseSection>
         )}
@@ -3605,7 +3487,7 @@ function IncidentAiTab({
   const generated = generatedBrief(aiBrief);
   const brief = aiBrief?.brief ?? null;
   const metadata = aiBrief?.provider_metadata ?? null;
-  const provenance: IncidentFact[] = aiBrief
+  const provenance: EnterpriseFact[] = aiBrief
     ? [
         { label: "Source", value: briefSourceLabel(aiBrief.source) },
         ...(aiBrief.generated_at
@@ -3749,7 +3631,7 @@ function IncidentAiTab({
             )}
             {provenance.length > 0 && (
               <div className="mt-4 border-t border-slate-800 pt-4">
-                <FactList facts={provenance} />
+                <EnterpriseFactList facts={provenance} />
               </div>
             )}
           </EnterpriseSection>
@@ -4116,7 +3998,7 @@ function IncidentWorkspace({
                 </EnterpriseSection>
               )}
 
-              <CompactDisclosure
+              <EnterpriseDisclosure
                 title="Governance checks"
                 description="AI governance, dry run, rollback readiness and controlled execution eligibility."
                 onOpenChange={(open) => open && onRequestRemediationDetails()}
@@ -4161,7 +4043,7 @@ function IncidentWorkspace({
                     </div>
                   )}
                 </div>
-              </CompactDisclosure>
+              </EnterpriseDisclosure>
             </div>
           )}
 
@@ -4184,7 +4066,7 @@ function IncidentWorkspace({
                   <AuditTrail auditEvents={auditEvents} />
                 </EnterpriseSection>
 
-                <CompactDisclosure
+                <EnterpriseDisclosure
                   title="Remediation audit"
                   description="Read-only remediation governance chain."
                   onOpenChange={(open) => open && onRequestRemediationDetails()}
@@ -4196,7 +4078,7 @@ function IncidentWorkspace({
                     error={remediationAuditTrailError}
                     waitingForPlan={Boolean(remediationLoading)}
                   />
-                </CompactDisclosure>
+                </EnterpriseDisclosure>
               </div>
             </div>
           )}
@@ -4222,52 +4104,6 @@ function IncidentWorkspace({
     </div>
   );
 }
-
-function IncidentExportMenu({
-  onExport,
-}: {
-  onExport: (format: "markdown" | "json") => void;
-}) {
-  const menuRef = useRef<HTMLDetailsElement>(null);
-
-  function choose(format: "markdown" | "json") {
-    menuRef.current?.removeAttribute("open");
-    onExport(format);
-  }
-
-  return (
-    <details ref={menuRef} className="relative">
-      <summary
-        className={cx(
-          "inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium [&::-webkit-details-marker]:hidden",
-          ENTERPRISE_BUTTON_TONE_CLASSES.secondary,
-          SOC_CONTROL_CLASSES.focus
-        )}
-      >
-        <FileDown aria-hidden="true" className="h-3.5 w-3.5" />
-        Export
-        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
-      </summary>
-      <div className="absolute right-0 z-30 mt-1 w-48 rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-lg shadow-black/20">
-        <button
-          type="button"
-          onClick={() => choose("markdown")}
-          className="block w-full rounded-md px-2.5 py-1.5 text-left text-sm text-slate-200 hover:bg-slate-800"
-        >
-          Markdown report
-        </button>
-        <button
-          type="button"
-          onClick={() => choose("json")}
-          className="block w-full rounded-md px-2.5 py-1.5 text-left text-sm text-slate-200 hover:bg-slate-800"
-        >
-          JSON report
-        </button>
-      </div>
-    </details>
-  );
-}
-
 
 export default function IncidentDetailPage() {
   const params = useParams();
@@ -4964,7 +4800,14 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
               onClick={loadIncident}
               disabled={refreshing}
             />
-            <IncidentExportMenu onExport={exportReport} />
+            <EnterpriseMenu
+              label="Export"
+              icon={<FileDown aria-hidden="true" className="h-3.5 w-3.5" />}
+              items={[
+                { label: "Markdown report", onSelect: () => exportReport("markdown") },
+                { label: "JSON report", onSelect: () => exportReport("json") },
+              ]}
+            />
           </>
         }
         primaryAction={

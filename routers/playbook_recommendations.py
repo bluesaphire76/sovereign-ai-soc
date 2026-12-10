@@ -744,12 +744,14 @@ def _extract_recommended_checks(
 
 def _gui_targets(category: str, target_type: str) -> list[str]:
     if target_type == "case":
-        common = ["Related incidents", "Case timeline", "Investigation Graph"]
+        # Case detail tabs: Overview, AI analysis, Incidents, Graph, Actions,
+        # Response, Closure, Activity.
+        common = ["Incidents", "Activity: Timeline", "Graph"]
         if category == "closure":
-            return ["Case closure checklist", "Case workflow audit", *common[:2]]
+            return ["Closure: Checklist", "Activity: Audit log", *common[:2]]
         if category == "remediation":
-            return ["Governed Remediation", "Case action plan", "Case workflow audit", *common[:1]]
-        return [*common, "Case action plan"]
+            return ["Response: Governed remediation", "Actions", "Activity: Audit log", *common[:1]]
+        return [*common, "Actions"]
 
     # Incident detail tabs: Overview, AI analysis, Evidence, Graph, Response,
     # Activity, Raw data. "Network Evidence" and "DNS Evidence" are panels in
