@@ -11,7 +11,12 @@ from llama_cpp_profiles import (
     LLAMA_CPP_DEFAULT_API_BASE_URL,
     LLAMA_CPP_DEFAULT_LOCK_PATH,
     LLAMA_CPP_DEFAULT_ROUTER_BASE_URL,
+    INFERENCE_BACKEND_LLAMA_CPP_ROUTER,
+    INFERENCE_BACKEND_REMOTE_OPENAI,
     llama_cpp_profile_models,
+    remote_inference_api_key,
+    remote_inference_enabled,
+    remote_inference_settings,
 )
 from ai_provider_redaction import (
     REDACTION_BLOCK_EXTERNAL,
@@ -467,11 +472,61 @@ def _apply_file_config(
     return configured
 
 
+def _apply_remote_inference_backend(
+    providers: dict[str, ProviderConfig],
+) -> dict[str, ProviderConfig]:
+    """Point the local generation provider at a LAN inference server.
+
+    With AI_INFERENCE_BACKEND=remote_openai the provider keeps its internal
+    key (local_llama_cpp), so gateway, policy and audit contracts are
+    unchanged, but it talks to an existing OpenAI-compatible server instead of
+    a llama.cpp router. It stays a local, non-external provider: data does not
+    leave the operator's network and no external redaction is applied.
+    """
+
+    if not remote_inference_enabled():
+        return providers
+    existing = providers.get("local_llama_cpp")
+    if existing is None:
+        return providers
+    settings = remote_inference_settings()
+    configured = dict(providers)
+    configured["local_llama_cpp"] = replace(
+        existing,
+        display_name=settings.label,
+        enabled=_env_bool("LLAMA_CPP_ENABLED", True),
+        external=False,
+        base_url=settings.api_base_url or None,
+        model=settings.model or existing.model,
+        api_key=remote_inference_api_key(),
+        timeout_seconds=_env_float(
+            "AI_INFERENCE_REMOTE_TIMEOUT_SECONDS",
+            existing.timeout_seconds,
+        ),
+        redaction_mode=REDACTION_LOCAL_ONLY,
+        metadata={
+            **existing.metadata,
+            "inference_backend": INFERENCE_BACKEND_REMOTE_OPENAI,
+            "router_base_url": None,
+            "native_ui_url": None,
+            "remote_base_url": settings.base_url,
+            "remote_model": settings.model,
+            "remote_label": settings.label,
+            "base_url_env": "AI_INFERENCE_REMOTE_BASE_URL",
+            "api_base_url_env": "AI_INFERENCE_REMOTE_BASE_URL",
+            "model_env": "AI_INFERENCE_REMOTE_MODEL",
+            "api_key_file_env": "AI_INFERENCE_REMOTE_API_KEY_FILE",
+        },
+    )
+    return configured
+
+
 def load_provider_registry() -> ProviderRegistry:
     providers = _providers_from_env()
     config_path = _env_str("AI_PROVIDER_CONFIG_PATH", "storage/config/ai_providers.json")
     file_config = _load_config_file(config_path)
     providers = _apply_file_config(providers, file_config)
+    providers = _apply_remote_inference_backend(providers)
 
     if isinstance(file_config, dict) and "external_providers_enabled" in file_config:
         external_enabled = bool(file_config.get("external_providers_enabled"))
@@ -504,7 +559,16 @@ def provider_public_dict(config: ProviderConfig, *, include_api_key_presence: bo
     runtime_details: dict[str, Any] = {}
     if config.provider_type == PROVIDER_LOCAL_LLAMA_CPP:
         profile_models = llama_cpp_profile_models()
+        remote = (
+            config.metadata.get("inference_backend")
+            == INFERENCE_BACKEND_REMOTE_OPENAI
+        )
         runtime_details = {
+            "inference_backend": (
+                INFERENCE_BACKEND_REMOTE_OPENAI
+                if remote
+                else INFERENCE_BACKEND_LLAMA_CPP_ROUTER
+            ),
             "router_base_url": config.metadata.get("router_base_url"),
             "api_base_url": config.base_url,
             "native_ui_url": config.metadata.get("native_ui_url"),
@@ -513,6 +577,14 @@ def provider_public_dict(config: ProviderConfig, *, include_api_key_presence: bo
                 for profile, model in profile_models.items()
             ],
         }
+        if remote:
+            runtime_details.update(
+                {
+                    "remote_base_url": config.metadata.get("remote_base_url"),
+                    "remote_model": config.metadata.get("remote_model"),
+                    "remote_label": config.metadata.get("remote_label"),
+                }
+            )
 
     return {
         "key": config.key,
