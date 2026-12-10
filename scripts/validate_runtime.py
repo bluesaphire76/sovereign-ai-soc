@@ -239,16 +239,29 @@ class RuntimeValidator:
             strict_required=True,
         )
 
-        ollama_base, ollama_error = configured_base_url(
-            ("AI_OLLAMA_BASE_URL", "OLLAMA_BASE_URL"),
-            "http://127.0.0.1:11434",
-        )
-        self.runtime_http(
-            "ollama",
-            "Ollama",
-            join_url(ollama_base, "/api/tags") if ollama_base else None,
-            ollama_error,
-        )
+        if os.getenv("AI_OLLAMA_ENABLED", "true").strip().lower() in {
+            "0",
+            "false",
+            "no",
+            "off",
+        }:
+            self.add(
+                "ollama",
+                "runtime",
+                "OK",
+                "Ollama: disabled by AI_OLLAMA_ENABLED=false (not probed)",
+            )
+        else:
+            ollama_base, ollama_error = configured_base_url(
+                ("AI_OLLAMA_BASE_URL", "OLLAMA_BASE_URL"),
+                "http://127.0.0.1:11434",
+            )
+            self.runtime_http(
+                "ollama",
+                "Ollama",
+                join_url(ollama_base, "/api/tags") if ollama_base else None,
+                ollama_error,
+            )
 
         qdrant_base, qdrant_error = configured_base_url(
             ("QDRANT_URL",),
