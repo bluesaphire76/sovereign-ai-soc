@@ -260,11 +260,10 @@ function redactionException(rules: PolicyRules) {
   const mode = String(rules.mode || "").toUpperCase();
   if (mode !== "REDACTED_CONTEXT" && mode !== "CUSTOM_ALLOWLIST") return null;
 
-  // The backend passes allowed raw telemetry through untouched, nested secrets included.
   if (rules.allow_raw_telemetry) {
     return rules.allow_personal_data
-      ? "raw telemetry and personal data are not redacted, and secrets inside raw telemetry are sent too"
-      : "raw telemetry is not redacted, and secrets inside it are sent too";
+      ? "raw telemetry is included without its detected secrets, and personal data is not redacted"
+      : "raw telemetry is included, redacted like the rest";
   }
   return rules.allow_personal_data ? "personal data is not redacted" : null;
 }

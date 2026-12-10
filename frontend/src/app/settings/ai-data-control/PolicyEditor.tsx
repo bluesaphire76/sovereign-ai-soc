@@ -40,7 +40,7 @@ const CONTENT_SWITCHES: { key: SwitchKey; label: string; hint: string }[] = [
   {
     key: "allow_raw_telemetry",
     label: "Allow raw telemetry",
-    hint: "Raw alerts, requests and payloads are sent as they are, including secrets inside them.",
+    hint: "Raw alerts, requests and payloads are sent too. Detected secrets, addresses and host names inside them are removed.",
   },
   {
     key: "allow_personal_data",
