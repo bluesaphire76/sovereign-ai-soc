@@ -50,6 +50,8 @@ type Incident = {
   mitre_ids?: string[] | string | null;
   mitre_techniques?: string[] | string | null;
   raw_alert?: Record<string, unknown> | string | null;
+  /** What the test scenario should produce; null for real incidents. */
+  synthetic_expectation?: { priority: string | null; mitre: string[] } | null;
 };
 
 type IncidentsResponse = {
@@ -408,6 +410,9 @@ function extractMitreIds(incident: Incident): string[] {
 }
 
 function extractExpectedPriority(incident: Incident): string | null {
+  const expected = incident.synthetic_expectation?.priority?.trim();
+  if (expected) return expected.toUpperCase();
+
   const rawAlert = incident.raw_alert;
 
   if (rawAlert && typeof rawAlert === "object" && !Array.isArray(rawAlert)) {
@@ -463,6 +468,15 @@ function priorityMatchesSyntheticExpectation(incident: Incident): boolean {
   }
 
   return priorityIsHighOrCritical(actualPriority);
+}
+
+/** Some scenarios describe routine activity, which has no MITRE technique. */
+function mitreMatchesSyntheticExpectation(incident: Incident): boolean {
+  const expected = incident.synthetic_expectation?.mitre;
+  const found = extractMitreIds(incident);
+
+  if (!expected) return found.length > 0;
+  return expected.every((technique) => found.includes(technique.toUpperCase()));
 }
 
 function pct(value: number, total: number): number {
@@ -671,9 +685,7 @@ export default function DetectionQualityPage() {
     priorityMatchesSyntheticExpectation(incident)
   ).length;
 
-  const mitreTaggedSynthetic = syntheticIncidents.filter(
-    (incident) => extractMitreIds(incident).length > 0
-  ).length;
+  const mitreTaggedSynthetic = syntheticIncidents.filter(mitreMatchesSyntheticExpectation).length;
 
   const detectionQualityScore = useMemo(() => {
     if (!totalSynthetic) return 0;
@@ -713,9 +725,7 @@ export default function DetectionQualityPage() {
           priority_validated: incidents.filter((incident) =>
             priorityMatchesSyntheticExpectation(incident)
           ).length,
-          mitre_tagged: incidents.filter(
-            (incident) => extractMitreIds(incident).length > 0
-          ).length,
+          mitre_tagged: incidents.filter(mitreMatchesSyntheticExpectation).length,
           max_risk: Math.max(...riskValues, 0),
           avg_risk: incidents.length ? Math.round(riskSum / incidents.length) : 0,
         };
@@ -986,7 +996,7 @@ export default function DetectionQualityPage() {
             />
             <EnterpriseMetricCard
               stacked
-              title="Mapped to MITRE"
+              title="MITRE as expected"
               value={`${pct(mitreTaggedSynthetic, totalSynthetic)}%`}
               subtitle={`${mitreTaggedSynthetic} of ${totalSynthetic} incidents`}
               tone={toneForCoverage(pct(mitreTaggedSynthetic, totalSynthetic), totalSynthetic > 0)}
@@ -1361,7 +1371,7 @@ function ScenarioTable({ rows }: { rows: ScenarioSummary[] }) {
             <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Quality</th>
             <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Correlated</th>
             <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Priority as expected</th>
-            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Mapped to MITRE</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>MITRE as expected</th>
             <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Highest risk</th>
           </tr>
         </thead>

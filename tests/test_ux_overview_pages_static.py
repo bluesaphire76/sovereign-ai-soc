@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from demo_data_management import synthetic_expectation
+from models import Incident
 from routers.synthetic_tests import build_synthetic_incident
 from security.rbac import is_request_authorized
 
@@ -523,6 +525,29 @@ def test_detection_quality_keeps_calculations_runner_rbac_and_guidance() -> None
         "It is advice only: the checks and your review decide.",
     ):
         assert capability in source
+
+
+def test_synthetic_incidents_carry_what_the_scenario_expects() -> None:
+    source = read(DETECTION_QUALITY)
+    assert "incident.synthetic_expectation?.priority" in source
+    assert "incident.synthetic_expectation?.mitre" in source
+
+    for scenario, priority, has_mitre in (
+        ("ssh_bruteforce", "HIGH", True),
+        ("noisy_operational_baseline", "LOW", False),
+        ("suspicious_package_activity", "MEDIUM", True),
+    ):
+        incident = build_synthetic_incident(
+            scenario_name=scenario, index=1, host="fixture", created_by="test"
+        )
+        expectation = synthetic_expectation(incident)
+
+        assert expectation is not None
+        assert expectation["priority"] == priority == incident.recommended_priority
+        assert bool(expectation["mitre"]) is has_mitre
+
+    real = Incident(wazuh_doc_id="abc", raw_alert='{"data": {"expected_priority": "LOW"}}')
+    assert synthetic_expectation(real) is None
 
 
 def test_overview_semantics_and_external_observability_remain_canonical() -> None:
