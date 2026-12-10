@@ -1,24 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, FileJson, RefreshCw, ShieldCheck } from "lucide-react";
+import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
+  ENTERPRISE_FIELD_CLASS,
   EnterpriseBadge,
-  EnterpriseBreadcrumbs,
   EnterpriseButton,
   EnterpriseEmptyState,
   EnterpriseErrorState,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseFactList,
+  EnterpriseField,
+  EnterpriseFilterBar,
+  EnterpriseIconButton,
+  EnterpriseModal,
   EnterprisePageHeader,
+  EnterprisePagination,
+  EnterpriseQuickFilters,
   EnterpriseSearchInput,
   EnterpriseSection,
   EnterpriseSelect,
   EnterpriseSkeleton,
 } from "@/components/enterprise";
-import { SOC_CONTROL_CLASSES, statusTone } from "@/lib/semantic-styles";
-import { authFetch, fetchCurrentUser, type AuthUser } from "../../../lib/auth";
+import { authFetch, fetchCurrentUser, type AuthUser } from "@/lib/auth";
+import { humanizeLabel } from "@/lib/format";
+import { SOC_CONTROL_CLASSES, SOC_TABLE_CLASSES, cx, statusTone } from "@/lib/semantic-styles";
 
 type SecurityAuditEvent = {
   id: number;
@@ -70,41 +76,35 @@ const OUTCOMES = ["ALL", "SUCCESS", "FAILURE", "DENIED"];
 
 const TARGET_TYPES = ["ALL", "USER", "SYNTHETIC_TEST", "INCIDENT", "CASE", "CASE_ACTION"];
 
+const AUDIT_TIME_FORMAT = new Intl.DateTimeFormat("it-CH", {
+  timeZone: "Europe/Zurich",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+/** Audit times keep the seconds. */
 function formatTimestamp(value: string | null) {
   if (!value) return "-";
 
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "short",
-      timeStyle: "medium",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : AUDIT_TIME_FORMAT.format(date);
 }
 
-function eventTone(eventType: string) {
-  if (!EVENT_TYPES.includes(eventType)) return "neutral";
-  if (eventType.startsWith("AUTH_")) return "primary";
-  if (eventType.startsWith("USER_")) return "executive";
-  return "neutral";
+const EVENT_LABELS: Record<string, string> = {
+  AUTH_LOGIN_SUCCESS: "Sign-in",
+  AUTH_LOGIN_FAILURE: "Failed sign-in",
+  RBAC_DENIED: "Request denied by role",
+};
+
+function eventLabel(value: string) {
+  return EVENT_LABELS[value] ?? humanizeLabel(value);
 }
 
-function detailsPreview(details: Record<string, unknown> | null) {
-  if (!details) return "-";
-
-  const keys = Object.keys(details);
-
-  if (keys.length === 0) return "-";
-
-  return keys.slice(0, 4).join(", ");
-}
-
-function detailsJson(details: Record<string, unknown> | null) {
-  if (!details) return "{}";
-
-  return JSON.stringify(details, null, 2);
-}
+const EVENT_OPTIONS = EVENT_TYPES.map((value) => ({ value, label: eventLabel(value) }));
 
 export default function AdminSecurityAuditPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
@@ -112,7 +112,8 @@ export default function AdminSecurityAuditPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [openEvent, setOpenEvent] = useState<SecurityAuditEvent | null>(null);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const loadSequence = useRef(0);
 
@@ -233,384 +234,308 @@ export default function AdminSecurityAuditPage() {
 
   const visibleData = checkingAccess ? null : data;
   const items = visibleData?.items ?? [];
-  const deniedOrFailed = items.filter((item) => ["DENIED", "FAILURE"].includes(item.outcome)).length;
-  const rbacDenied = items.filter((item) => item.event_type === "RBAC_DENIED").length;
+  const extraFilters = [targetType !== "ALL", actorUsername.trim(), targetId.trim(), dateFrom, dateTo].filter(
+    Boolean
+  ).length;
+  const filtered = extraFilters > 0 || eventType !== "ALL" || outcome !== "ALL" || search.trim() !== "";
+
+  /** Every filter change goes back to the first page. */
+  function change(setter: (value: string) => void) {
+    return (value: string) => {
+      setPage(1);
+      setter(value);
+    };
+  }
 
   return (
     <AppShell>
       <EnterprisePageHeader
-        title="Security Audit Trail"
-        eyebrow="Governance"
-        density="compact"
-        icon={<ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />}
-        breadcrumbs={
-          <EnterpriseBreadcrumbs items={[{ label: "Dashboard", href: "/" }, { label: "Security Audit" }]} />
-        }
-        metadata={
-          <>
-            <EnterpriseBadge tone="neutral">ADMIN only</EnterpriseBadge>
-            <EnterpriseBadge tone="muted">Read-only / browser-local time</EnterpriseBadge>
-          </>
-        }
+        title="Security audit"
+        description="Sign-ins, denied requests and changes made by users. Visible to administrators only."
         secondaryActions={
-          <EnterpriseButton
-            onClick={loadEvents}
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh security audit"
+            onClick={() => void loadEvents()}
             disabled={refreshing}
-            size="xs"
-            icon={<RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />}
-          >
-            Refresh
-          </EnterpriseButton>
+          />
         }
       />
 
       {error && (
         <EnterpriseErrorState
-          className="mb-3"
-          title="Security Audit request failed"
+          className="mb-4"
+          title="The security audit could not be loaded"
           message={error}
           onRetry={!refreshing ? loadEvents : undefined}
         />
       )}
 
       {(checkingAccess || loading) && !isAdmin && (
-        <EnterpriseSkeleton label="Loading Security Audit / checking access" rows={5} />
+        <EnterpriseSection>
+          <EnterpriseSkeleton label="Loading security audit" rows={5} />
+        </EnterpriseSection>
       )}
+
       {isAdmin && (
-        <div className="space-y-3">
-          <EnterpriseMetricStrip>
-            <EnterpriseMetricCard
-              title="Total matching events"
-              value={visibleData?.total ?? "-"}
-              subtitle="Across all selected filters"
-            />
-            <EnterpriseMetricCard
-              title="Events on page"
-              value={visibleData ? items.length : "-"}
-              subtitle={`Page ${visibleData?.page ?? page} of ${visibleData?.total_pages ?? 1}`}
-            />
-            <EnterpriseMetricCard
-              title="Denied / failed"
-              value={visibleData ? deniedOrFailed : "-"}
-              subtitle="Current page only"
-            />
-            <EnterpriseMetricCard
-              title="RBAC denied"
-              value={visibleData ? rbacDenied : "-"}
-              subtitle="Current page only"
-            />
-          </EnterpriseMetricStrip>
+        <div className="space-y-4">
+          <EnterpriseQuickFilters
+            label="Outcome"
+            items={OUTCOMES.map((value) => ({ id: value, label: humanizeLabel(value) }))}
+            value={outcome}
+            onChange={change(setOutcome)}
+          />
 
-          <EnterpriseSection title="Filters" className="!border-0 !bg-transparent !p-0 !shadow-none">
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
-              <Select
-                label="Event type"
-                value={eventType}
-                onChange={(value) => {
-                  setPage(1);
-                  setEventType(value);
-                }}
-                options={EVENT_TYPES}
-              />
-
-              <Select
-                label="Outcome"
-                value={outcome}
-                onChange={(value) => {
-                  setPage(1);
-                  setOutcome(value);
-                }}
-                options={OUTCOMES}
-              />
-
-              <Select
-                label="Target type"
-                value={targetType}
-                onChange={(value) => {
-                  setPage(1);
-                  setTargetType(value);
-                }}
-                options={TARGET_TYPES}
-              />
-
-              <Input
-                label="Actor"
-                value={actorUsername}
-                onChange={(value) => {
-                  setPage(1);
-                  setActorUsername(value);
-                }}
-                placeholder="username"
-              />
-
-              <Input
-                label="Target ID"
-                value={targetId}
-                onChange={(value) => {
-                  setPage(1);
-                  setTargetId(value);
-                }}
-                placeholder="id"
-              />
-
-              <Input
-                label="Date from"
-                type="date"
-                value={dateFrom}
-                onChange={(value) => {
-                  setPage(1);
-                  setDateFrom(value);
-                }}
-              />
-
-              <Input
-                label="Date to"
-                type="date"
-                value={dateTo}
-                onChange={(value) => {
-                  setPage(1);
-                  setDateTo(value);
-                }}
-              />
-
-              <div className="flex items-end">
-                <EnterpriseButton onClick={resetFilters} size="xs" tone="ghost" className="w-full">
-                  Reset
-                </EnterpriseButton>
-              </div>
-            </div>
-
+          <EnterpriseFilterBar label="Filter audit events">
             <EnterpriseSearchInput
               label="Search audit events"
-              containerClassName="mt-2"
+              hideLabel
               value={search}
-              onChange={(value) => {
-                setPage(1);
-                setSearch(value);
-              }}
-              onClear={() => {
-                setPage(1);
-                setSearch("");
-              }}
-              placeholder="Search event, actor, role, path, IP or details..."
+              onChange={change(setSearch)}
+              onClear={() => change(setSearch)("")}
+              placeholder="Search user, path, IP or details"
+              containerClassName="min-w-[14rem] flex-1"
             />
-          </EnterpriseSection>
-
-          <EnterpriseSection
-            title="Audit events"
-            actions={<EnterpriseBadge tone="neutral">{visibleData?.total ?? "-"}</EnterpriseBadge>}
-            className="!border-0 !bg-transparent !p-0 !shadow-none"
-          >
-            {loading || checkingAccess ? (
-              <EnterpriseSkeleton label="Loading security audit events" rows={5} />
-            ) : !data && error ? null : items.length === 0 ? (
-              <EnterpriseEmptyState title="No security audit events match the selected filters." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1160px] text-left text-xs">
-                  <thead className="border-b border-slate-800 text-[11px] text-slate-500">
-                    <tr>
-                      <th scope="col" className="px-2 py-1.5">
-                        Time
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Event
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Outcome
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Actor
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Target
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Request
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Client
-                      </th>
-                      <th scope="col" className="px-2 py-1.5">
-                        Details
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-slate-800/80">
-                    {items.map((item) => (
-                      <tr key={item.id} className="align-top hover:bg-slate-800/40">
-                        <td
-                          className="whitespace-nowrap px-2 py-2 text-slate-300"
-                          title={item.created_at ?? undefined}
-                        >
-                          {formatTimestamp(item.created_at)}
-                          <div className="text-[12px] text-slate-500">Event #{item.id}</div>
-                        </td>
-
-                        <td className="px-2 py-2">
-                          <EnterpriseBadge tone={eventTone(item.event_type)} size="compact">
-                            {item.event_type}
-                          </EnterpriseBadge>
-                        </td>
-
-                        <td className="px-2 py-2">
-                          <EnterpriseBadge
-                            tone={
-                              OUTCOMES.slice(1).includes(item.outcome) ? statusTone(item.outcome) : "neutral"
-                            }
-                            size="compact"
-                          >
-                            {item.outcome}
-                          </EnterpriseBadge>
-                        </td>
-
-                        <td className="px-2 py-2 text-slate-300">
-                          <div className="font-medium text-slate-100">{item.actor_username ?? "system"}</div>
-                          <div className="text-[12px] text-slate-500">{item.actor_role ?? "-"}</div>
-                        </td>
-
-                        <td className="px-2 py-2 text-slate-300">
-                          <div className="font-medium text-slate-100">{item.target_type ?? "-"}</div>
-                          <div className="text-[12px] text-slate-500">
-                            {item.target_username ?? item.target_id ?? "-"}
-                          </div>
-                        </td>
-
-                        <td className="px-2 py-2 text-slate-300">
-                          <div>{item.method ?? "-"}</div>
-                          <div className="max-w-[260px] break-all text-[12px] text-slate-500">
-                            {item.path ?? "-"}
-                          </div>
-                        </td>
-
-                        <td className="px-2 py-2 text-slate-300">
-                          <div>{item.client_ip ?? "-"}</div>
-                          <div
-                            className="max-w-[240px] truncate text-[12px] text-slate-500"
-                            title={item.user_agent ?? undefined}
-                          >
-                            {item.user_agent ?? "-"}
-                          </div>
-                        </td>
-
-                        <td className="px-2 py-2">
-                          <EnterpriseButton
-                            onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                            size="xs"
-                            ariaLabel={`${expandedId === item.id ? "Hide" : "Show"} details for event ${item.id}`}
-                            aria-expanded={expandedId === item.id}
-                            aria-controls={`audit-details-${item.id}`}
-                            icon={<FileJson className="h-3.5 w-3.5" />}
-                          >
-                            {expandedId === item.id ? "Hide" : detailsPreview(item.details)}
-                          </EnterpriseButton>
-
-                          {expandedId === item.id && (
-                            <div id={`audit-details-${item.id}`} className="mt-2 w-[420px] text-xs">
-                              <pre
-                                aria-label={`Details JSON for event ${item.id}`}
-                                className="max-h-56 overflow-auto rounded-sm border border-slate-800 bg-slate-950 p-2 text-[12px] leading-4 text-slate-300"
-                              >
-                                {detailsJson(item.details)}
-                              </pre>
-                              <details className="mt-2">
-                                <summary className={`cursor-pointer ${SOC_CONTROL_CLASSES.focus}`}>
-                                  Full event / raw metadata
-                                </summary>
-                                <pre
-                                  aria-label={`Full event JSON for event ${item.id}`}
-                                  className="mt-2 max-h-72 overflow-auto text-[12px]"
-                                >
-                                  {JSON.stringify(item, null, 2)}
-                                </pre>
-                              </details>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <EnterpriseSelect
+              variant="inline"
+              label="Event"
+              value={eventType}
+              onChange={change(setEventType)}
+              options={EVENT_OPTIONS}
+            />
+            <EnterpriseButton
+              onClick={() => setShowMoreFilters((value) => !value)}
+              icon={<SlidersHorizontal aria-hidden="true" className="h-4 w-4" />}
+              aria-expanded={showMoreFilters}
+              aria-controls="audit-more-filters"
+            >
+              {extraFilters > 0 ? `More filters (${extraFilters})` : "More filters"}
+            </EnterpriseButton>
+            {filtered && (
+              <EnterpriseButton onClick={resetFilters} tone="ghost">
+                Reset
+              </EnterpriseButton>
             )}
+          </EnterpriseFilterBar>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3 text-xs text-slate-400">
-              <EnterpriseButton
-                size="xs"
-                icon={<ChevronLeft className="h-3.5 w-3.5" />}
-                disabled={!visibleData || visibleData.page <= 1}
-                onClick={() => setPage((value) => Math.max(value - 1, 1))}
-              >
-                Previous
-              </EnterpriseButton>
-
-              <span>
-                Page {visibleData?.page ?? page} of {visibleData?.total_pages ?? 1}
-              </span>
-
-              <EnterpriseButton
-                size="xs"
-                icon={<ChevronRight className="h-3.5 w-3.5" />}
-                disabled={!visibleData || visibleData.page >= visibleData.total_pages}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                Next
-              </EnterpriseButton>
+          {showMoreFilters && (
+            <div
+              id="audit-more-filters"
+              className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2 lg:grid-cols-5"
+            >
+              <EnterpriseField label="User">
+                <input
+                  value={actorUsername}
+                  onChange={(event) => change(setActorUsername)(event.target.value)}
+                  placeholder="Username"
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Target type">
+                <select
+                  value={targetType}
+                  onChange={(event) => change(setTargetType)(event.target.value)}
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {TARGET_TYPES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanizeLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              <EnterpriseField label="Target ID">
+                <input
+                  value={targetId}
+                  onChange={(event) => change(setTargetId)(event.target.value)}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="From">
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(event) => change(setDateFrom)(event.target.value)}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="To">
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(event) => change(setDateTo)(event.target.value)}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
             </div>
+          )}
+
+          <EnterpriseSection className="overflow-hidden !p-0">
+            {loading || checkingAccess ? (
+              <EnterpriseSkeleton label="Loading audit events" rows={6} className="p-5" />
+            ) : !data && error ? null : items.length === 0 ? (
+              <EnterpriseEmptyState
+                title={filtered ? "No events match these filters" : "No audit events yet"}
+                action={
+                  filtered ? (
+                    <EnterpriseButton onClick={resetFilters} size="xs">
+                      Reset filters
+                    </EnterpriseButton>
+                  ) : undefined
+                }
+                className="py-14"
+              />
+            ) : (
+              <>
+                <div className="relative overflow-x-auto">
+                  <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[860px]")}>
+                    <colgroup>
+                      <col className="w-[10.5rem]" />
+                      <col className="w-[8.5rem]" />
+                      <col />
+                      <col className="w-[11rem]" />
+                      <col className="w-[11rem]" />
+                      <col className="w-[6.5rem]" />
+                    </colgroup>
+                    <thead className={SOC_TABLE_CLASSES.head}>
+                      <tr>
+                        <th scope="col" className={cx(SOC_TABLE_CLASSES.headCell, "pl-5")}>Time</th>
+                        <th scope="col" className={SOC_TABLE_CLASSES.headCell}>User</th>
+                        <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Event</th>
+                        <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Target</th>
+                        <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Outcome and address</th>
+                        <th scope="col" className={cx(SOC_TABLE_CLASSES.headCell, "pr-5")}>
+                          <span className="sr-only">Details</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className={SOC_TABLE_CLASSES.body}>
+                      {items.map((item) => (
+                        <AuditEventRow key={item.id} item={item} onOpen={() => setOpenEvent(item)} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <EnterprisePagination
+                  page={visibleData?.page ?? page}
+                  totalPages={visibleData?.total_pages ?? 1}
+                  total={visibleData?.total ?? 0}
+                  noun="event"
+                  onChange={setPage}
+                  disabled={refreshing}
+                />
+              </>
+            )}
           </EnterpriseSection>
         </div>
       )}
+
+      <AuditEventDialog event={openEvent} onClose={() => setOpenEvent(null)} />
     </AppShell>
   );
 }
 
-function Input({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  type?: string;
-}) {
+function AuditEventRow({ item, onOpen }: { item: SecurityAuditEvent; onOpen: () => void }) {
   return (
-    <label className="block min-w-0">
-      <span className="mb-1 block text-[11px] font-medium text-slate-500">
-        {label}
-      </span>
-      <input
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className={`h-8 w-full px-2 text-xs ${SOC_CONTROL_CLASSES.input} ${SOC_CONTROL_CLASSES.focus}`}
-      />
-    </label>
+    <tr className={SOC_TABLE_CLASSES.row}>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "pl-5")}>
+        {formatTimestamp(item.created_at)}
+        <span className={SOC_TABLE_CLASSES.secondary}>#{item.id}</span>
+      </td>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "break-words")}>
+        {item.actor_username ?? "system"}
+        {item.actor_role && (
+          <span className={SOC_TABLE_CLASSES.secondary}>{humanizeLabel(item.actor_role)}</span>
+        )}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <span className="font-medium text-slate-100" title={item.event_type}>
+          {eventLabel(item.event_type)}
+        </span>
+        {item.path && (
+          <span className={cx(SOC_TABLE_CLASSES.secondary, "truncate font-mono")} title={item.path}>
+            {item.method} {item.path}
+          </span>
+        )}
+      </td>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "break-words")}>
+        {humanizeLabel(item.target_type)}
+        {(item.target_username || item.target_id) && (
+          <span className={SOC_TABLE_CLASSES.secondary}>{item.target_username ?? item.target_id}</span>
+        )}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <EnterpriseBadge
+          tone={item.outcome === "SUCCESS" ? "neutral" : OUTCOMES.includes(item.outcome) ? statusTone(item.outcome) : "neutral"}
+          size="compact"
+        >
+          {humanizeLabel(item.outcome)}
+        </EnterpriseBadge>
+        {item.client_ip && (
+          <span className={cx(SOC_TABLE_CLASSES.secondary, "font-mono")}>{item.client_ip}</span>
+        )}
+      </td>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "pr-5 text-right")}>
+        <EnterpriseButton onClick={onOpen} size="xs" tone="ghost" ariaLabel={`Show details for event ${item.id}`}>
+          Details
+        </EnterpriseButton>
+      </td>
+    </tr>
   );
 }
 
-function Select({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: string[];
-}) {
+function AuditEventDialog({ event, onClose }: { event: SecurityAuditEvent | null; onClose: () => void }) {
   return (
-    <EnterpriseSelect
-      label={label}
-      value={value}
-      onChange={onChange}
-      options={options.map((value) => ({ value, label: value }))}
-    />
+    <EnterpriseModal
+      open={event !== null}
+      title={event ? `${eventLabel(event.event_type)} · #${event.id}` : "Audit event"}
+      onClose={onClose}
+      className="!w-[min(44rem,calc(100vw-2rem))]"
+    >
+      {event && (
+        <div className="space-y-4 py-1">
+          <EnterpriseFactList
+            facts={[
+              { label: "Time", value: formatTimestamp(event.created_at) },
+              { label: "Event type", value: event.event_type, mono: true },
+              { label: "Outcome", value: humanizeLabel(event.outcome) },
+              {
+                label: "User",
+                value: `${event.actor_username ?? "system"}${event.actor_role ? ` (${humanizeLabel(event.actor_role)})` : ""}`,
+              },
+              {
+                label: "Target",
+                value: [humanizeLabel(event.target_type), event.target_username ?? event.target_id]
+                  .filter(Boolean)
+                  .join(" · "),
+              },
+              { label: "Request", value: [event.method, event.path].filter(Boolean).join(" ") || "-", mono: true },
+              { label: "Address", value: event.client_ip ?? "-", mono: true },
+              { label: "Browser", value: event.user_agent ?? "-" },
+            ]}
+          />
+          <div>
+            <h3 className="mb-2 text-sm font-medium text-slate-300">Details</h3>
+            <pre
+              aria-label={`Details JSON for event ${event.id}`}
+              className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-5 text-slate-300"
+            >
+              {JSON.stringify(event.details ?? {}, null, 2)}
+            </pre>
+          </div>
+          <details>
+            <summary className={cx("cursor-pointer rounded-sm text-sm text-slate-400 hover:text-slate-200", SOC_CONTROL_CLASSES.focus)}>
+              Full event as JSON
+            </summary>
+            <pre
+              aria-label={`Full event JSON for event ${event.id}`}
+              className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-5 text-slate-400"
+            >
+              {JSON.stringify(event, null, 2)}
+            </pre>
+          </details>
+        </div>
+      )}
+    </EnterpriseModal>
   );
 }

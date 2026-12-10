@@ -1,42 +1,46 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { KeyRound, Pencil, Power, RefreshCw, Trash2, UserPlus } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
-  EnterpriseBadge,
-  EnterpriseBreadcrumbs,
+  ENTERPRISE_FIELD_CLASS,
   EnterpriseButton,
   EnterpriseConfirmationDialog,
   EnterpriseEmptyState,
   EnterpriseErrorState,
+  EnterpriseField,
+  EnterpriseIconButton,
+  EnterpriseModal,
   EnterprisePageHeader,
   EnterpriseSection,
-  EnterpriseSelect,
   EnterpriseSkeleton,
 } from "@/components/enterprise";
-import { KeyRound, Pencil, Power, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
-import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES } from "@/lib/semantic-styles";
 import { authFetch, fetchCurrentUser, type AuthUser } from "@/lib/auth";
+import { formatDateTime, relativeTime } from "@/lib/format";
+import { SOC_TABLE_CLASSES, SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
 import UserPasswordDialog from "./UserPasswordDialog";
 
 type UsersResponse = { items: AuthUser[] };
 type Confirmation = { operation: "delete" | "status"; user: AuthUser };
-const ROLES = ["ADMIN", "ANALYST", "VIEWER"];
-const ROLE_OPTIONS = ROLES.map((value) => ({ value, label: value }));
-const ZURICH_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Zurich",
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
+type AccountForm = {
+  /** The account being edited; null for a new one. */
+  user: AuthUser | null;
+  username: string;
+  displayName: string;
+  role: string;
+  password: string;
+};
 
-function formatZurichDateTime(value?: string | null) {
-  if (!value) return "-";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : ZURICH_DATE_TIME_FORMATTER.format(date);
+const ROLES = ["ADMIN", "ANALYST", "VIEWER"];
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  ADMIN: "Everything, including users, AI providers, detection rules and service restarts.",
+  ANALYST: "Works on incidents and cases, uses the assistant and proposes changes.",
+  VIEWER: "Reads incidents, cases and settings; changes nothing.",
+};
+
+function roleLabel(role: string) {
+  return role.charAt(0) + role.slice(1).toLowerCase();
 }
 
 async function userRequestError(response: Response) {
@@ -79,10 +83,7 @@ export default function AdminUsersPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<AuthUser | null>(null);
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [role, setRole] = useState("ANALYST");
-  const [password, setPassword] = useState("");
+  const [accountForm, setAccountForm] = useState<AccountForm | null>(null);
   const isAdmin = currentUser?.role === "ADMIN";
 
   const loadUsers = useCallback(async () => {
@@ -156,30 +157,6 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function createUser(event: FormEvent) {
-    event.preventDefault();
-    if (!isAdmin || !username.trim() || password.length < 8) return;
-    if (
-      await mutateUser(
-        "/users",
-        "POST",
-        {
-          username,
-          display_name: displayName || null,
-          role,
-          password,
-          is_active: true,
-        },
-        "User created.",
-      )
-    ) {
-      setUsername("");
-      setDisplayName("");
-      setRole("ANALYST");
-      setPassword("");
-    }
-  }
-
   async function updateUser(userId: number, patch: Partial<AuthUser>) {
     if (!isAdmin) return false;
     if (userId === currentUser.id && patch.is_active === false) {
@@ -189,10 +166,67 @@ export default function AdminUsersPage() {
     return mutateUser(`/users/${userId}`, "PATCH", patch, "User updated.");
   }
 
-  async function updateDisplayName(user: AuthUser) {
+  function openCreateDialog() {
     if (!isAdmin || mutating) return;
-    const value = window.prompt(`Display name for ${user.username}`, user.display_name ?? "");
-    if (value !== null) await updateUser(user.id, { display_name: value.trim() || null });
+    setError(null);
+    setMessage(null);
+    setAccountForm({ user: null, username: "", displayName: "", role: "ANALYST", password: "" });
+  }
+
+  function openEditDialog(user: AuthUser) {
+    if (!isAdmin || mutating) return;
+    setError(null);
+    setMessage(null);
+    setAccountForm({
+      user,
+      username: user.username,
+      displayName: user.display_name ?? "",
+      role: user.role,
+      password: "",
+    });
+  }
+
+  function openPasswordDialog(user: AuthUser) {
+    if (!currentUser || (!isAdmin && user.id !== currentUser.id)) return;
+    setError(null);
+    setMessage(null);
+    setPasswordTarget(user);
+  }
+
+  function updateForm(changes: Partial<AccountForm>) {
+    setAccountForm((current) => (current ? { ...current, ...changes } : current));
+  }
+
+  /** Only the fields that changed, so that an edit never overwrites the others. */
+  function accountChanges(form: AccountForm): Partial<AuthUser> {
+    const changes: Partial<AuthUser> = {};
+    if (!form.user) return changes;
+    const displayName = form.displayName.trim();
+    if (displayName !== (form.user.display_name ?? "")) changes.display_name = displayName;
+    if (form.role !== form.user.role) changes.role = form.role;
+    return changes;
+  }
+
+  async function submitAccountForm(event: FormEvent) {
+    event.preventDefault();
+    if (!accountForm || !isAdmin || !canSubmitForm) return;
+
+    const saved = accountForm.user
+      ? await updateUser(accountForm.user.id, accountChanges(accountForm))
+      : await mutateUser(
+          "/users",
+          "POST",
+          {
+            username: accountForm.username,
+            display_name: accountForm.displayName || null,
+            role: accountForm.role,
+            password: accountForm.password,
+            is_active: true,
+          },
+          "User created."
+        );
+
+    if (saved) setAccountForm(null);
   }
 
   function toggleUserActive(user: AuthUser) {
@@ -232,6 +266,12 @@ export default function AdminUsersPage() {
     }
   }
 
+  const canSubmitForm = accountForm
+    ? accountForm.user
+      ? Object.keys(accountChanges(accountForm)).length > 0
+      : accountForm.username.trim() !== "" && accountForm.password.length >= 8
+    : false;
+  const dialogOpen = accountForm !== null || confirmation !== null || passwordTarget !== null;
   const confirmationTitle =
     confirmation?.operation === "delete"
       ? "Delete user"
@@ -242,219 +282,171 @@ export default function AdminUsersPage() {
   return (
     <AppShell>
       <EnterprisePageHeader
-        title={isAdmin ? "User Management" : currentUser ? "User Profile" : "Users"}
-        eyebrow={isAdmin ? "Administration" : currentUser ? "Self-service" : "Governance"}
-        density="compact"
-        icon={<Users aria-hidden="true" className="h-3.5 w-3.5" />}
-        breadcrumbs={
-          <EnterpriseBreadcrumbs items={[{ label: "Dashboard", href: "/" }, { label: "Users" }]} />
-        }
-        metadata={
-          <>
-            <EnterpriseBadge tone="neutral">{currentUser?.role ?? "Checking access"}</EnterpriseBadge>
-            <EnterpriseBadge tone="muted">Europe/Zurich</EnterpriseBadge>
-          </>
+        title={isAdmin || !currentUser ? "Users" : "Your account"}
+        description={
+          isAdmin
+            ? "Who can sign in to the SOC, and with which role."
+            : "Your role and your password. An administrator can change everything else."
         }
         secondaryActions={
-          <EnterpriseButton
-            onClick={loadUsers}
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh users"
+            onClick={() => void loadUsers()}
             disabled={refreshing || mutating}
-            size="xs"
-            icon={<RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />}
-          >
-            Refresh
-          </EnterpriseButton>
+          />
+        }
+        primaryAction={
+          isAdmin ? (
+            <EnterpriseButton
+              onClick={openCreateDialog}
+              tone="primary"
+              size="xs"
+              disabled={mutating || refreshing}
+              icon={<UserPlus aria-hidden="true" className="h-3.5 w-3.5" />}
+            >
+              New user
+            </EnterpriseButton>
+          ) : undefined
         }
       />
 
-      {error && (
-        <div id="users-error">
+      <div className="space-y-4">
+        {error && !dialogOpen && (
           <EnterpriseErrorState
-            className="mb-3"
             title="Account request failed"
             message={error}
-            onRetry={!mutating && !confirmation && !passwordTarget ? loadUsers : undefined}
+            onRetry={!mutating ? loadUsers : undefined}
           />
-        </div>
-      )}
-      {message && (
-        <div
-          role="status"
-          className={`mb-3 rounded-sm border p-3 text-xs ${SOC_TONE_CLASSES.success.panel} ${SOC_TONE_CLASSES.success.text}`}
-        >
-          {message}
-        </div>
-      )}
-
-      <div className="space-y-4">
-        {isAdmin && (
-          <EnterpriseSection title="Create user" className="!border-0 !bg-transparent !p-0 !shadow-none">
-            <form onSubmit={createUser} aria-describedby={error ? "users-error" : undefined}>
-              <fieldset
-                disabled={mutating || refreshing}
-                className="grid min-w-0 items-end gap-2 sm:grid-cols-2 2xl:grid-cols-[1fr_1fr_140px_1fr_120px]"
-              >
-                <Input label="Username" value={username} onChange={setUsername} required autoComplete="off" />
-                <Input label="Display name" value={displayName} onChange={setDisplayName} />
-                <EnterpriseSelect label="Role" value={role} onChange={setRole} options={ROLE_OPTIONS} />
-                <Input
-                  label="Password (minimum 8 characters)"
-                  value={password}
-                  onChange={setPassword}
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                />
-                <EnterpriseButton
-                  type="submit"
-                  tone="primary"
-                  size="xs"
-                  disabled={mutating || !username.trim() || password.length < 8}
-                  icon={<UserPlus className="h-3.5 w-3.5" />}
-                >
-                  {mutating ? "Working..." : "Create"}
-                </EnterpriseButton>
-              </fieldset>
-            </form>
-          </EnterpriseSection>
+        )}
+        {message && (
+          <div
+            role="status"
+            className={cx(
+              "rounded-lg border p-3 text-sm",
+              SOC_TONE_CLASSES.success.panel,
+              SOC_TONE_CLASSES.success.text
+            )}
+          >
+            {message}
+          </div>
         )}
 
-        <EnterpriseSection
-          title={isAdmin ? "Users" : "Account"}
-          actions={<EnterpriseBadge tone="neutral">{users.length}</EnterpriseBadge>}
-          className="!border-0 !bg-transparent !p-0 !shadow-none"
-        >
-          {loading || refreshing ? (
-            <EnterpriseSkeleton label="Loading users" rows={4} />
-          ) : error && users.length === 0 ? null : users.length === 0 ? (
-            <EnterpriseEmptyState title="No users available." />
+        <EnterpriseSection className="overflow-hidden !p-0">
+          {loading || (refreshing && users.length === 0) ? (
+            <EnterpriseSkeleton label="Loading users" rows={4} className="p-5" />
+          ) : users.length === 0 ? (
+            <EnterpriseEmptyState title="No users to show" className="py-14" />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] text-left text-xs">
-                <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
+            <div className="relative overflow-x-auto">
+              <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[860px]")}>
+                <colgroup>
+                  <col />
+                  <col className="w-[9rem]" />
+                  <col className="w-[9rem]" />
+                  <col className="w-[12rem]" />
+                  <col className="w-[13rem]" />
+                </colgroup>
+                <thead className={SOC_TABLE_CLASSES.head}>
                   <tr>
-                    {["Username", "Display name", "Role", "Status", "Last login", "Actions"].map((label) => (
-                      <th key={label} scope="col" className="px-2 py-2">
-                        {label}
-                      </th>
-                    ))}
+                    <th scope="col" className={cx(SOC_TABLE_CLASSES.headCell, "pl-5")}>User</th>
+                    <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Role</th>
+                    <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Status</th>
+                    <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Last sign-in</th>
+                    <th scope="col" className={cx(SOC_TABLE_CLASSES.headCell, "pr-5 text-right")}>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className={SOC_TABLE_CLASSES.body}>
                   {users.map((user) => {
                     const own = user.id === currentUser?.id;
                     const canReset = Boolean(currentUser && (isAdmin || own));
+
                     return (
-                      <tr key={user.id} className="align-top hover:bg-slate-900">
-                        <td className="px-2 py-2 font-medium text-slate-100">
-                          <span className="break-all">{user.username}</span>
-                          {own && (
-                            <span className="ml-2">
-                              <EnterpriseBadge tone="primary" size="compact">
-                                You
-                              </EnterpriseBadge>
-                            </span>
+                      <tr key={user.id} className={SOC_TABLE_CLASSES.row}>
+                        <td className={cx(SOC_TABLE_CLASSES.cell, "pl-5")}>
+                          <span className="break-all font-medium text-slate-100">
+                            {user.display_name || user.username}
+                          </span>
+                          {own && <span className="ml-2 text-xs text-slate-500">(you)</span>}
+                          {user.display_name && (
+                            <span className={SOC_TABLE_CLASSES.secondary}>{user.username}</span>
                           )}
                         </td>
-                        <td className="px-2 py-2 text-slate-300">{user.display_name ?? "-"}</td>
-                        <td className="px-2 py-2">
-                          {isAdmin ? (
-                            <select
-                              aria-label={`Role for ${user.username}`}
-                              value={user.role}
-                              disabled={mutating}
-                              onChange={(event) => void updateUser(user.id, { role: event.target.value })}
-                              className={`h-7 px-2 text-xs ${SOC_CONTROL_CLASSES.input} ${SOC_CONTROL_CLASSES.focus}`}
-                            >
-                              {ROLES.map((item) => (
-                                <option key={item}>{item}</option>
-                              ))}
-                            </select>
-                          ) : (
-                            <EnterpriseBadge tone="neutral" size="compact">
-                              {user.role}
-                            </EnterpriseBadge>
+                        <td className={SOC_TABLE_CLASSES.cell}>{roleLabel(user.role)}</td>
+                        <td className={SOC_TABLE_CLASSES.cell}>
+                          <span className={cx("inline-flex items-center gap-2", !user.is_active && "text-slate-500")}>
+                            <span
+                              aria-hidden="true"
+                              className={cx(
+                                "h-2 w-2 rounded-full",
+                                user.is_active ? SOC_TONE_CLASSES.success.dot : "bg-slate-600"
+                              )}
+                            />
+                            {user.is_active ? "Active" : "Disabled"}
+                          </span>
+                        </td>
+                        <td className={SOC_TABLE_CLASSES.cell}>
+                          {user.last_login_at ? relativeTime(user.last_login_at) : "Never"}
+                          {user.last_login_at && (
+                            <span className={SOC_TABLE_CLASSES.secondary}>{formatDateTime(user.last_login_at)}</span>
                           )}
                         </td>
-                        <td className="px-2 py-2">
-                          {isAdmin ? (
-                            <EnterpriseButton
-                              size="xs"
-                              tone={user.is_active ? "secondary" : "ghost"}
-                              disabled={mutating || own}
-                              title={own ? "You cannot disable your own account." : undefined}
-                              ariaLabel={`Change account status for ${user.username}`}
-                              onClick={() => toggleUserActive(user)}
-                            >
-                              {user.is_active ? "ACTIVE" : "DISABLED"}
-                            </EnterpriseButton>
-                          ) : (
-                            <EnterpriseBadge tone={user.is_active ? "primary" : "neutral"} size="compact">
-                              {user.is_active ? "ACTIVE" : "DISABLED"}
-                            </EnterpriseBadge>
-                          )}
-                        </td>
-                        <td
-                          className="whitespace-nowrap px-2 py-2 text-slate-400"
-                          title={user.last_login_at ?? undefined}
-                        >
-                          {formatZurichDateTime(user.last_login_at)}
-                        </td>
-                        <td className="px-2 py-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <EnterpriseButton
-                              size="xs"
-                              tone="primary"
-                              disabled={!canReset || mutating}
-                              icon={<KeyRound className="h-3.5 w-3.5" />}
-                              onClick={() => {
-                                if (canReset) {
-                                  setError(null);
-                                  setPasswordTarget(user);
-                                }
-                              }}
-                            >
-                              Reset password
-                            </EnterpriseButton>
-                            {isAdmin && (
+                        <td className={cx(SOC_TABLE_CLASSES.cell, "pr-5")}>
+                          <div className="flex justify-end gap-1">
+                            {isAdmin ? (
                               <>
-                                <EnterpriseButton
-                                  size="xs"
+                                <EnterpriseIconButton
+                                  icon={<Pencil aria-hidden="true" className="h-4 w-4" />}
+                                  label={`Edit ${user.username}`}
+                                  title={`Edit ${user.username}`}
+                                  tooltip=""
+                                  tone="ghost"
                                   disabled={mutating}
-                                  icon={<Pencil className="h-3.5 w-3.5" />}
-                                  onClick={() => updateDisplayName(user)}
-                                >
-                                  Edit
-                                </EnterpriseButton>
-                                <EnterpriseButton
-                                  size="xs"
-                                  tone={user.is_active ? "warning" : "primary"}
+                                  onClick={() => openEditDialog(user)}
+                                />
+                                <EnterpriseIconButton
+                                  icon={<KeyRound aria-hidden="true" className="h-4 w-4" />}
+                                  label={`Reset password for ${user.username}`}
+                                  title={`Reset password for ${user.username}`}
+                                  tooltip=""
+                                  tone="ghost"
+                                  disabled={!canReset || mutating}
+                                  onClick={() => openPasswordDialog(user)}
+                                />
+                                <EnterpriseIconButton
+                                  icon={<Power aria-hidden="true" className="h-4 w-4" />}
+                                  label={own ? "You cannot disable your own account" : `${user.is_active ? "Disable" : "Enable"} ${user.username}`}
+                                  title={own ? "You cannot disable your own account" : `${user.is_active ? "Disable" : "Enable"} ${user.username}`}
+                                  tooltip=""
+                                  tone="ghost"
                                   disabled={mutating || own}
-                                  title={own ? "You cannot disable your own account." : undefined}
-                                  icon={<Power className="h-3.5 w-3.5" />}
                                   onClick={() => toggleUserActive(user)}
-                                >
-                                  {user.is_active ? "Disable" : "Enable"}
-                                </EnterpriseButton>
-                                <span className="border-l border-slate-700 pl-2">
-                                  <EnterpriseButton
-                                    size="xs"
-                                    tone="danger"
-                                    disabled={mutating || own}
-                                    title={own ? "You cannot delete your own account." : undefined}
-                                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                                    onClick={() => {
-                                      if (!own) {
-                                        setError(null);
-                                        setConfirmation({ operation: "delete", user });
-                                      }
-                                    }}
-                                  >
-                                    Delete
-                                  </EnterpriseButton>
-                                </span>
+                                />
+                                <EnterpriseIconButton
+                                  icon={<Trash2 aria-hidden="true" className="h-4 w-4" />}
+                                  label={own ? "You cannot delete your own account" : `Delete ${user.username}`}
+                                  title={own ? "You cannot delete your own account" : `Delete ${user.username}`}
+                                  tooltip=""
+                                  tone="ghost"
+                                  disabled={mutating || own}
+                                  onClick={() => {
+                                    if (own) return;
+                                    setError(null);
+                                    setConfirmation({ operation: "delete", user });
+                                  }}
+                                />
                               </>
+                            ) : (
+                              <EnterpriseButton
+                                size="xs"
+                                disabled={!canReset || mutating}
+                                icon={<KeyRound aria-hidden="true" className="h-3.5 w-3.5" />}
+                                onClick={() => openPasswordDialog(user)}
+                              >
+                                Change password
+                              </EnterpriseButton>
                             )}
                           </div>
                         </td>
@@ -466,15 +458,101 @@ export default function AdminUsersPage() {
             </div>
           )}
         </EnterpriseSection>
+
+        {isAdmin && (
+          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            {ROLES.map((value) => (
+              <div key={value}>
+                <dt className="font-medium text-slate-300">{roleLabel(value)}</dt>
+                <dd className="mt-0.5 leading-5 text-slate-500">{ROLE_DESCRIPTIONS[value]}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
+
+      <EnterpriseModal
+        open={accountForm !== null}
+        title={accountForm?.user ? `Edit ${accountForm.user.username}` : "New user"}
+        onClose={() => setAccountForm(null)}
+        closeDisabled={mutating}
+      >
+        {accountForm && (
+          <form onSubmit={submitAccountForm} aria-describedby={error ? "user-form-error" : undefined}>
+            <fieldset disabled={mutating} className="space-y-4 py-1">
+              {!accountForm.user && (
+                <EnterpriseField label="Username">
+                  <input
+                    value={accountForm.username}
+                    onChange={(event) => updateForm({ username: event.target.value })}
+                    required
+                    autoFocus
+                    autoComplete="off"
+                    className={ENTERPRISE_FIELD_CLASS}
+                  />
+                </EnterpriseField>
+              )}
+              <EnterpriseField label="Display name">
+                <input
+                  value={accountForm.displayName}
+                  onChange={(event) => updateForm({ displayName: event.target.value })}
+                  autoComplete="off"
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Role" hint={ROLE_DESCRIPTIONS[accountForm.role]}>
+                <select
+                  value={accountForm.role}
+                  onChange={(event) => updateForm({ role: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {ROLES.map((value) => (
+                    <option key={value} value={value}>
+                      {roleLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              {!accountForm.user && (
+                <EnterpriseField label="Password" hint="At least 8 characters.">
+                  <input
+                    type="password"
+                    value={accountForm.password}
+                    onChange={(event) => updateForm({ password: event.target.value })}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className={ENTERPRISE_FIELD_CLASS}
+                  />
+                </EnterpriseField>
+              )}
+              {error && (
+                <div id="user-form-error">
+                  <EnterpriseErrorState title="The account was not saved" message={error} />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <EnterpriseButton onClick={() => setAccountForm(null)} disabled={mutating}>
+                  Cancel
+                </EnterpriseButton>
+                <EnterpriseButton type="submit" tone="primary" disabled={mutating || !canSubmitForm}>
+                  {mutating ? "Saving..." : accountForm.user ? "Save" : "Create user"}
+                </EnterpriseButton>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </EnterpriseModal>
 
       <EnterpriseConfirmationDialog
         open={Boolean(confirmation)}
-        title={confirmationTitle}
+        title={confirmation ? `${confirmationTitle} ${confirmation.user.username}?` : confirmationTitle}
         description={
-          confirmation
-            ? `${confirmationTitle} ${confirmation.user.username}?${confirmation.operation === "delete" ? " This action cannot be undone." : ""}`
-            : undefined
+          confirmation?.operation === "delete"
+            ? "This cannot be undone."
+            : confirmation?.user.is_active
+              ? "The user can no longer sign in until you enable the account again."
+              : "The user can sign in again with the existing password."
         }
         confirmLabel={confirmationTitle}
         confirmTone={
@@ -498,28 +576,5 @@ export default function AdminUsersPage() {
         onSubmit={resetPassword}
       />
     </AppShell>
-  );
-}
-
-function Input({
-  label,
-  value,
-  onChange,
-  ...props
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-} & Pick<InputHTMLAttributes<HTMLInputElement>, "type" | "autoComplete" | "required" | "minLength">) {
-  return (
-    <label className="block min-w-0">
-      <span className="mb-1 block text-[11px] font-medium uppercase text-slate-500">{label}</span>
-      <input
-        {...props}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`h-8 w-full px-2 text-xs ${SOC_CONTROL_CLASSES.input} ${SOC_CONTROL_CLASSES.focus}`}
-      />
-    </label>
   );
 }

@@ -1,249 +1,57 @@
 "use client";
 
-import { authFetch } from "@/lib/auth";
-import {
-  SOC_TONE_CLASSES,
-  type SocTone,
-} from "@/lib/semantic-styles";
-
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
-import CaseSeverityRisk from "@/components/cases/CaseSeverityRisk";
 import {
-  EnterpriseBadge,
-  EnterpriseBreadcrumbs,
   EnterpriseButton,
-  EnterpriseEmptyState,
   EnterpriseErrorState,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseFilterBar,
+  EnterpriseIconButton,
   EnterprisePageHeader,
-  EnterprisePanel,
   EnterpriseSearchInput,
+  EnterpriseSeverityLabel,
   EnterpriseSkeleton,
-  EnterpriseStatusBadge,
 } from "@/components/enterprise";
+import { authFetch } from "@/lib/auth";
 import {
-  AlertTriangle,
-  Bot,
-  Briefcase,
-  CheckCircle2,
-  CircleDashed,
-  RefreshCw,
-} from "lucide-react";
+  caseAttention,
+  caseMatchesSearch,
+  caseSeverity,
+  compareCaseUrgency,
+  isOpenCase,
+  type QueueCase,
+  type QueueCasesResponse,
+} from "@/lib/case-queue";
+import { SOC_TABLE_CLASSES, SOC_TONE_CLASSES, cx, type SocTone } from "@/lib/semantic-styles";
 
-type IncidentCase = {
-  id: number;
-  group_key: string;
-  title: string;
-  status: string | null;
-  severity: string | null;
-  agent: string | null;
-  correlation_type: string | null;
-  risk_score: number | null;
-  summary: string | null;
-  created_by: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  incident_count: number;
-  owner: string | null;
-  assignee: string | null;
-  sla_due_at: string | null;
-  sla_status: string | null;
-  sla_breach_risk: string | null;
-  severity_review: string | null;
-  status_reason: string | null;
-  last_reviewed_by: string | null;
-  last_reviewed_at: string | null;
+type BoardColumn = { id: string; title: string; hint: string; tone: SocTone };
 
-  action_count: number | null;
-  open_action_count: number | null;
-  completed_action_count: number | null;
-  cancelled_action_count: number | null;
-  latest_action_at: string | null;
-
-  has_ai_analysis: boolean | null;
-  latest_ai_analysis_at: string | null;
-  latest_ai_model: string | null;
-  latest_ai_recommended_status: string | null;
-  latest_ai_recommended_severity: string | null;
-
-  has_closure_checklist: boolean | null;
-  ready_to_close: boolean | null;
-  closure_missing_count: number | null;
-  closure_missing_items: string[] | null;
-  closure_decision: string | null;
-  final_severity: string | null;
-  closure_reviewed_at: string | null;
-
-  queue_flags: string[] | null;
-};
-
-type CasesResponse = {
-  items: IncidentCase[];
-  page: number;
-  limit: number;
-  total: number;
-  total_pages: number;
-};
-
-type KanbanColumn = {
-  id: string;
-  title: string;
-  description: string;
-};
-
-type Tone = SocTone;
-
-const TERMINAL_STATUSES = new Set(["CLOSED", "FALSE_POSITIVE"]);
-
-const COLUMNS: KanbanColumn[] = [
-  {
-    id: "OPEN",
-    title: "Open",
-    description: "New cases requiring first review.",
-  },
-  {
-    id: "TRIAGED",
-    title: "Triaged",
-    description: "Reviewed and waiting for investigation.",
-  },
-  {
-    id: "INVESTIGATING",
-    title: "Investigating",
-    description: "Active analyst work in progress.",
-  },
-  {
-    id: "ESCALATED",
-    title: "Escalated",
-    description: "Requires senior attention.",
-  },
-  {
-    id: "READY_TO_CLOSE",
-    title: "Ready",
-    description: "Checklist complete and actions resolved.",
-  },
-  {
-    id: "CLOSED",
-    title: "Closed",
-    description: "Resolved cases.",
-  },
-  {
-    id: "FALSE_POSITIVE",
-    title: "False positive",
-    description: "Closed as non-incident.",
-  },
+const OPEN_COLUMNS: readonly BoardColumn[] = [
+  { id: "OPEN", title: "Open", hint: "Waiting for a first review", tone: "primary" },
+  { id: "TRIAGED", title: "Triaged", hint: "Reviewed, waiting for investigation", tone: "primary" },
+  { id: "INVESTIGATING", title: "Investigating", hint: "Analyst at work", tone: "primary" },
+  { id: "ESCALATED", title: "Escalated", hint: "Needs senior attention", tone: "danger" },
+  { id: "READY_TO_CLOSE", title: "Ready to close", hint: "Checklist and actions complete", tone: "success" },
 ];
 
-function toneClasses(tone: Tone) {
-  return SOC_TONE_CLASSES[tone];
-}
+const CLOSED_COLUMNS: readonly BoardColumn[] = [
+  { id: "CLOSED", title: "Closed", hint: "Resolved", tone: "neutral" },
+  { id: "FALSE_POSITIVE", title: "False positive", hint: "Not an incident", tone: "neutral" },
+];
 
-function columnTone(columnId: string): Tone {
-  if (columnId === "ESCALATED") return "danger";
-  if (columnId === "READY_TO_CLOSE") return "success";
-  if (columnId === "INVESTIGATING") return "executive";
-  if (columnId === "TRIAGED") return "primary";
-  if (columnId === "FALSE_POSITIVE") return "executive";
-  if (columnId === "CLOSED") return "neutral";
+const ALL_COLUMNS = [...OPEN_COLUMNS, ...CLOSED_COLUMNS];
 
-  return "primary";
-}
-
-function slaLabel(value: string | null | undefined) {
-  if (!value) return "NOT SET";
-  return value.replaceAll("_", " ");
-}
-
-function slaRiskLabel(value: string | null | undefined) {
-  if (!value) return "UNKNOWN";
-  return value.replaceAll("_", " ");
-}
-
-function slaRiskTone(value: string | null | undefined): Tone {
-  const risk = value ?? "UNKNOWN";
-
-  if (risk === "BREACHED" || risk === "HIGH") return "danger";
-  if (risk === "MEDIUM") return "warning";
-  if (risk === "LOW") return "low";
-  if (risk === "NONE") return "success";
-
-  return "neutral";
-}
-
-function formatTimestamp(value: string | null | undefined) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString("it-CH", {
-    timeZone: "Europe/Zurich",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function normalize(value: string | null | undefined) {
-  return (value ?? "").trim().toLowerCase();
-}
-
-function isOpenCase(item: IncidentCase) {
-  const status = item.status ?? "OPEN";
-  return !TERMINAL_STATUSES.has(status);
-}
-
-function columnForCase(item: IncidentCase) {
-  if (item.ready_to_close && isOpenCase(item)) {
-    return "READY_TO_CLOSE";
-  }
+function columnForCase(item: QueueCase) {
+  if (item.ready_to_close && isOpenCase(item)) return "READY_TO_CLOSE";
 
   const status = item.status ?? "OPEN";
-
-  if (COLUMNS.some((column) => column.id === status)) {
-    return status;
-  }
-
-  return "OPEN";
+  return ALL_COLUMNS.some((column) => column.id === status) ? status : "OPEN";
 }
 
-function operationalPriority(item: IncidentCase) {
-  let score = 0;
-
-  const status = item.status ?? "OPEN";
-  const severity = item.severity_review ?? item.final_severity ?? item.severity ?? "LOW";
-
-  if (item.sla_status === "BREACHED") score += 1000;
-  if (item.sla_breach_risk === "HIGH") score += 650;
-  if (item.sla_breach_risk === "MEDIUM") score += 300;
-  if (status === "ESCALATED") score += 800;
-  if (severity === "CRITICAL") score += 600;
-  if (severity === "HIGH") score += 400;
-  if ((item.open_action_count ?? 0) > 0) score += 250;
-  if (!item.has_ai_analysis && isOpenCase(item)) score += 180;
-  if (!item.has_closure_checklist && isOpenCase(item)) score += 140;
-  if (!item.owner && isOpenCase(item)) score += 100;
-  if (!item.assignee && isOpenCase(item)) score += 95;
-  if (item.ready_to_close && isOpenCase(item)) score += 90;
-
-  score += item.risk_score ?? 0;
-  score += Math.min(item.incident_count ?? 0, 100);
-
-  return score;
-}
-
-async function fetchCases(): Promise<CasesResponse> {
-  const response = await authFetch(`/cases?limit=100`, {
-    cache: "no-store",
-  });
+async function fetchCases(): Promise<QueueCasesResponse> {
+  const response = await authFetch(`/cases?limit=100`, { cache: "no-store" });
 
   if (!response.ok) {
     throw new Error(`API error ${response.status}`);
@@ -252,93 +60,34 @@ async function fetchCases(): Promise<CasesResponse> {
   return response.json();
 }
 
-export default function CaseKanbanPage() {
-  const [data, setData] = useState<CasesResponse | null>(null);
+export default function CaseBoardPage() {
+  const [data, setData] = useState<QueueCasesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
-  const [hideClosed, setHideClosed] = useState(false);
-  const [compactCards, setCompactCards] = useState(true);
+  const [showClosed, setShowClosed] = useState(false);
 
   const cases = useMemo(() => data?.items ?? [], [data]);
-
-  const filteredCases = useMemo(() => {
-    const query = normalize(searchText);
-
-    return cases
-      .filter((item) => {
-        if (hideClosed && TERMINAL_STATUSES.has(item.status ?? "OPEN")) {
-          return false;
-        }
-
-        if (!query) return true;
-
-        const haystack = [
-          item.id,
-          item.title,
-          item.group_key,
-          item.agent,
-          item.owner,
-          item.assignee,
-          item.status,
-          item.severity,
-          item.severity_review,
-          item.final_severity,
-          item.correlation_type,
-          item.closure_decision,
-          item.sla_breach_risk,
-          item.queue_flags?.join(" "),
-        ]
-          .map((value) => normalize(String(value ?? "")))
-          .join(" ");
-
-        return haystack.includes(query);
-      })
-      .sort((a, b) => {
-        const priorityDelta = operationalPriority(b) - operationalPriority(a);
-
-        if (priorityDelta !== 0) {
-          return priorityDelta;
-        }
-
-        const updatedA = new Date(a.updated_at ?? 0).getTime();
-        const updatedB = new Date(b.updated_at ?? 0).getTime();
-
-        return updatedB - updatedA;
-      });
-  }, [cases, hideClosed, searchText]);
+  const closedCount = cases.filter((item) => !isOpenCase(item)).length;
+  const columns = showClosed ? ALL_COLUMNS : OPEN_COLUMNS;
 
   const groupedCases = useMemo(() => {
-    const groups: Record<string, IncidentCase[]> = {};
+    const groups = new Map<string, QueueCase[]>();
 
-    for (const column of COLUMNS) {
-      groups[column.id] = [];
-    }
-
-    for (const item of filteredCases) {
-      groups[columnForCase(item)].push(item);
+    for (const item of cases.filter((entry) => caseMatchesSearch(entry, searchText)).sort(compareCaseUrgency)) {
+      const column = columnForCase(item);
+      groups.set(column, [...(groups.get(column) ?? []), item]);
     }
 
     return groups;
-  }, [filteredCases]);
-
-  const metrics = useMemo(() => {
-    return {
-      total: filteredCases.length,
-      slaBreached: filteredCases.filter((item) => item.sla_status === "BREACHED").length,
-      readyToClose: filteredCases.filter((item) => item.ready_to_close && isOpenCase(item)).length,
-      openActions: filteredCases.filter((item) => (item.open_action_count ?? 0) > 0).length,
-      needsAi: filteredCases.filter((item) => isOpenCase(item) && !item.has_ai_analysis).length,
-    };
-  }, [filteredCases]);
+  }, [cases, searchText]);
 
   async function loadCases() {
     try {
       setRefreshing(true);
       setError(null);
-      const response = await fetchCases();
-      setData(response);
+      setData(await fetchCases());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -358,443 +107,137 @@ export default function CaseKanbanPage() {
   return (
     <AppShell width="wide">
       <EnterprisePageHeader
-        breadcrumbs={
-          <EnterpriseBreadcrumbs
-            items={[
-              { label: "Dashboard", href: "/" },
-              { label: "Cases", href: "/cases" },
-              { label: "Kanban" },
-            ]}
-          />
-        }
-        eyebrow="Investigation cases"
-        title="Case Kanban"
-        description="Compact operational backlog grouped by investigation state and closure readiness."
-        icon={<Briefcase aria-hidden="true" className="h-3.5 w-3.5" />}
-        density="compact"
+        title="Case board"
+        description="Where each investigation stands. The most urgent case is at the top of its column."
         secondaryActions={
-          <>
-            <EnterpriseButton href="/cases" tone="secondary" size="xs">
-              Queue view
-            </EnterpriseButton>
-            <EnterpriseButton
-              onClick={loadCases}
-              disabled={refreshing}
-              tone="secondary"
-              size="xs"
-              icon={
-                <RefreshCw
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-                />
-              }
-            >
-              Refresh
-            </EnterpriseButton>
-          </>
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh board"
+            onClick={() => void loadCases()}
+            disabled={refreshing}
+          />
         }
       />
 
-      {error && (
-        <EnterpriseErrorState
-          title="Unable to load the case board"
-          message={error}
-          onRetry={loadCases}
-          className="mb-3"
-        />
-      )}
+      <div className="space-y-4">
+        <EnterpriseFilterBar label="Filter the board">
+          <EnterpriseSearchInput
+            label="Search the board"
+            hideLabel
+            value={searchText}
+            onChange={setSearchText}
+            onClear={() => setSearchText("")}
+            placeholder="Search by title, host, owner or pattern"
+            containerClassName="w-full max-w-md"
+          />
+          <EnterpriseButton
+            onClick={() => setShowClosed((current) => !current)}
+            ariaPressed={showClosed}
+          >
+            {showClosed ? "Hide closed" : `Show closed (${closedCount})`}
+          </EnterpriseButton>
+        </EnterpriseFilterBar>
 
-      {loading ? (
-        <EnterprisePanel>
-          <EnterpriseSkeleton label="Loading case board" rows={7} />
-        </EnterprisePanel>
-      ) : (
-        <div className="space-y-3">
-            <EnterpriseMetricStrip className="lg:grid-cols-5">
-              <EnterpriseMetricCard title="Visible cases" value={metrics.total} tone="primary" />
-              <EnterpriseMetricCard
-                title="SLA breached"
-                value={metrics.slaBreached}
-                tone={metrics.slaBreached > 0 ? "danger" : "success"}
-              />
-              <EnterpriseMetricCard
-                title="Ready to close"
-                value={metrics.readyToClose}
-                tone={metrics.readyToClose > 0 ? "success" : "neutral"}
-              />
-              <EnterpriseMetricCard
-                title="Open actions"
-                value={metrics.openActions}
-                tone={metrics.openActions > 0 ? "warning" : "success"}
-              />
-              <EnterpriseMetricCard
-                title="Needs AI"
-                value={metrics.needsAi}
-                tone={metrics.needsAi > 0 ? "warning" : "success"}
-              />
-            </EnterpriseMetricStrip>
+        {error && (
+          <EnterpriseErrorState
+            title="The board could not be updated"
+            message={error}
+            onRetry={loadCases}
+          />
+        )}
 
-            <EnterprisePanel title="Board controls">
-              <div className="grid gap-2 lg:grid-cols-[1fr_150px_150px]">
-                <EnterpriseSearchInput
-                  label="Search board"
-                  value={searchText}
-                  onChange={setSearchText}
-                  onClear={() => setSearchText("")}
-                  placeholder="Case, host, owner, status, severity, flags..."
+        {loading ? (
+          <EnterpriseSkeleton label="Loading case board" rows={6} />
+        ) : (
+          <div className="-mx-1 overflow-x-auto px-1 pb-2">
+            <div
+              className="grid items-start gap-3"
+              style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(13rem, 1fr))` }}
+            >
+              {columns.map((column) => (
+                <BoardColumnView
+                  key={column.id}
+                  column={column}
+                  items={groupedCases.get(column.id) ?? []}
                 />
-
-                <div className="flex items-end">
-                  <EnterpriseButton
-                    type="button"
-                    onClick={() => setHideClosed((current) => !current)}
-                    tone={hideClosed ? "primary" : "secondary"}
-                    size="xs"
-                    className="w-full"
-                    ariaPressed={hideClosed}
-                  >
-                    {hideClosed ? "Closed hidden" : "All statuses"}
-                  </EnterpriseButton>
-                </div>
-
-                <div className="flex items-end">
-                  <EnterpriseButton
-                    type="button"
-                    onClick={() => setCompactCards((current) => !current)}
-                    tone={compactCards ? "primary" : "secondary"}
-                    size="xs"
-                    className="w-full"
-                    ariaPressed={compactCards}
-                  >
-                    {compactCards ? "Compact cards" : "Detailed cards"}
-                  </EnterpriseButton>
-                </div>
-              </div>
-            </EnterprisePanel>
-
-            <EnterprisePanel className="overflow-x-auto bg-slate-950/40 p-2.5">
-              <div className="flex min-w-max gap-2.5">
-                {COLUMNS.map((column) => (
-                  <KanbanColumn
-                    key={column.id}
-                    column={column}
-                    items={groupedCases[column.id] ?? []}
-                    compactCards={compactCards}
-                  />
-                ))}
-              </div>
-            </EnterprisePanel>
+              ))}
+            </div>
           </div>
         )}
+      </div>
     </AppShell>
   );
 }
 
-function KanbanColumn({
-  column,
-  items,
-  compactCards,
-}: {
-  column: KanbanColumn;
-  items: IncidentCase[];
-  compactCards: boolean;
-}) {
-  const tone = columnTone(column.id);
-  const classes = toneClasses(tone);
+function BoardColumnView({ column, items }: { column: BoardColumn; items: QueueCase[] }) {
+  const headingId = `board-column-${column.id.toLowerCase()}`;
 
   return (
-    <div className={`h-fit w-[292px] shrink-0 rounded-lg border p-2 shadow-sm ${classes.card}`}>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold text-slate-100">
-            {column.title}
-          </h2>
-          <p className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-500">
-            {column.description}
-          </p>
-        </div>
-
-        <EnterpriseBadge tone={tone} size="compact">
-          {items.length}
-        </EnterpriseBadge>
-      </div>
-
-      {items.length === 0 ? (
-        <EnterpriseEmptyState
-          title="No cases"
-          description={`No cases are currently in ${column.title.toLowerCase()}.`}
-          className="py-4"
-        />
-      ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <CaseCard key={item.id} item={item} compact={compactCards} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CaseCard({
-  item,
-  compact,
-}: {
-  item: IncidentCase;
-  compact: boolean;
-}) {
-  const severity = item.severity_review ?? item.final_severity ?? item.severity;
-  const openActions = item.open_action_count ?? 0;
-  const totalActions = item.action_count ?? 0;
-  const completedActions = Math.max(totalActions - openActions, 0);
-
-  if (compact) {
-    return (
-      <article className="rounded-md border border-slate-800 bg-slate-950 p-2 shadow-sm transition hover:border-slate-700">
-        <div className="mb-1.5 flex items-start justify-between gap-2">
-          <Link
-            href={`/cases/${item.id}`}
-            className="line-clamp-2 min-w-0 text-xs font-medium leading-4 text-cyan-300 hover:text-cyan-200"
-            title={item.title}
-          >
-            #{item.id} {item.title}
-          </Link>
-
-          <CaseSeverityRisk severity={severity} score={item.risk_score} />
-        </div>
-
-        <div className="mb-2 flex flex-wrap items-center gap-1">
-          {item.sla_status === "BREACHED" && (
-            <MiniFlag tone="danger" icon={<AlertTriangle className="h-3 w-3" />}>
-              SLA
-            </MiniFlag>
-          )}
-
-          {item.sla_status !== "BREACHED" &&
-            (item.sla_breach_risk === "HIGH" || item.sla_breach_risk === "MEDIUM") && (
-              <MiniFlag
-                tone={item.sla_breach_risk === "HIGH" ? "danger" : "warning"}
-                icon={<AlertTriangle className="h-3 w-3" />}
-              >
-                SLA risk
-              </MiniFlag>
+    <section
+      aria-labelledby={headingId}
+      className="min-h-40 min-w-0 rounded-xl border border-slate-800 bg-slate-900/50 p-3"
+    >
+      <div className="mb-3">
+        <h2 id={headingId} className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <span
+            aria-hidden="true"
+            className={cx(
+              "h-2 w-2 shrink-0 rounded-full",
+              items.length > 0 ? SOC_TONE_CLASSES[column.tone].dot : "bg-slate-700"
             )}
-
-          {item.ready_to_close && (
-            <MiniFlag tone="success" icon={<CheckCircle2 className="h-3 w-3" />}>
-              Ready
-            </MiniFlag>
-          )}
-
-          {openActions > 0 && (
-            <MiniFlag tone="warning" icon={<CircleDashed className="h-3 w-3" />}>
-              {openActions} open
-            </MiniFlag>
-          )}
-
-          {!item.has_ai_analysis && isOpenCase(item) && (
-            <MiniFlag tone="warning" icon={<Bot className="h-3 w-3" />}>
-              AI
-            </MiniFlag>
-          )}
-
-          {!item.owner && isOpenCase(item) && (
-            <MiniFlag tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
-              Owner
-            </MiniFlag>
-          )}
-
-          {!item.assignee && isOpenCase(item) && (
-            <MiniFlag tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
-              Assignee
-            </MiniFlag>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <CompactMetric
-            label="Owner"
-            value={item.owner ?? "unassigned"}
-            warning={!item.owner && isOpenCase(item)}
           />
-          <CompactMetric
-            label="Assignee"
-            value={item.assignee ?? "unassigned"}
-            warning={!item.assignee && isOpenCase(item)}
-          />
-          <CompactMetric label="Host" value={item.agent ?? "unknown"} />
-          <CompactMetric
-            label="SLA risk"
-            value={slaRiskLabel(item.sla_breach_risk)}
-            warning={["BREACHED", "HIGH", "MEDIUM"].includes(item.sla_breach_risk ?? "")}
-          />
-          <CompactMetric label="Incidents" value={String(item.incident_count ?? 0)} />
-          <CompactMetric label="Actions" value={`${completedActions}/${totalActions}`} />
-        </div>
-
-        <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[11px] text-slate-500">
-          <span className="truncate">{item.correlation_type ?? "No correlation"}</span>
-        </div>
-      </article>
-    );
-  }
-
-  return (
-    <article className="rounded-md border border-slate-800 bg-slate-950 p-2.5 shadow-sm transition hover:border-slate-700">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <Link
-          href={`/cases/${item.id}`}
-          className="line-clamp-3 min-w-0 text-xs font-medium leading-4 text-cyan-300 hover:text-cyan-200"
-          title={item.title}
-        >
-          #{item.id} {item.title}
-        </Link>
-
-        <CaseSeverityRisk severity={severity} score={item.risk_score} />
+          {column.title}
+          <span className="font-normal tabular-nums text-slate-500">{items.length}</span>
+        </h2>
+        <p className="mt-0.5 text-xs leading-5 text-slate-500">{column.hint}</p>
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center gap-1">
-        <EnterpriseStatusBadge value={item.status ?? "OPEN"} size="compact" />
-        <EnterpriseStatusBadge value={item.sla_status ?? "NOT_SET"} size="compact">
-          {slaLabel(item.sla_status)}
-        </EnterpriseStatusBadge>
-        <EnterpriseBadge tone={slaRiskTone(item.sla_breach_risk)} size="compact">
-          Risk {slaRiskLabel(item.sla_breach_risk)}
-        </EnterpriseBadge>
-      </div>
-
-      <div className="grid grid-cols-2 gap-1.5">
-        <CompactMetric
-          label="Owner"
-          value={item.owner ?? "unassigned"}
-          warning={!item.owner && isOpenCase(item)}
-        />
-        <CompactMetric
-          label="Assignee"
-          value={item.assignee ?? "unassigned"}
-          warning={!item.assignee && isOpenCase(item)}
-        />
-        <CompactMetric label="Host" value={item.agent ?? "unknown"} />
-        <CompactMetric
-          label="SLA risk"
-          value={slaRiskLabel(item.sla_breach_risk)}
-          warning={["BREACHED", "HIGH", "MEDIUM"].includes(item.sla_breach_risk ?? "")}
-        />
-        <CompactMetric label="Incidents" value={String(item.incident_count ?? 0)} />
-        <CompactMetric label="Actions" value={`${completedActions}/${totalActions}`} />
-      </div>
-
-      <div className="mt-2 flex flex-wrap gap-1">
-        <AIStatusBadge item={item} />
-        <ClosureBadge item={item} />
-      </div>
-
-      {item.queue_flags && item.queue_flags.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {item.queue_flags.slice(0, 2).map((flag) => (
-            <span
-              key={flag}
-              className="max-w-full truncate rounded-md border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-400"
-            >
-              {flag.replaceAll("_", " ")}
-            </span>
+      {items.length > 0 && (
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li key={item.id}>
+              <CaseCard item={item} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
+    </section>
+  );
+}
 
-      <div className="mt-2 truncate border-t border-slate-800 pt-2 text-[11px] text-slate-500">
-        Updated {formatTimestamp(item.updated_at)}
+function CaseCard({ item }: { item: QueueCase }) {
+  const attention = caseAttention(item).filter((entry) => entry.label !== "Ready to close");
+
+  return (
+    <article className="relative rounded-lg border border-slate-800 bg-slate-900 p-3 shadow-sm shadow-black/5 transition hover:border-slate-600">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <EnterpriseSeverityLabel
+          severity={caseSeverity(item)}
+          score={item.risk_score}
+          className="text-xs"
+        />
+        <span className="text-xs tabular-nums text-slate-500">#{item.id}</span>
       </div>
+
+      <Link href={`/cases/${item.id}`} title={item.title} className={SOC_TABLE_CLASSES.rowLink}>
+        {item.title}
+      </Link>
+
+      <p className="mt-1 break-words text-xs leading-5 text-slate-500">
+        {item.agent ?? "unknown host"} · {item.incident_count}{" "}
+        {item.incident_count === 1 ? "incident" : "incidents"}
+        {item.owner ? ` · ${item.owner}` : ""}
+      </p>
+
+      {attention.length > 0 && (
+        <ul className="mt-2 space-y-0.5 border-t border-slate-800 pt-2 text-xs leading-5">
+          {attention.slice(0, 3).map((entry) => (
+            <li key={entry.label} className={SOC_TONE_CLASSES[entry.tone].text}>
+              {entry.label}
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
-  );
-}
-
-function CompactMetric({
-  label,
-  value,
-  warning = false,
-}: {
-  label: string;
-  value: string;
-  warning?: boolean;
-}) {
-  return (
-    <div className="min-w-0 rounded-md border border-slate-800 bg-slate-900/70 px-1.5 py-1">
-      <div className="text-[9px] text-slate-500">
-        {label}
-      </div>
-      <div
-        className={`truncate text-[12px] leading-4 ${
-          warning ? "text-orange-300" : "text-slate-200"
-        }`}
-        title={value}
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function MiniFlag({
-  tone,
-  icon,
-  children,
-}: {
-  tone: Tone;
-  icon: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <EnterpriseBadge tone={tone} size="compact" icon={icon}>
-      {children}
-    </EnterpriseBadge>
-  );
-}
-
-function AIStatusBadge({ item }: { item: IncidentCase }) {
-  if (item.has_ai_analysis) {
-    return (
-      <MiniFlag tone="executive" icon={<Bot className="h-3 w-3" />}>
-        AI done
-      </MiniFlag>
-    );
-  }
-
-  return (
-    <MiniFlag tone="warning" icon={<Bot className="h-3 w-3" />}>
-      Needs AI
-    </MiniFlag>
-  );
-}
-
-function ClosureBadge({ item }: { item: IncidentCase }) {
-  if (item.ready_to_close) {
-    return (
-      <MiniFlag tone="success" icon={<CheckCircle2 className="h-3 w-3" />}>
-        Ready
-      </MiniFlag>
-    );
-  }
-
-  if ((item.open_action_count ?? 0) > 0) {
-    return (
-      <MiniFlag tone="warning" icon={<CircleDashed className="h-3 w-3" />}>
-        Blocked
-      </MiniFlag>
-    );
-  }
-
-  if (!item.has_closure_checklist) {
-    return (
-      <MiniFlag tone="warning" icon={<CircleDashed className="h-3 w-3" />}>
-        Checklist
-      </MiniFlag>
-    );
-  }
-
-  return (
-    <MiniFlag tone="neutral" icon={<CircleDashed className="h-3 w-3" />}>
-      Progress
-    </MiniFlag>
   );
 }

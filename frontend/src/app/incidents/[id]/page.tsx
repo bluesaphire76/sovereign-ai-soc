@@ -35,6 +35,7 @@ import {
   parseAiAnalysisSections,
   sectionText,
 } from "@/lib/ai-analysis";
+import { relativeTime } from "@/lib/format";
 import {
   SOC_CONTROL_CLASSES,
   SOC_TONE_CLASSES,
@@ -3106,22 +3107,6 @@ function isIncidentTab(value: string): value is IncidentTabId {
   return (INCIDENT_TAB_IDS as readonly string[]).includes(value);
 }
 
-function relativeTime(value: string | null | undefined) {
-  if (!value) return "";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  const minutes = Math.max(Math.round((Date.now() - date.getTime()) / 60_000), 0);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-
-  return `${Math.round(hours / 24)} days ago`;
-}
-
 function generatedBrief(aiBrief: IncidentAiBriefPreview | null | undefined) {
   return aiBrief && LLM_BRIEF_SOURCES.has(aiBrief.source ?? "") ? aiBrief.brief ?? null : null;
 }
@@ -3971,7 +3956,6 @@ function IncidentWorkspace({
 
               <EnterpriseSection
                 title="Governed remediation"
-                description="Create, review, approve and convert governed remediation proposals."
               >
                 <GovernedRemediationPanel
                   scope="incident"
@@ -3986,7 +3970,6 @@ function IncidentWorkspace({
               {canOperate && (
                 <EnterpriseSection
                   title="Recommended playbooks"
-                  description="Read-only guidance from the knowledge base for this incident."
                 >
                   <RecommendedPlaybooksPanel
                     response={playbookRecommendations ?? null}

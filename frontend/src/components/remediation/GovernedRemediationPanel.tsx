@@ -1,19 +1,29 @@
 "use client";
 
-import { authFetch, type AuthUser } from "@/lib/auth";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  ExternalLink,
-  FileText,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+  ENTERPRISE_FIELD_CLASS,
+  EnterpriseBadge,
+  EnterpriseButton,
+  EnterpriseEmptyState,
+  EnterpriseErrorState,
+  EnterpriseFactList,
+  EnterpriseField,
+  EnterpriseIconButton,
+  EnterpriseModal,
+  EnterpriseQuickFilters,
+  EnterpriseSkeleton,
+} from "@/components/enterprise";
+import { authFetch, type AuthUser } from "@/lib/auth";
+import { formatDateTime, humanizeLabel, relativeTime } from "@/lib/format";
+import {
+  SOC_CONTROL_CLASSES,
+  SOC_TONE_CLASSES,
+  cx,
+  severityTextClasses,
+  type SocTone,
+} from "@/lib/semantic-styles";
 
 type ActionCatalogItem = {
   action_type: string;
@@ -69,12 +79,6 @@ type RemediationProposal = {
 
 type ProposalResponse = {
   items: RemediationProposal[];
-  summary: {
-    total: number;
-    states: Record<string, number>;
-    proposal_only: number;
-    requires_admin: number;
-  };
 };
 
 type Props = {
@@ -109,35 +113,24 @@ const DEFAULT_DRAFT: ProposalDraft = {
   payload_json: "{}",
 };
 
-function toneForStatus(status: string) {
+type NewProposalSource = "ai" | "playbook" | "manual";
+
+const NEW_PROPOSAL_SOURCES: readonly { id: NewProposalSource; label: string }[] = [
+  { id: "ai", label: "From the AI" },
+  { id: "playbook", label: "From a playbook" },
+  { id: "manual", label: "By hand" },
+];
+
+function proposalTone(status: string): SocTone {
   const value = status.toUpperCase();
-  if (value === "APPROVED" || value === "CONVERTED") return "border-emerald-700 bg-emerald-950 text-emerald-200";
-  if (value === "PROPOSED") return "border-cyan-700 bg-cyan-950 text-cyan-200";
-  if (value === "REJECTED" || value === "CANCELLED") return "border-red-800 bg-red-950 text-red-200";
-  return "border-slate-700 bg-slate-950 text-slate-300";
+  if (value === "APPROVED" || value === "CONVERTED") return "success";
+  if (value === "PROPOSED") return "primary";
+  return "neutral";
 }
 
-function toneForRisk(risk: string) {
-  const value = risk.toUpperCase();
-  if (value === "HIGH" || value === "CRITICAL") return "border-red-800 bg-red-950 text-red-200";
-  if (value === "MEDIUM") return "border-orange-700 bg-orange-950 text-orange-200";
-  return "border-emerald-700 bg-emerald-950 text-emerald-200";
-}
-
-function formatTimestamp(value: string | null | undefined) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("it-CH", {
-    timeZone: "Europe/Zurich",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+function proposalStatusLabel(proposal: RemediationProposal) {
+  if (proposal.status !== "PROPOSED") return humanizeLabel(proposal.status);
+  return proposal.required_approval_role === "ADMIN" ? "Waiting for an admin" : "Waiting for approval";
 }
 
 function parsePayload(value: string) {
@@ -145,55 +138,17 @@ function parsePayload(value: string) {
   if (!trimmed) return {};
   const parsed = JSON.parse(trimmed);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Payload/details must be a JSON object.");
+    throw new Error("The technical details must be a JSON object.");
   }
   return parsed as Record<string, unknown>;
-}
-
-function Button({
-  children,
-  onClick,
-  disabled,
-  tone = "neutral",
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  disabled?: boolean;
-  tone?: "neutral" | "primary" | "success" | "danger";
-}) {
-  const classes = {
-    neutral: "border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-600",
-    primary: "border-cyan-600 bg-cyan-600 text-slate-950 hover:bg-cyan-500",
-    success: "border-emerald-700 bg-emerald-950 text-emerald-200 hover:border-emerald-500",
-    danger: "border-red-800 bg-red-950 text-red-200 hover:border-red-600",
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${classes[tone]}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Badge({ children, tone }: { children: ReactNode; tone: string }) {
-  return (
-    <span className={`inline-flex max-w-full items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium ${tone}`}>
-      <span className="truncate">{children}</span>
-    </span>
-  );
 }
 
 function linkedObjectHref(proposal: RemediationProposal) {
   if (!proposal.converted_target_type || !proposal.converted_target_id) return null;
   if (proposal.converted_target_type === "case_action" && proposal.case_id) return `/cases/${proposal.case_id}`;
   if (proposal.converted_target_type === "incident_note" && proposal.incident_id) return `/incidents/${proposal.incident_id}`;
-  if (proposal.converted_target_type === "detection_lifecycle_item") return "/settings/detection-control";
-  if (proposal.converted_target_type === "service_operations_link") return "/settings/detection-control";
+  if (proposal.converted_target_type === "detection_lifecycle_item") return "/settings/detection-control#changes";
+  if (proposal.converted_target_type === "service_operations_link") return "/settings/detection-control#service-operations";
   return null;
 }
 
@@ -218,18 +173,18 @@ function GovernedRemediationPanelContent({
   const [actions, setActions] = useState<ActionCatalogItem[]>([]);
   const [playbooks, setPlaybooks] = useState<PlaybookTemplate[]>([]);
   const [proposals, setProposals] = useState<RemediationProposal[]>([]);
-  const [summary, setSummary] = useState<ProposalResponse["summary"] | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const [draft, setDraft] = useState<ProposalDraft>(DEFAULT_DRAFT);
   const [playbookKey, setPlaybookKey] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
+  const [newProposalSource, setNewProposalSource] = useState<NewProposalSource | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<RemediationProposal | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const isAdmin = currentUser?.role === "ADMIN";
-  const selected = proposals.find((item) => item.id === selectedId) ?? proposals[0] ?? null;
   const endpoint = scope === "incident"
     ? `/remediation/incidents/${incidentId}/proposals`
     : `/remediation/cases/${caseId}/proposals`;
@@ -274,7 +229,6 @@ function GovernedRemediationPanelContent({
       if (!result) return;
 
       setProposals(result.proposalPayload.items || []);
-      setSummary(result.proposalPayload.summary || null);
       setActions(result.actionPayload.items || []);
       setPlaybooks(result.playbookPayload.items || []);
       setPlaybookKey(
@@ -295,7 +249,6 @@ function GovernedRemediationPanelContent({
         if (!active || !result) return;
 
         setProposals(result.proposalPayload.items || []);
-        setSummary(result.proposalPayload.summary || null);
         setActions(result.actionPayload.items || []);
         setPlaybooks(result.playbookPayload.items || []);
         setPlaybookKey(result.playbookPayload.items?.[0]?.playbook_key || "");
@@ -333,8 +286,10 @@ function GovernedRemediationPanelContent({
       setNotice(successMessage);
       await load();
       onChanged?.();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update proposal.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -365,7 +320,7 @@ function GovernedRemediationPanelContent({
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(String(payload?.detail ?? `API error ${response.status}`));
       setDraft(DEFAULT_DRAFT);
-      setFormOpen(false);
+      setNewProposalSource(null);
       setNotice("Remediation proposal created.");
       await load();
       onChanged?.();
@@ -378,7 +333,7 @@ function GovernedRemediationPanelContent({
 
   async function handleCreateFromRecommendation(recommendation: GovernedRemediationRecommendation) {
     if (!canOperate) return;
-    await mutate(
+    const created = await mutate(
       "/remediation/proposals/from-ai-recommendation",
       {
         incident_id: incidentId,
@@ -386,13 +341,14 @@ function GovernedRemediationPanelContent({
         recommendation,
         reason: recommendation.reason || "Analyst selected AI recommendation for governed proposal review.",
       },
-      "AI recommendation converted to a governed proposal.",
+      "Draft created from the AI recommendation.",
     );
+    if (created) setNewProposalSource(null);
   }
 
   async function handleCreateFromPlaybook() {
     if (!canOperate || !playbookKey) return;
-    await mutate(
+    const created = await mutate(
       "/remediation/proposals/from-playbook",
       {
         incident_id: incidentId,
@@ -400,8 +356,13 @@ function GovernedRemediationPanelContent({
         playbook_key: playbookKey,
         reason: "Create governed proposal from selected playbook template.",
       },
-      "Playbook proposal created.",
+      "Draft created from the playbook.",
     );
+    if (created) setNewProposalSource(null);
+  }
+
+  function updateDraft(changes: Partial<ProposalDraft>) {
+    setDraft((current) => ({ ...current, ...changes }));
   }
 
   function canConvert(proposal: RemediationProposal) {
@@ -414,339 +375,478 @@ function GovernedRemediationPanelContent({
     .filter((item) => item.title?.trim())
     .slice(0, 4);
 
+  function openNewProposal() {
+    setError(null);
+    setNotice(null);
+    setNewProposalSource(visibleRecommendations.length > 0 ? "ai" : "playbook");
+  }
+
+  async function submitNewProposal() {
+    if (newProposalSource === "manual") return handleCreateManual();
+    if (newProposalSource === "playbook") return handleCreateFromPlaybook();
+  }
+
+  async function confirmRejection() {
+    if (!rejectTarget || !rejectReason.trim()) return;
+    const rejected = await mutate(
+      `/remediation/proposals/${rejectTarget.id}/reject`,
+      { rejection_reason: rejectReason.trim() },
+      "Proposal rejected."
+    );
+    if (rejected) setRejectTarget(null);
+  }
+
+  const dialogOpen = newProposalSource !== null || rejectTarget !== null;
+  const selectedPlaybook = playbooks.find((item) => item.playbook_key === playbookKey);
+
   return (
-    <div className="space-y-3">
-      <div className="grid gap-2 md:grid-cols-4">
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[11px] text-slate-500">Proposals</div>
-          <div className="mt-1 text-lg font-semibold text-slate-100">{summary?.total ?? proposals.length}</div>
-        </div>
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[11px] text-slate-500">Proposed</div>
-          <div className="mt-1 text-lg font-semibold text-cyan-200">{summary?.states?.PROPOSED ?? 0}</div>
-        </div>
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[11px] text-slate-500">Admin review</div>
-          <div className="mt-1 text-lg font-semibold text-orange-200">{summary?.requires_admin ?? 0}</div>
-        </div>
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-          <div className="text-[11px] text-slate-500">Proposal-only</div>
-          <div className="mt-1 text-lg font-semibold text-slate-200">{summary?.proposal_only ?? 0}</div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-sm leading-6 text-slate-400">
+          Proposals are reviewed, approved and tracked here. Approving one does not change a firewall, an
+          endpoint or a service.
+        </p>
+        <div className="flex items-center gap-2">
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", loading && "animate-spin")} />}
+            label="Refresh proposals"
+            onClick={() => void load()}
+            disabled={loading || saving}
+          />
+          {canOperate && (
+            <EnterpriseButton
+              onClick={openNewProposal}
+              size="xs"
+              icon={<Plus aria-hidden="true" className="h-3.5 w-3.5" />}
+              disabled={saving}
+            >
+              New proposal
+            </EnterpriseButton>
+          )}
         </div>
       </div>
 
-      <div className="rounded-sm border border-orange-900/70 bg-orange-950/20 p-2 text-xs leading-5 text-orange-100">
-        Governed remediation only: high-risk and external actions can be proposed, reviewed and tracked, but Step 13 does not execute firewall, SOAR, EDR, service restart or rule-apply actions.
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={load} disabled={loading || saving}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
-        {canOperate && (
-          <Button onClick={() => setFormOpen((current) => !current)} tone="primary">
-            <Plus className="h-3.5 w-3.5" />
-            Create proposal
-          </Button>
-        )}
-      </div>
-
-      {error && (
-        <div className="rounded-sm border border-red-800 bg-red-950/60 p-2 text-xs text-red-200">{error}</div>
+      {error && !dialogOpen && (
+        <EnterpriseErrorState title="Remediation request failed" message={error} />
       )}
       {notice && (
-        <div className="rounded-sm border border-emerald-800 bg-emerald-950/40 p-2 text-xs text-emerald-200">{notice}</div>
+        <p
+          role="status"
+          className={cx(
+            "rounded-lg border p-3 text-sm",
+            SOC_TONE_CLASSES.success.panel,
+            SOC_TONE_CLASSES.success.text
+          )}
+        >
+          {notice}
+        </p>
       )}
 
-      {formOpen && canOperate && (
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
-          <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-100">
-            <Plus className="h-3.5 w-3.5 text-cyan-300" />
-            Manual proposal
-          </div>
-          <div className="grid gap-2 lg:grid-cols-2">
-            <label className="space-y-1 text-xs text-slate-400">
-              <span>Action type</span>
-              <select
-                value={draft.action_type}
-                onChange={(event) => setDraft((current) => ({ ...current, action_type: event.target.value }))}
-                className="h-9 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-              >
-                {actions.map((action) => (
-                  <option key={action.action_type} value={action.action_type}>
-                    {action.display_name} · {action.execution_mode}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-slate-400">
-              <span>Risk level</span>
-              <select
-                value={draft.risk_level}
-                onChange={(event) => setDraft((current) => ({ ...current, risk_level: event.target.value }))}
-                className="h-9 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-              >
-                <option value="LOW">LOW</option>
-                <option value="MEDIUM">MEDIUM</option>
-                <option value="HIGH">HIGH</option>
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-slate-400 lg:col-span-2">
-              <span>Title</span>
-              <input
-                value={draft.title}
-                onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
-                className="h-9 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-slate-400">
-              <span>Reason</span>
-              <textarea
-                value={draft.reason}
-                onChange={(event) => setDraft((current) => ({ ...current, reason: event.target.value }))}
-                className="min-h-20 w-full rounded-sm border border-slate-700 bg-slate-950 p-2 text-xs text-slate-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-slate-400">
-              <span>Business justification</span>
-              <textarea
-                value={draft.business_justification}
-                onChange={(event) => setDraft((current) => ({ ...current, business_justification: event.target.value }))}
-                className="min-h-20 w-full rounded-sm border border-slate-700 bg-slate-950 p-2 text-xs text-slate-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-slate-400 lg:col-span-2">
-              <span>Description</span>
-              <textarea
-                value={draft.description}
-                onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))}
-                className="min-h-20 w-full rounded-sm border border-slate-700 bg-slate-950 p-2 text-xs text-slate-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-slate-400 lg:col-span-2">
-              <span>Payload/details JSON</span>
-              <textarea
-                value={draft.payload_json}
-                onChange={(event) => setDraft((current) => ({ ...current, payload_json: event.target.value }))}
-                className="min-h-24 w-full rounded-sm border border-slate-700 bg-slate-950 p-2 font-mono text-xs text-slate-100"
-              />
-            </label>
-          </div>
-          <div className="mt-3 flex justify-end">
-            <Button onClick={handleCreateManual} disabled={saving} tone="success">
-              Create draft
-            </Button>
-          </div>
-        </div>
+      {loading ? (
+        <EnterpriseSkeleton label="Loading proposals" rows={3} />
+      ) : proposals.length === 0 ? (
+        <EnterpriseEmptyState
+          title={`No proposals for this ${scope}`}
+          description={
+            canOperate
+              ? "Start one from a playbook, from the AI recommendations or by hand."
+              : "An analyst can propose a remediation here."
+          }
+        />
+      ) : (
+        <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800">
+          {proposals.map((proposal) => {
+            const open = openId === proposal.id;
+            const detailsId = `remediation-proposal-${proposal.id}`;
+
+            return (
+              <li key={proposal.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(open ? null : proposal.id)}
+                  aria-expanded={open}
+                  aria-controls={detailsId}
+                  className={cx(
+                    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-800/40",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-slate-100">{proposal.title}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                      #{proposal.id} ·{" "}
+                      {actionByType[proposal.action_type]?.display_name ?? humanizeLabel(proposal.action_type)} ·{" "}
+                      <span className={proposal.risk_level.toUpperCase() === "LOW" ? undefined : severityTextClasses(proposal.risk_level)}>
+                        {humanizeLabel(proposal.risk_level)} risk
+                      </span>{" "}
+                      · updated {relativeTime(proposal.updated_at) || "-"}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <EnterpriseBadge tone={proposalTone(proposal.status)} size="compact">
+                      {proposalStatusLabel(proposal)}
+                    </EnterpriseBadge>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cx("h-4 w-4 text-slate-500 transition-transform", open && "rotate-180")}
+                    />
+                  </span>
+                </button>
+                {open && (
+                  <div id={detailsId} className="border-t border-slate-800 px-4 py-4">
+                    <ProposalDetails
+                      proposal={proposal}
+                      canSubmit={canOperate && proposal.status === "DRAFT"}
+                      canReview={isAdmin && proposal.status === "PROPOSED"}
+                      canConvert={canConvert(proposal)}
+                      saving={saving}
+                      onSubmit={() =>
+                        void mutate(
+                          `/remediation/proposals/${proposal.id}/submit`,
+                          { comment: "Submitted from UI." },
+                          "Proposal submitted."
+                        )
+                      }
+                      onApprove={() =>
+                        void mutate(
+                          `/remediation/proposals/${proposal.id}/approve`,
+                          { approval_comment: "Approved from Governed Remediation UI." },
+                          "Proposal approved."
+                        )
+                      }
+                      onReject={() => {
+                        setError(null);
+                        setRejectReason("");
+                        setRejectTarget(proposal);
+                      }}
+                      onConvert={() =>
+                        void mutate(
+                          `/remediation/proposals/${proposal.id}/convert`,
+                          { comment: "Converted from Governed Remediation UI." },
+                          "Proposal converted."
+                        )
+                      }
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {canOperate && (
-        <div className="grid gap-3 xl:grid-cols-2">
-          <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-100">
-              <BookOpen className="h-3.5 w-3.5 text-cyan-300" />
-              Create from playbook
-            </div>
-            <div className="flex gap-2">
-              <select
-                value={playbookKey}
-                onChange={(event) => setPlaybookKey(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
+      <EnterpriseModal
+        open={newProposalSource !== null}
+        title="New remediation proposal"
+        description="It is saved as a draft. Nothing is executed."
+        onClose={() => setNewProposalSource(null)}
+        closeDisabled={saving}
+        className="!w-[min(42rem,calc(100vw-2rem))]"
+        actions={
+          <>
+            <EnterpriseButton onClick={() => setNewProposalSource(null)} disabled={saving}>
+              Cancel
+            </EnterpriseButton>
+            {newProposalSource !== "ai" && (
+              <EnterpriseButton
+                onClick={() => void submitNewProposal()}
+                disabled={saving || (newProposalSource === "playbook" && !playbookKey)}
+                tone="primary"
               >
-                {playbooks.map((playbook) => (
-                  <option key={playbook.playbook_key} value={playbook.playbook_key}>
-                    {playbook.display_name}
-                  </option>
-                ))}
-              </select>
-              <Button onClick={handleCreateFromPlaybook} disabled={saving || !playbookKey} tone="primary">
-                Create
-              </Button>
-            </div>
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              Creates a review proposal from the selected template. Playbook actions are not executed.
-            </p>
-          </div>
+                {saving ? "Saving..." : "Create draft"}
+              </EnterpriseButton>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4 py-1">
+          <EnterpriseQuickFilters
+            label="Start from"
+            items={NEW_PROPOSAL_SOURCES}
+            value={newProposalSource}
+            onChange={setNewProposalSource}
+          />
 
-          <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-100">
-              <FileText className="h-3.5 w-3.5 text-cyan-300" />
-              Create from AI recommendation
-            </div>
-            {visibleRecommendations.length === 0 ? (
-              <p className="text-xs leading-5 text-slate-500">
-                No structured AI recommendations are available for one-click conversion.
+          {error && <EnterpriseErrorState title="The proposal was not created" message={error} />}
+
+          {newProposalSource === "playbook" && (
+            <>
+              <EnterpriseField label="Playbook" hint={selectedPlaybook?.description}>
+                <select
+                  value={playbookKey}
+                  onChange={(event) => setPlaybookKey(event.target.value)}
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {playbooks.map((playbook) => (
+                    <option key={playbook.playbook_key} value={playbook.playbook_key}>
+                      {playbook.display_name}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              {selectedPlaybook && selectedPlaybook.checklist_items.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-slate-400">
+                  {selectedPlaybook.checklist_items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {newProposalSource === "ai" &&
+            (visibleRecommendations.length === 0 ? (
+              <p className="text-sm leading-6 text-slate-400">
+                The AI has not produced a structured recommendation for this {scope} yet.
               </p>
             ) : (
-              <div className="space-y-2">
+              <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800">
                 {visibleRecommendations.map((recommendation, index) => (
-                  <div key={`${recommendation.title}-${index}`} className="flex items-start justify-between gap-2 rounded-sm border border-slate-800 bg-slate-900/70 p-2">
+                  <li
+                    key={`${recommendation.title}-${index}`}
+                    className="flex items-start justify-between gap-4 px-4 py-3"
+                  >
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-slate-200">{recommendation.title}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-500">
-                        {recommendation.description || recommendation.reason || "AI-selected recommendation"}
-                      </div>
+                      <div className="text-sm font-medium text-slate-100">{recommendation.title}</div>
+                      {(recommendation.description || recommendation.reason) && (
+                        <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                          {recommendation.description || recommendation.reason}
+                        </p>
+                      )}
                     </div>
-                    <Button onClick={() => handleCreateFromRecommendation(recommendation)} disabled={saving}>
-                      Create
-                    </Button>
-                  </div>
+                    <EnterpriseButton
+                      onClick={() => void handleCreateFromRecommendation(recommendation)}
+                      disabled={saving}
+                      size="xs"
+                      ariaLabel={`Create a draft from ${recommendation.title}`}
+                    >
+                      Create draft
+                    </EnterpriseButton>
+                  </li>
                 ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              </ul>
+            ))}
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
-        <div className="rounded-sm border border-slate-800 bg-slate-950">
-          <div className="border-b border-slate-800 px-3 py-2 text-xs font-semibold text-slate-100">
-            Proposals
-          </div>
-          {loading ? (
-            <div className="p-3 text-xs text-slate-500">Loading proposals...</div>
-          ) : proposals.length === 0 ? (
-            <div className="p-3 text-xs text-slate-500">No remediation proposals linked to this {scope} yet.</div>
-          ) : (
-            <div className="divide-y divide-slate-800">
-              {proposals.map((proposal) => {
-                const action = actionByType[proposal.action_type];
-                const isSelected = selected?.id === proposal.id;
-                return (
-                  <button
-                    key={proposal.id}
-                    type="button"
-                    onClick={() => setSelectedId(proposal.id)}
-                    className={`block w-full px-3 py-2 text-left hover:bg-slate-900 ${isSelected ? "bg-slate-900" : ""}`}
-                  >
-                    <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-100">{proposal.title}</div>
-                        <div className="mt-1 flex flex-wrap gap-1.5">
-                          <Badge tone={toneForStatus(proposal.status)}>{proposal.status}</Badge>
-                          <Badge tone={toneForRisk(proposal.risk_level)}>{proposal.risk_level}</Badge>
-                          <Badge tone="border-slate-700 bg-slate-950 text-slate-300">
-                            {action?.display_name ?? proposal.action_type}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="text-[12px] text-slate-500">{formatTimestamp(proposal.updated_at)}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
-          {!selected ? (
-            <div className="text-xs text-slate-500">Select a proposal to review lifecycle, payload and actions.</div>
-          ) : (
-            <div className="space-y-3">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                  <ShieldCheck className="h-3.5 w-3.5 text-cyan-300" />
-                  Proposal #{selected.id}
-                </div>
-                <h3 className="mt-1 text-sm font-semibold text-slate-100">{selected.title}</h3>
-                <p className="mt-1 text-xs leading-5 text-slate-500">{selected.safe_summary}</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <Detail label="Status" value={selected.status} />
-                <Detail label="Mode" value={selected.execution_mode} />
-                <Detail label="Connector" value={selected.connector_key} />
-                <Detail label="Approval" value={selected.required_approval_role || "-"} />
-              </div>
-
-              {(selected.risk_level === "HIGH" || selected.execution_mode === "PROPOSAL_ONLY" || selected.execution_mode === "DISABLED") && (
-                <div className="flex gap-2 rounded-sm border border-orange-900/70 bg-orange-950/20 p-2 text-xs leading-5 text-orange-100">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>This proposal is not executable in Step 13. It can be documented, reviewed and tracked only.</span>
-                </div>
-              )}
-
-              <div className="rounded-sm border border-slate-800 bg-slate-900/60 p-2">
-                <div className="text-[11px] text-slate-500">Reason</div>
-                <p className="mt-1 text-xs leading-5 text-slate-300">{selected.reason || "-"}</p>
-              </div>
-
-              <details className="rounded-sm border border-slate-800 bg-slate-900/60">
-                <summary className="cursor-pointer px-2 py-1.5 text-xs text-slate-300">Payload summary</summary>
-                <pre className="max-h-56 overflow-auto border-t border-slate-800 p-2 text-[12px] leading-5 text-slate-400">
-                  {JSON.stringify(selected.payload_json || {}, null, 2)}
-                </pre>
+          {newProposalSource === "manual" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <EnterpriseField label="Title" className="sm:col-span-2">
+                <input
+                  value={draft.title}
+                  onChange={(event) => updateDraft({ title: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Action">
+                <select
+                  value={draft.action_type}
+                  onChange={(event) => updateDraft({ action_type: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {actions.map((action) => (
+                    <option key={action.action_type} value={action.action_type}>
+                      {action.display_name}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              <EnterpriseField label="Risk">
+                <select
+                  value={draft.risk_level}
+                  onChange={(event) => updateDraft({ risk_level: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                </select>
+              </EnterpriseField>
+              <EnterpriseField label="What to do" className="sm:col-span-2">
+                <textarea
+                  rows={3}
+                  value={draft.description}
+                  onChange={(event) => updateDraft({ description: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Reason">
+                <textarea
+                  rows={3}
+                  value={draft.reason}
+                  onChange={(event) => updateDraft({ reason: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Business justification">
+                <textarea
+                  rows={3}
+                  value={draft.business_justification}
+                  onChange={(event) => updateDraft({ business_justification: event.target.value })}
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <details className="sm:col-span-2">
+                <summary
+                  className={cx(
+                    "cursor-pointer rounded-sm text-sm text-slate-400 hover:text-slate-200",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  Technical details (JSON)
+                </summary>
+                <textarea
+                  aria-label="Technical details as a JSON object"
+                  rows={4}
+                  value={draft.payload_json}
+                  onChange={(event) => updateDraft({ payload_json: event.target.value })}
+                  className={cx(ENTERPRISE_FIELD_CLASS, "mt-2 font-mono text-[13px]")}
+                />
               </details>
-
-              <div className="flex flex-wrap gap-2">
-                {canOperate && selected.status === "DRAFT" && (
-                  <Button
-                    onClick={() => mutate(`/remediation/proposals/${selected.id}/submit`, { comment: "Submitted from UI." }, "Proposal submitted.")}
-                    disabled={saving}
-                    tone="primary"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Submit
-                  </Button>
-                )}
-                {isAdmin && selected.status === "PROPOSED" && (
-                  <Button
-                    onClick={() => mutate(`/remediation/proposals/${selected.id}/approve`, { approval_comment: "Approved from Governed Remediation UI." }, "Proposal approved.")}
-                    disabled={saving}
-                    tone="success"
-                  >
-                    Approve
-                  </Button>
-                )}
-                {isAdmin && selected.status === "PROPOSED" && (
-                  <Button
-                    onClick={() => {
-                      const reason = window.prompt("Rejection reason");
-                      if (reason) {
-                        void mutate(`/remediation/proposals/${selected.id}/reject`, { rejection_reason: reason }, "Proposal rejected.");
-                      }
-                    }}
-                    disabled={saving}
-                    tone="danger"
-                  >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Reject
-                  </Button>
-                )}
-                {canConvert(selected) && (
-                  <Button
-                    onClick={() => mutate(`/remediation/proposals/${selected.id}/convert`, { comment: "Converted from Governed Remediation UI." }, "Proposal converted.")}
-                    disabled={saving}
-                    tone="success"
-                  >
-                    Convert
-                  </Button>
-                )}
-                {linkedObjectHref(selected) && (
-                  <Link
-                    href={linkedObjectHref(selected) || "#"}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-slate-700 bg-slate-950 px-2.5 text-xs font-medium text-slate-200 hover:border-cyan-600"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open linked object
-                  </Link>
-                )}
-              </div>
             </div>
           )}
         </div>
-      </div>
+      </EnterpriseModal>
+
+      <EnterpriseModal
+        open={rejectTarget !== null}
+        title={rejectTarget ? `Reject proposal #${rejectTarget.id}?` : "Reject proposal?"}
+        description={rejectTarget?.title}
+        onClose={() => setRejectTarget(null)}
+        closeDisabled={saving}
+        actions={
+          <>
+            <EnterpriseButton onClick={() => setRejectTarget(null)} disabled={saving}>
+              Cancel
+            </EnterpriseButton>
+            <EnterpriseButton
+              onClick={() => void confirmRejection()}
+              disabled={saving || !rejectReason.trim()}
+              tone="danger"
+            >
+              Reject
+            </EnterpriseButton>
+          </>
+        }
+      >
+        <div className="space-y-4 py-1">
+          <EnterpriseField label="Reason" hint="Required. It is saved with the proposal.">
+            <textarea
+              rows={3}
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              className={ENTERPRISE_FIELD_CLASS}
+            />
+          </EnterpriseField>
+          {error && <EnterpriseErrorState title="The proposal was not rejected" message={error} />}
+        </div>
+      </EnterpriseModal>
     </div>
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function ProposalDetails({
+  proposal,
+  canSubmit,
+  canReview,
+  canConvert,
+  saving,
+  onSubmit,
+  onApprove,
+  onReject,
+  onConvert,
+}: {
+  proposal: RemediationProposal;
+  canSubmit: boolean;
+  canReview: boolean;
+  canConvert: boolean;
+  saving: boolean;
+  onSubmit: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  onConvert: () => void;
+}) {
+  const linkedHref = linkedObjectHref(proposal);
+  const trackedOnly =
+    proposal.risk_level === "HIGH" ||
+    proposal.execution_mode === "PROPOSAL_ONLY" ||
+    proposal.execution_mode === "DISABLED";
+
   return (
-    <div className="rounded-sm border border-slate-800 bg-slate-900/70 p-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
-      <div className="mt-1 truncate text-xs text-slate-200" title={value}>{value}</div>
+    <div className="space-y-4">
+      {(proposal.description || proposal.safe_summary) && (
+        <p className="text-sm leading-6 text-slate-300">{proposal.description || proposal.safe_summary}</p>
+      )}
+
+      <EnterpriseFactList
+        facts={[
+          { label: "Reason", value: proposal.reason || "-" },
+          ...(proposal.business_justification
+            ? [{ label: "Justification", value: proposal.business_justification }]
+            : []),
+          ...(proposal.expected_impact ? [{ label: "Expected impact", value: proposal.expected_impact }] : []),
+          {
+            label: "Approval",
+            value: proposal.required_approval_role
+              ? `By ${humanizeLabel(proposal.required_approval_role).toLowerCase()}`
+              : "Not required",
+          },
+          { label: "Execution", value: trackedOnly ? "Manual: the SOC only tracks it" : humanizeLabel(proposal.execution_mode) },
+          { label: "Connector", value: humanizeLabel(proposal.connector_key) },
+          { label: "Updated", value: formatDateTime(proposal.updated_at) },
+        ]}
+      />
+
+      <details>
+        <summary
+          className={cx(
+            "cursor-pointer rounded-sm text-sm text-slate-400 hover:text-slate-200",
+            SOC_CONTROL_CLASSES.focus
+          )}
+        >
+          Technical details
+        </summary>
+        <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-5 text-slate-400">
+          {JSON.stringify(proposal.payload_json || {}, null, 2)}
+        </pre>
+      </details>
+
+      {(canSubmit || canReview || canConvert || linkedHref) && (
+        <div className="flex flex-wrap gap-2">
+          {canSubmit && (
+            <EnterpriseButton onClick={onSubmit} disabled={saving} tone="primary" size="xs">
+              Submit for approval
+            </EnterpriseButton>
+          )}
+          {canReview && (
+            <>
+              <EnterpriseButton onClick={onApprove} disabled={saving} tone="primary" size="xs">
+                Approve
+              </EnterpriseButton>
+              <EnterpriseButton onClick={onReject} disabled={saving} tone="danger" size="xs">
+                Reject
+              </EnterpriseButton>
+            </>
+          )}
+          {canConvert && (
+            <EnterpriseButton
+              onClick={onConvert}
+              disabled={saving}
+              size="xs"
+              title="Creates the case action, note or draft described by this proposal."
+            >
+              Convert to a work item
+            </EnterpriseButton>
+          )}
+          {linkedHref && (
+            <EnterpriseButton
+              href={linkedHref}
+              size="xs"
+              icon={<ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />}
+            >
+              Open linked item
+            </EnterpriseButton>
+          )}
+        </div>
+      )}
     </div>
   );
 }

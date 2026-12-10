@@ -2,23 +2,37 @@
 
 import { authFetch, type AuthUser } from "@/lib/auth";
 import {
-  EnterpriseBadge, EnterpriseButton, EnterpriseEmptyState, EnterpriseErrorState,
-  EnterpriseModal, EnterpriseSection, EnterpriseSkeleton, EnterpriseStatusBadge,
+  EnterpriseButton,
+  EnterpriseEmptyState,
+  EnterpriseErrorState,
+  EnterpriseField,
+  EnterpriseModal,
+  EnterpriseSkeleton,
+  ENTERPRISE_FIELD_CLASS,
 } from "@/components/enterprise";
-import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES, statusTone as sharedStatusTone } from "@/lib/semantic-styles";
+import { formatDateTime, relativeTime } from "@/lib/format";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Eye,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
-} from "lucide-react";
+  SOC_CONTROL_CLASSES,
+  SOC_TABLE_CLASSES,
+  cx,
+  statusTone as sharedStatusTone,
+  type SocTone,
+} from "@/lib/semantic-styles";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  DialogSection,
+  FactGrid,
+  Notice,
+  StatusText,
+  plainLabel,
+  readApiError,
+  type PanelAttention,
+} from "./shared";
 
 type RelatedConfigVersion = {
   id: number;
+  /** Name of the configuration area, for example "Noise suppression". */
+  area: string;
   version_number: number;
   requires_restart: boolean;
   affected_services: string[];
@@ -138,30 +152,17 @@ async function fetchOperations(): Promise<OperationsResponse> {
   return (await response.json()) as OperationsResponse;
 }
 
-function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
+function serviceStatusView(status: string): { label: string; tone: SocTone } {
+  const normalized = status.toLowerCase();
 
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Europe/Zurich",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
-}
+  if (normalized === "running") return { label: "Running", tone: "success" };
+  if (normalized === "stopped") return { label: "Stopped", tone: "danger" };
+  if (normalized === "degraded") return { label: "Changing state", tone: "warning" };
+  // This server cannot see the service: that says nothing about its health.
+  if (normalized === "unsupported") return { label: "Not available here", tone: "neutral" };
+  if (normalized === "not_found") return { label: "Not found", tone: "neutral" };
 
-function statusTone(status: string) {
-  // Running is healthy for a service, not a completed operation.
-  return SOC_TONE_CLASSES[status === "running" ? "success" : sharedStatusTone(status)].badge;
-}
-
-function riskTone(riskLevel: string) {
-  if (riskLevel.toLowerCase() === "high") return "danger";
-  if (riskLevel.toLowerCase() === "medium") return "medium";
-  if (riskLevel.toLowerCase() === "low") return "low";
-  return "neutral";
+  return { label: plainLabel(status), tone: sharedStatusTone(status) };
 }
 
 function serviceMatchesAffected(service: ServiceItem, relatedConfigVersion: RelatedConfigVersion) {
@@ -187,10 +188,6 @@ function serviceMatchesAffectedName(service: ServiceItem, affectedService: strin
 
 function normalizeServiceName(value: string) {
   return value.trim().toLowerCase();
-}
-
-function serviceDisplayName(service: ServiceItem | null, fallback: string) {
-  return service?.display_name || fallback;
 }
 
 function latestSuccessfulRestartForConfig(
@@ -224,11 +221,8 @@ function restartClearance(
     const completed = Boolean(successfulRestart && running);
 
     return {
-      affectedService,
       completed,
-      displayName: serviceDisplayName(service, affectedService),
-      operation: successfulRestart,
-      running,
+      displayName: service?.display_name || affectedService,
       service,
     };
   });
@@ -239,7 +233,6 @@ function restartClearance(
   return {
     allCompleted: impacted.length > 0 && pending.length === 0,
     completed,
-    impacted,
     pending,
   };
 }
@@ -251,64 +244,21 @@ function joinNames(names: string[]) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-type RestartClearance = NonNullable<ReturnType<typeof restartClearance>>;
-
-async function readApiError(response: Response) {
-  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
-  const detail = body?.detail;
-
-  if (typeof detail === "string") return detail;
-
-  if (detail && typeof detail === "object") {
-    return JSON.stringify(detail);
-  }
-
-  return `Request failed with status ${response.status}`;
-}
-
-function ConfigRestartStatusBanner({
-  clearance,
-  versionNumber,
-}: {
-  clearance: RestartClearance;
-  versionNumber: number;
-}) {
-  if (clearance.allCompleted) {
-    return (
-      <div className="mb-3 rounded-lg border border-emerald-900/70 bg-emerald-950/30 p-3 text-xs text-emerald-100">
-        <div className="flex items-start gap-2">
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <div>
-            Config v{versionNumber} active and running for{" "}
-            {joinNames(clearance.completed.map((item) => item.displayName))}.
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mb-3 rounded-lg border border-amber-900/70 bg-amber-950/30 p-3 text-xs text-amber-100">
-      <div className="flex items-start gap-2">
-        <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <div>
-          Config v{versionNumber} requires restart for{" "}
-          {joinNames(clearance.pending.map((item) => item.displayName))}.
-          {clearance.completed.length > 0 && (
-            <> Completed: {joinNames(clearance.completed.map((item) => item.displayName))}.</>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
+/** State of the platform services, and their restart by an administrator. */
 export default function ServiceOperationsPanel({
+  active,
   currentUser,
+  refreshToken,
   relatedConfigVersion,
+  onAttentionChange,
 }: {
+  /** False while another tab is open: the panel keeps its state but shows no dialog. */
+  active: boolean;
   currentUser: AuthUser | null;
+  /** Changes when the page asks every panel to load again. */
+  refreshToken: number;
   relatedConfigVersion: RelatedConfigVersion;
+  onAttentionChange: (attention: PanelAttention) => void;
 }) {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [operations, setOperations] = useState<ServiceOperation[]>([]);
@@ -318,6 +268,8 @@ export default function ServiceOperationsPanel({
   const [preview, setPreview] = useState<RestartPreview | null>(null);
   const [result, setResult] = useState<RestartResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -336,7 +288,10 @@ export default function ServiceOperationsPanel({
 
       setServices(serviceData.services);
       setOperations(operationData.items);
+      setLoaded(true);
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       setError(err instanceof Error ? err.message : "Unable to load service operations");
     } finally {
       setLoading(false);
@@ -349,7 +304,7 @@ export default function ServiceOperationsPanel({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, refreshToken]);
 
   const affectedServiceKeys = useMemo(
     () =>
@@ -364,6 +319,24 @@ export default function ServiceOperationsPanel({
     () => restartClearance(relatedConfigVersion, services, operations),
     [operations, relatedConfigVersion, services]
   );
+
+  useEffect(() => {
+    const pending = loaded ? configRestartClearance?.pending ?? [] : [];
+
+    onAttentionChange({
+      status: loadFailed ? "error" : loaded ? "ready" : "loading",
+      items:
+        pending.length > 0
+          ? [
+              {
+                id: "restart-pending",
+                label: `Restart pending: ${joinNames(pending.map((item) => item.displayName))}`,
+                tone: "warning",
+              },
+            ]
+          : [],
+    });
+  }, [configRestartClearance, loadFailed, loaded, onAttentionChange]);
 
   function openRestart(service: ServiceItem) {
     setSelectedService(service);
@@ -380,6 +353,7 @@ export default function ServiceOperationsPanel({
     setConfirmed(false);
     setPreview(null);
     setResult(null);
+    setError(null);
   }
 
   async function checkStatus(service: ServiceItem) {
@@ -480,63 +454,85 @@ export default function ServiceOperationsPanel({
   }
 
   return (
-    <EnterpriseSection className="!border-0 !bg-transparent !px-0 !shadow-none">
-      <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-cyan-300">
-            <RotateCcw className="h-3.5 w-3.5" />
-            Service Operations
-          </div>
-          <h2 className="text-sm font-semibold text-slate-100">
-            Managed Service Restart
-          </h2>
+    <div className="space-y-4">
+      {error && !selectedService && (
+        <EnterpriseErrorState title="The service request failed" message={error} onRetry={loadData} />
+      )}
+
+      {loaded && relatedConfigVersion && configRestartClearance && (
+        <Notice tone={configRestartClearance.allCompleted ? "success" : "warning"}>
+          {configRestartClearance.allCompleted ? (
+            <>
+              {relatedConfigVersion.area} v{relatedConfigVersion.version_number} is running on{" "}
+              {joinNames(configRestartClearance.completed.map((item) => item.displayName))}.
+            </>
+          ) : (
+            <>
+              {relatedConfigVersion.area} v{relatedConfigVersion.version_number} takes effect after a
+              restart of {joinNames(configRestartClearance.pending.map((item) => item.displayName))}.
+              {configRestartClearance.completed.length > 0 && (
+                <>
+                  {" "}
+                  Already restarted:{" "}
+                  {joinNames(configRestartClearance.completed.map((item) => item.displayName))}.
+                </>
+              )}
+            </>
+          )}
+        </Notice>
+      )}
+
+      {loading && services.length === 0 && <EnterpriseSkeleton label="Loading services" rows={4} />}
+      {!loading && !error && services.length === 0 && (
+        <div className={SOC_CONTROL_CLASSES.section}>
+          <EnterpriseEmptyState title="No services are managed by this server" />
         </div>
-
-        <EnterpriseButton
-          size="xs"
-          tone="secondary"
-          type="button"
-          onClick={loadData}
-          disabled={loading || running}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </EnterpriseButton>
-      </div>
-
-      {error && (
-        <EnterpriseErrorState className="mb-3" title="Service operation request failed" message={error} />
       )}
 
-      {relatedConfigVersion?.requires_restart && configRestartClearance && (
-        <ConfigRestartStatusBanner
-          clearance={configRestartClearance}
-          versionNumber={relatedConfigVersion.version_number}
-        />
+      {services.length > 0 && (
+        <div className={cx(SOC_CONTROL_CLASSES.section, "relative overflow-x-auto")} aria-busy={loading}>
+          <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[920px]")}>
+            <colgroup>
+              <col className="w-[25%]" />
+              <col className="w-[16%]" />
+              <col className="w-[26%]" />
+              <col className="w-[14%]" />
+              <col className="w-[19%]" />
+            </colgroup>
+            <thead className={SOC_TABLE_CLASSES.head}>
+              <tr>
+                <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Service</th>
+                <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Status</th>
+                <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Impact of a restart</th>
+                <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Last operation</th>
+                <th scope="col" className={SOC_TABLE_CLASSES.headCell}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className={SOC_TABLE_CLASSES.body}>
+              {services.map((service) => (
+                <ServiceRow
+                  key={service.key}
+                  affected={affectedServiceKeys.has(service.key)}
+                  restartCompleted={Boolean(
+                    configRestartClearance?.completed.some(
+                      (item) => item.service?.key === service.key
+                    )
+                  )}
+                  canRestart={canRestart}
+                  running={running}
+                  service={service}
+                  onCheckStatus={checkStatus}
+                  onRestart={openRestart}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {loading && services.length === 0 && <EnterpriseSkeleton label="Loading services" rows={3} />}
-      {!loading && !error && services.length === 0 && <EnterpriseEmptyState title="No managed services available" />}
-      <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-        {services.map((service) => (
-          <ServiceCard
-            key={service.key}
-            affected={affectedServiceKeys.has(service.key)}
-            restartCompleted={Boolean(
-              configRestartClearance?.completed.some(
-                (item) => item.service?.key === service.key
-              )
-            )}
-            canRestart={canRestart}
-            running={running}
-            service={service}
-            onCheckStatus={checkStatus}
-            onRestart={openRestart}
-          />
-        ))}
-      </div>
-
-      {selectedService && (
+      {active && selectedService && (
         <RestartModal
           canPreview={canPreview}
           canRestart={canRestart}
@@ -559,11 +555,11 @@ export default function ServiceOperationsPanel({
           onRestart={restartService}
         />
       )}
-    </EnterpriseSection>
+    </div>
   );
 }
 
-function ServiceCard({
+function ServiceRow({
   affected,
   canRestart,
   restartCompleted,
@@ -581,72 +577,75 @@ function ServiceCard({
   onRestart: (service: ServiceItem) => void;
 }) {
   const restartDisabled = running || !canRestart || !service.restart_allowed;
+  const status = serviceStatusView(service.status);
+  const operation = service.last_operation;
 
   return (
-    <article className="rounded-sm border border-slate-800 bg-slate-950 p-2 shadow-sm">
-      <div className="mb-1.5 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-xs font-semibold leading-4 text-slate-100">
-            {service.display_name}
-          </div>
-          <div className="mt-0.5 max-h-8 overflow-hidden text-[12px] leading-4 text-slate-500">
-            {service.description}
-          </div>
-        </div>
-        <EnterpriseBadge tone={riskTone(service.risk_level)} size="compact">{service.risk_level} impact</EnterpriseBadge>
-      </div>
-
-      <div className="mb-1.5 flex flex-wrap items-center gap-1 text-xs">
-        <span className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${statusTone(service.status)}`}>
-          {service.status}
+    <tr className={SOC_TABLE_CLASSES.row}>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <span className="font-medium text-slate-100">{service.display_name}</span>
+        <span className={SOC_TABLE_CLASSES.secondary} title={service.unit || service.container || undefined}>
+          {service.description}
         </span>
-        <span className="rounded-sm border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-400">
-          {service.command_family}
-        </span>
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <StatusText tone={status.tone}>{status.label}</StatusText>
         {affected && (
           <span
-            className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${
-              restartCompleted
-                ? "border-emerald-800 bg-emerald-950/50 text-emerald-200"
-                : "border-amber-800 bg-amber-950/50 text-amber-200"
-            }`}
+            className={cx(
+              "mt-0.5 block pl-4 text-xs leading-5",
+              restartCompleted ? "text-slate-500" : "text-orange-300"
+            )}
           >
-            {restartCompleted ? "config running" : "restart pending"}
+            {restartCompleted ? "Runs the active configuration" : "Restart pending"}
           </span>
         )}
-      </div>
-
-      {service.last_operation && (
-        <div className="mb-2 truncate rounded-sm border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
-          Last {service.last_operation.operation_type}: {service.last_operation.status} /{" "}
-          {formatDate(service.last_operation.created_at)}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        {plainLabel(service.risk_level)}
+        <span className={SOC_TABLE_CLASSES.secondary}>
+          {service.impact}
+          {canRestart && !service.restart_allowed && service.restart_disabled_reason
+            ? ` ${service.restart_disabled_reason}`
+            : ""}
+        </span>
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        {operation ? (
+          <span title={formatDateTime(operation.created_at)}>
+            {plainLabel(operation.operation_type)}
+            <span className={SOC_TABLE_CLASSES.secondary}>
+              {plainLabel(operation.status)} · {relativeTime(operation.created_at)}
+            </span>
+          </span>
+        ) : (
+          <span className="text-slate-500">None</span>
+        )}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <EnterpriseButton
+            size="xs"
+            onClick={() => onCheckStatus(service)}
+            disabled={running}
+            ariaLabel={`Check the status of ${service.display_name}`}
+          >
+            Check status
+          </EnterpriseButton>
+          {canRestart && (
+            <EnterpriseButton
+              size="xs"
+              onClick={() => onRestart(service)}
+              disabled={restartDisabled}
+              ariaLabel={`Restart ${service.display_name}`}
+              title={service.restart_disabled_reason || undefined}
+            >
+              Restart
+            </EnterpriseButton>
+          )}
         </div>
-      )}
-
-      <div className="flex flex-wrap gap-1">
-        <EnterpriseButton
-          size="xs"
-          tone="secondary"
-          type="button"
-          onClick={() => onCheckStatus(service)}
-          disabled={running}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          Status
-        </EnterpriseButton>
-        <EnterpriseButton
-          size="xs"
-          tone="danger"
-          type="button"
-          onClick={() => onRestart(service)}
-          disabled={restartDisabled}
-          title={!canRestart ? "ADMIN role required" : service.restart_disabled_reason || undefined}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Restart
-        </EnterpriseButton>
-      </div>
-    </article>
+      </td>
+    </tr>
   );
 }
 
@@ -685,126 +684,108 @@ function RestartModal({
 }) {
   const previewReady = Boolean(preview?.allowed);
   const restartDisabled = running || !canRestart || !reason.trim() || !confirmed || !previewReady;
+  const status = serviceStatusView(preview?.current_status || service.status);
 
   return (
     <EnterpriseModal
       open
       title={`Restart ${service.display_name}`}
-      description={`Current status: ${preview?.current_status || service.status}`}
+      description={`Current status: ${status.label.toLowerCase()}`}
       onClose={onClose}
       closeDisabled={running}
-      className="w-[min(42rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      className="!w-[min(42rem,calc(100vw-2rem))]"
+      actions={
+        <>
+          <EnterpriseButton onClick={onClose} disabled={running}>
+            {result ? "Close" : "Cancel"}
+          </EnterpriseButton>
+          <EnterpriseButton onClick={onPreview} disabled={running || !canPreview || !reason.trim()}>
+            Run preview
+          </EnterpriseButton>
+          <EnterpriseButton tone="danger" onClick={onRestart} disabled={restartDisabled}>
+            Restart service
+          </EnterpriseButton>
+        </>
+      }
     >
-      {error && <EnterpriseErrorState className="mb-3" title="Restart request failed" message={error} />}
-        <div className="mb-3 grid gap-2 text-xs md:grid-cols-2">
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <div className="mb-1 font-medium text-slate-300">Impact</div>
-            <div className="leading-5 text-slate-500">{service.impact}</div>
-          </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <div className="mb-1 font-medium text-slate-300">Post-check</div>
-            <div className="leading-5 text-slate-500">{service.post_restart_check}</div>
-          </div>
-        </div>
-
+      <div className="space-y-4 py-1">
         {service.risk_level.toLowerCase() === "high" && (
-          <div className="mb-3 rounded-lg border border-red-900/70 bg-red-950/30 p-3 text-xs text-red-100">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <div>
-                This is a high-impact operation. Restart may temporarily interrupt security processing.
-              </div>
-            </div>
-          </div>
+          <Notice tone="danger">
+            High impact: the restart may interrupt security processing for a short time.
+          </Notice>
         )}
 
-        {relatedConfigVersion && (
-          <div className="mb-3 rounded-lg border border-amber-900/70 bg-amber-950/30 p-3 text-xs text-amber-100">
-            Related configuration: version {relatedConfigVersion.version_number}
-          </div>
-        )}
+        <FactGrid
+          className="lg:!grid-cols-2"
+          facts={[
+            { label: "Impact", value: service.impact },
+            { label: "Check after the restart", value: service.post_restart_check },
+            ...(relatedConfigVersion
+              ? [
+                  {
+                    label: "Puts into effect",
+                    value: `${relatedConfigVersion.area} v${relatedConfigVersion.version_number}`,
+                  },
+                ]
+              : []),
+          ]}
+        />
 
-        <label className="mb-3 block text-xs">
-          <span className="mb-1 block font-medium text-slate-300">Reason (required)</span>
+        <EnterpriseField
+          label="Reason (required)"
+          hint="Run the preview after writing the reason. Changing the reason needs a new preview."
+        >
           <textarea
             required
+            rows={3}
             value={reason}
             onChange={(event) => onReason(event.target.value)}
             disabled={running}
-            className={`min-h-20 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500 disabled:opacity-60 ${SOC_CONTROL_CLASSES.focus}`}
+            className={ENTERPRISE_FIELD_CLASS}
           />
-        </label>
-
-        <label className="mb-3 flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-900 p-3 text-xs text-slate-300">
-          <input
-            type="checkbox"
-            checked={confirmed}
-            onChange={(event) => onConfirm(event.target.checked)}
-            disabled={running}
-            className="mt-0.5"
-          />
-          <span>
-            I understand the operational impact and want to restart this service.
-          </span>
-        </label>
+        </EnterpriseField>
 
         {preview && (
-          <div className="mb-3 rounded-lg border border-slate-800 bg-slate-900 p-3 text-xs">
-            <div className="mb-2 flex items-center gap-2 text-slate-200">
-              {preview.allowed ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-cyan-300" />
-              ) : (
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
-              )}
-              Preview {preview.allowed ? "allowed" : "blocked"} / not executed
-            </div>
+          <DialogSection title="Preview">
+            <StatusText tone={preview.allowed ? "success" : "danger"}>
+              {preview.allowed
+                ? "The restart is allowed. Nothing has been restarted yet."
+                : "The restart is blocked."}
+            </StatusText>
             {preview.warnings.length > 0 && (
-              <ul className="space-y-1 text-amber-100">
+              <ul className="mt-2 space-y-1 border-l-2 border-orange-400 pl-3 text-sm leading-6 text-slate-300">
                 {preview.warnings.map((warning) => (
                   <li key={warning}>{warning}</li>
                 ))}
               </ul>
             )}
-          </div>
+          </DialogSection>
         )}
+
+        <label className="flex items-start gap-2.5 text-sm leading-6 text-slate-300">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => onConfirm(event.target.checked)}
+            disabled={running}
+            className="mt-1 h-4 w-4 shrink-0"
+          />
+          <span>I understand the operational impact and want to restart this service.</span>
+        </label>
+
+        {error && <EnterpriseErrorState title="The restart request failed" message={error} />}
 
         {result && (
-          <div role="status" className={`mb-3 rounded-sm border p-3 text-xs ${statusTone(result.status)}`}>
-            <EnterpriseStatusBadge value={result.status} size="compact" />
+          <Notice tone={sharedStatusTone(result.status)}>
             <div className="font-medium">{result.message}</div>
-            <div className="mt-1">
-              Operation #{result.operation_id}: {result.pre_status || "-"} to{" "}
-              {result.post_status || "-"}
+            <div>
+              Operation #{result.operation_id} {plainLabel(result.status).toLowerCase()}:{" "}
+              {plainLabel(result.pre_status).toLowerCase()} → {plainLabel(result.post_status).toLowerCase()}
             </div>
-            {result.safe_error && <div className="mt-1">{result.safe_error}</div>}
-          </div>
+            {result.safe_error && <div>{result.safe_error}</div>}
+          </Notice>
         )}
-
-        <div className="flex flex-wrap justify-end gap-2">
-          <EnterpriseButton size="xs" tone="secondary" type="button" onClick={onClose} disabled={running}>
-            Cancel
-          </EnterpriseButton>
-          <EnterpriseButton
-            size="xs"
-            tone="secondary"
-            type="button"
-            onClick={onPreview}
-            disabled={running || !canPreview || !reason.trim()}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Run preview
-          </EnterpriseButton>
-          <EnterpriseButton
-            size="xs"
-            tone="danger"
-            type="button"
-            onClick={onRestart}
-            disabled={restartDisabled}
-          >
-            <Play className="h-3.5 w-3.5" />
-            Restart service
-          </EnterpriseButton>
-        </div>
+      </div>
     </EnterpriseModal>
   );
 }

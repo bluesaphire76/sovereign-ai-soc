@@ -14,6 +14,7 @@ import {
   parseAiAnalysisSections,
   type AiAnalysisSection,
 } from "@/lib/ai-analysis";
+import { humanizeLabel, relativeTime } from "@/lib/format";
 
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import Link from "next/link";
@@ -22,12 +23,14 @@ import AiSectionList from "@/components/ai/AiSectionList";
 import CaseSeverityRisk from "@/components/cases/CaseSeverityRisk";
 import IncidentRiskScore from "@/components/incidents/IncidentRiskScore";
 import {
+  ENTERPRISE_FIELD_CLASS,
   EnterpriseBadge,
   EnterpriseBreadcrumbs,
   EnterpriseButton,
   EnterpriseDisclosure,
   EnterpriseErrorState,
   EnterpriseFactList,
+  EnterpriseField,
   EnterpriseIconButton,
   EnterpriseMenu,
   EnterpriseModal,
@@ -1225,7 +1228,7 @@ function CaseClosureSemanticContextPanel({
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <EnterpriseStatusBadge value={status} size="compact">
-            {formatLabel(status)}
+            {humanizeLabel(status)}
           </EnterpriseStatusBadge>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
             {context?.message ??
@@ -1355,11 +1358,6 @@ const CLOSURE_DECISIONS = [
 
 type CaseQuickAction = "ASSIGN_TO_ME" | "START_INVESTIGATION" | "ESCALATE_CASE" | "CLOSE_CASE";
 
-const CASE_FIELD_CLASS = cx(
-  SOC_CONTROL_CLASSES.input,
-  SOC_CONTROL_CLASSES.focus,
-  "w-full px-3 py-2 text-sm placeholder:text-slate-600"
-);
 const CASE_COMPACT_SELECT_CLASS = cx(
   SOC_CONTROL_CLASSES.input,
   SOC_CONTROL_CLASSES.focus,
@@ -1368,42 +1366,6 @@ const CASE_COMPACT_SELECT_CLASS = cx(
 
 function isCaseTab(value: string): value is CaseTabId {
   return (CASE_TAB_IDS as readonly string[]).includes(value);
-}
-
-const LABEL_ACRONYMS = new Set(["ai", "dns", "id", "ip", "mitre", "sca", "sla", "soc"]);
-
-/** "AI_ANALYSIS_GENERATED" -> "AI analysis generated". */
-function formatLabel(value: string | null | undefined) {
-  if (!value) return "-";
-  return value
-    .replaceAll("_", " ")
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word, index) =>
-      LABEL_ACRONYMS.has(word)
-        ? word.toUpperCase()
-        : index === 0
-          ? word.charAt(0).toUpperCase() + word.slice(1)
-          : word
-    )
-    .join(" ");
-}
-
-function relativeTime(value: string | null | undefined) {
-  if (!value) return "";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  const minutes = Math.max(Math.round((Date.now() - date.getTime()) / 60_000), 0);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-
-  return `${Math.round(hours / 24)} days ago`;
 }
 
 function shortTime(value: string | null | undefined, withDate: boolean) {
@@ -1489,7 +1451,7 @@ function caseAssessedSeverity(sections: AiAnalysisSection[], analysis: string): 
   if (actual) return firstSentence(actual.replace(/^actual severity\s*[:\-–]?\s*/i, ""));
 
   const stated = statedRecommendation(analysis, "severity");
-  return stated ? formatLabel(stated) : "";
+  return stated ? humanizeLabel(stated) : "";
 }
 
 function caseSuggestedNextStep(sections: AiAnalysisSection[]): string {
@@ -1507,23 +1469,6 @@ function caseAnalysisLooksCut(analysis: string, sections: AiAnalysisSection[]): 
   if (!text || parseCaseAiJson(text) !== null) return false;
   if (findAiSection(sections, "operational recommendation")) return false;
   return !/[.!?)\]"'`]$/.test(text);
-}
-
-function CaseField({
-  label,
-  children,
-  className,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <label className={cx("block min-w-0", className)}>
-      <span className="mb-1.5 block text-sm text-slate-400">{label}</span>
-      {children}
-    </label>
-  );
 }
 
 function CaseAiAssessment({
@@ -1574,7 +1519,7 @@ function CaseAiAssessment({
         </div>
         {suggestedStatus && (
           <EnterpriseStatusBadge value={suggestedStatus} size="compact">
-            Suggests {formatLabel(suggestedStatus).toLowerCase()}
+            Suggests {humanizeLabel(suggestedStatus).toLowerCase()}
           </EnterpriseStatusBadge>
         )}
       </div>
@@ -1707,7 +1652,7 @@ function CaseTimelineList({
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {item.status && (
                   <EnterpriseStatusBadge value={item.status} size="compact">
-                    Status {formatLabel(item.status).toLowerCase()}
+                    Status {humanizeLabel(item.status).toLowerCase()}
                   </EnterpriseStatusBadge>
                 )}
                 {item.severity && (
@@ -1740,7 +1685,7 @@ function CaseAuditList({ events }: { events: CaseAudit[] }) {
         <li key={event.id} className="py-3 first:pt-0 last:pb-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <span className="text-sm font-medium text-slate-100">
-              {formatLabel(event.event_type)}
+              {humanizeLabel(event.event_type)}
             </span>
             <time className="text-xs text-slate-500" dateTime={event.created_at ?? undefined}>
               {formatTimestamp(event.created_at)}
@@ -1810,7 +1755,7 @@ function CaseIncidentTable({ incidents }: { incidents: CaseIncident[] }) {
               </td>
               <td className="py-2.5 pr-4 font-mono text-slate-300">{incident.level ?? "-"}</td>
               <td className="py-2.5 pr-4 text-slate-300">
-                {formatLabel(incident.recommended_priority)}
+                {humanizeLabel(incident.recommended_priority)}
               </td>
               <td className="whitespace-nowrap py-2.5 pr-4 text-slate-400">
                 {incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
@@ -1852,17 +1797,17 @@ function CaseActionRow({
           <h3 className="text-sm font-semibold text-slate-100">{action.title}</h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <EnterpriseStatusBadge value={action.status} size="compact">
-              {formatLabel(action.status)}
+              {humanizeLabel(action.status)}
             </EnterpriseStatusBadge>
             <EnterpriseBadge
               tone={severityTone(action.priority)}
               size="compact"
               aria-label={`Priority: ${action.priority}`}
             >
-              {formatLabel(action.priority)}
+              {humanizeLabel(action.priority)}
             </EnterpriseBadge>
             <EnterpriseBadge tone="neutral" size="compact">
-              {formatLabel(action.category)}
+              {humanizeLabel(action.category)}
             </EnterpriseBadge>
           </div>
           {action.description && (
@@ -1885,7 +1830,7 @@ function CaseActionRow({
             >
               {ACTION_STATUS_VALUES.map((value) => (
                 <option key={value} value={value}>
-                  {formatLabel(value)}
+                  {humanizeLabel(value)}
                 </option>
               ))}
             </select>
@@ -1901,7 +1846,7 @@ function CaseActionRow({
             >
               {SEVERITY_VALUES.map((value) => (
                 <option key={value} value={value}>
-                  {formatLabel(value)}
+                  {humanizeLabel(value)}
                 </option>
               ))}
             </select>
@@ -1965,8 +1910,8 @@ function CaseClosureSummary({ checklist }: { checklist: CaseClosureChecklist | n
   }
 
   const facts: EnterpriseFact[] = [
-    { label: "Decision", value: formatLabel(checklist.closure_decision) },
-    { label: "Final severity", value: formatLabel(checklist.final_severity) },
+    { label: "Decision", value: humanizeLabel(checklist.closure_decision) },
+    { label: "Final severity", value: humanizeLabel(checklist.final_severity) },
     { label: "Root cause", value: checklist.root_cause || "-" },
     { label: "Evidence reviewed", value: checklist.evidence_reviewed || "-" },
     { label: "Actions summary", value: checklist.actions_summary || "-" },
@@ -2055,10 +2000,10 @@ function CaseOverviewTab({
     {
       label: "SLA",
       value: caseData.sla_due_at
-        ? `${formatLabel(caseData.sla_status ?? "NOT_SET")} · due ${formatTimestamp(caseData.sla_due_at)}`
+        ? `${humanizeLabel(caseData.sla_status ?? "NOT_SET")} · due ${formatTimestamp(caseData.sla_due_at)}`
         : "No due date",
     },
-    { label: "Correlation", value: formatLabel(caseData.correlation_type) },
+    { label: "Correlation", value: humanizeLabel(caseData.correlation_type) },
     { label: "Group key", value: caseData.group_key, mono: true },
     {
       label: "Opened",
@@ -2247,11 +2192,11 @@ function CaseAiTab({
         { label: "Generated", value: formatTimestamp(caseAnalysis.created_at) },
         {
           label: "Suggested status",
-          value: statedStatus ? formatLabel(statedStatus) : "Not stated",
+          value: statedStatus ? humanizeLabel(statedStatus) : "Not stated",
         },
         {
           label: "Suggested severity",
-          value: statedSeverity ? formatLabel(statedSeverity) : "Not stated",
+          value: statedSeverity ? humanizeLabel(statedSeverity) : "Not stated",
         },
       ]
     : [];
@@ -3212,11 +3157,11 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 score={caseData.risk_score}
               />
               <EnterpriseStatusBadge value={caseStatus} size="compact">
-                {formatLabel(caseStatus)}
+                {humanizeLabel(caseStatus)}
               </EnterpriseStatusBadge>
               {caseData.sla_status && caseData.sla_status !== "NOT_SET" && (
                 <EnterpriseBadge tone={slaTone(caseData.sla_status)} size="compact">
-                  SLA {formatLabel(caseData.sla_status).toLowerCase()}
+                  SLA {humanizeLabel(caseData.sla_status).toLowerCase()}
                 </EnterpriseBadge>
               )}
               {caseData.agent && (
@@ -3497,10 +3442,10 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                       size="compact"
                                       aria-label={`Priority: ${suggestion.priority || "MEDIUM"}`}
                                     >
-                                      {formatLabel(suggestion.priority || "MEDIUM")}
+                                      {humanizeLabel(suggestion.priority || "MEDIUM")}
                                     </EnterpriseBadge>
                                     <EnterpriseBadge tone="neutral" size="compact">
-                                      {formatLabel(suggestion.category || "INVESTIGATION")}
+                                      {humanizeLabel(suggestion.category || "INVESTIGATION")}
                                     </EnterpriseBadge>
                                   </div>
                                   {suggestion.description && (
@@ -3539,7 +3484,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                       {canOperate && (
                         <EnterpriseSection title="Add action">
                           <div className="space-y-3">
-                            <CaseField label="Title">
+                            <EnterpriseField label="Title">
                               <input
                                 value={actionForm.title}
                                 onChange={(event) =>
@@ -3549,11 +3494,11 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                   }))
                                 }
                                 placeholder="Review correlated incidents"
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
+                            </EnterpriseField>
                             <div className="grid gap-3 sm:grid-cols-2">
-                              <CaseField label="Category">
+                              <EnterpriseField label="Category">
                                 <select
                                   value={actionForm.category}
                                   onChange={(event) =>
@@ -3562,16 +3507,16 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                       category: event.target.value,
                                     }))
                                   }
-                                  className={CASE_FIELD_CLASS}
+                                  className={ENTERPRISE_FIELD_CLASS}
                                 >
                                   {ACTION_CATEGORIES.map((value) => (
                                     <option key={value} value={value}>
-                                      {formatLabel(value)}
+                                      {humanizeLabel(value)}
                                     </option>
                                   ))}
                                 </select>
-                              </CaseField>
-                              <CaseField label="Priority">
+                              </EnterpriseField>
+                              <EnterpriseField label="Priority">
                                 <select
                                   value={actionForm.priority}
                                   onChange={(event) =>
@@ -3580,17 +3525,17 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                       priority: event.target.value,
                                     }))
                                   }
-                                  className={CASE_FIELD_CLASS}
+                                  className={ENTERPRISE_FIELD_CLASS}
                                 >
                                   {SEVERITY_VALUES.map((value) => (
                                     <option key={value} value={value}>
-                                      {formatLabel(value)}
+                                      {humanizeLabel(value)}
                                     </option>
                                   ))}
                                 </select>
-                              </CaseField>
+                              </EnterpriseField>
                             </div>
-                            <CaseField label="Due date">
+                            <EnterpriseField label="Due date">
                               <input
                                 type="datetime-local"
                                 value={actionForm.due_at}
@@ -3600,10 +3545,10 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                     due_at: event.target.value,
                                   }))
                                 }
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
-                            <CaseField label="Description">
+                            </EnterpriseField>
+                            <EnterpriseField label="Description">
                               <textarea
                                 value={actionForm.description}
                                 onChange={(event) =>
@@ -3614,9 +3559,9 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                 }
                                 rows={3}
                                 placeholder="What the analyst needs to verify or do."
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
+                            </EnterpriseField>
                             <div className="flex justify-end">
                               <EnterpriseButton
                                 tone="primary"
@@ -3638,7 +3583,6 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                   <div className="space-y-5">
                     <EnterpriseSection
                       title="Governed remediation"
-                      description="Create, review, approve and convert remediation proposals linked to this case."
                     >
                       <GovernedRemediationPanel
                         scope="case"
@@ -3653,7 +3597,6 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                     {canOperate && (
                       <EnterpriseSection
                         title="Recommended playbooks"
-                        description="Read-only guidance from the knowledge base for this case."
                       >
                         <RecommendedPlaybooksPanel
                           response={playbookRecommendations}
@@ -3681,7 +3624,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                       {canOperate ? (
                         <div className="space-y-4">
                           <div className="grid gap-3 md:grid-cols-2">
-                            <CaseField label="Closure decision">
+                            <EnterpriseField label="Closure decision">
                               <select
                                 value={closureForm.closure_decision}
                                 onChange={(event) =>
@@ -3690,16 +3633,16 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                     closure_decision: event.target.value,
                                   }))
                                 }
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               >
                                 {CLOSURE_DECISIONS.map((value) => (
                                   <option key={value} value={value}>
-                                    {formatLabel(value)}
+                                    {humanizeLabel(value)}
                                   </option>
                                 ))}
                               </select>
-                            </CaseField>
-                            <CaseField label="Final severity">
+                            </EnterpriseField>
+                            <EnterpriseField label="Final severity">
                               <select
                                 value={closureForm.final_severity}
                                 onChange={(event) =>
@@ -3708,16 +3651,16 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                     final_severity: event.target.value,
                                   }))
                                 }
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               >
                                 {SEVERITY_VALUES.map((value) => (
                                   <option key={value} value={value}>
-                                    {formatLabel(value)}
+                                    {humanizeLabel(value)}
                                   </option>
                                 ))}
                               </select>
-                            </CaseField>
-                            <CaseField label="Root cause or conclusion">
+                            </EnterpriseField>
+                            <EnterpriseField label="Root cause or conclusion">
                               <textarea
                                 value={closureForm.root_cause}
                                 onChange={(event) =>
@@ -3728,10 +3671,10 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                 }
                                 rows={4}
                                 placeholder="What caused the case, or what conclusion was reached?"
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
-                            <CaseField label="Evidence reviewed">
+                            </EnterpriseField>
+                            <EnterpriseField label="Evidence reviewed">
                               <textarea
                                 value={closureForm.evidence_reviewed}
                                 onChange={(event) =>
@@ -3742,10 +3685,10 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                 }
                                 rows={4}
                                 placeholder="Which alerts, logs, correlations or AI analysis were reviewed?"
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
-                            <CaseField label="Actions summary">
+                            </EnterpriseField>
+                            <EnterpriseField label="Actions summary">
                               <textarea
                                 value={closureForm.actions_summary}
                                 onChange={(event) =>
@@ -3756,10 +3699,10 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                 }
                                 rows={4}
                                 placeholder="Completed, cancelled or waived actions."
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
-                            <CaseField label="Residual risk">
+                            </EnterpriseField>
+                            <EnterpriseField label="Residual risk">
                               <textarea
                                 value={closureForm.residual_risk}
                                 onChange={(event) =>
@@ -3770,12 +3713,12 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                 }
                                 rows={4}
                                 placeholder="What risk remains after closure?"
-                                className={CASE_FIELD_CLASS}
+                                className={ENTERPRISE_FIELD_CLASS}
                               />
-                            </CaseField>
+                            </EnterpriseField>
                           </div>
 
-                          <CaseField label="Closure reason">
+                          <EnterpriseField label="Closure reason">
                             <textarea
                               value={closureForm.closure_reason}
                               onChange={(event) =>
@@ -3786,9 +3729,9 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                               }
                               rows={3}
                               placeholder="Why is this case ready to be closed?"
-                              className={CASE_FIELD_CLASS}
+                              className={ENTERPRISE_FIELD_CLASS}
                             />
-                          </CaseField>
+                          </EnterpriseField>
 
                           <div className={cx(SOC_CONTROL_CLASSES.panel, "p-4")}>
                             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)] md:items-end">
@@ -3817,7 +3760,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                   </span>
                                 </span>
                               </label>
-                              <CaseField label="Approved by">
+                              <EnterpriseField label="Approved by">
                                 <input
                                   value={closureForm.closure_approved_by}
                                   onChange={(event) =>
@@ -3828,9 +3771,9 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                                   }
                                   placeholder={currentUsername}
                                   disabled={!closureForm.closure_approved}
-                                  className={CASE_FIELD_CLASS}
+                                  className={ENTERPRISE_FIELD_CLASS}
                                 />
-                              </CaseField>
+                              </EnterpriseField>
                             </div>
                             {caseClosure?.checklist?.closure_approved_by && (
                               <p className="mt-3 text-xs text-slate-500">
@@ -3983,68 +3926,68 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
         >
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <CaseField label="Owner">
+              <EnterpriseField label="Owner">
                 <input
                   value={workflowForm.owner}
                   onChange={(event) =>
                     setWorkflowForm((current) => ({ ...current, owner: event.target.value }))
                   }
                   placeholder="Unassigned"
-                  className={CASE_FIELD_CLASS}
+                  className={ENTERPRISE_FIELD_CLASS}
                 />
-              </CaseField>
-              <CaseField label="Assignee">
+              </EnterpriseField>
+              <EnterpriseField label="Assignee">
                 <input
                   value={workflowForm.assignee}
                   onChange={(event) =>
                     setWorkflowForm((current) => ({ ...current, assignee: event.target.value }))
                   }
                   placeholder="Unassigned"
-                  className={CASE_FIELD_CLASS}
+                  className={ENTERPRISE_FIELD_CLASS}
                 />
-              </CaseField>
-              <CaseField label="Status">
+              </EnterpriseField>
+              <EnterpriseField label="Status">
                 <select
                   value={workflowForm.status}
                   onChange={(event) =>
                     setWorkflowForm((current) => ({ ...current, status: event.target.value }))
                   }
-                  className={CASE_FIELD_CLASS}
+                  className={ENTERPRISE_FIELD_CLASS}
                 >
                   {CASE_STATUS_VALUES.map((value) => (
                     <option key={value} value={value}>
-                      {formatLabel(value)}
+                      {humanizeLabel(value)}
                     </option>
                   ))}
                 </select>
-              </CaseField>
-              <CaseField label="Severity review">
+              </EnterpriseField>
+              <EnterpriseField label="Severity review">
                 <select
                   value={workflowForm.severity}
                   onChange={(event) =>
                     setWorkflowForm((current) => ({ ...current, severity: event.target.value }))
                   }
-                  className={CASE_FIELD_CLASS}
+                  className={ENTERPRISE_FIELD_CLASS}
                 >
                   {SEVERITY_VALUES.map((value) => (
                     <option key={value} value={value}>
-                      {formatLabel(value)}
+                      {humanizeLabel(value)}
                     </option>
                   ))}
                 </select>
-              </CaseField>
-              <CaseField label="SLA due date" className="sm:col-span-2">
+              </EnterpriseField>
+              <EnterpriseField label="SLA due date" className="sm:col-span-2">
                 <input
                   type="datetime-local"
                   value={workflowForm.sla_due_at}
                   onChange={(event) =>
                     setWorkflowForm((current) => ({ ...current, sla_due_at: event.target.value }))
                   }
-                  className={CASE_FIELD_CLASS}
+                  className={ENTERPRISE_FIELD_CLASS}
                 />
-              </CaseField>
+              </EnterpriseField>
             </div>
-            <CaseField label="Status reason">
+            <EnterpriseField label="Status reason">
               <textarea
                 value={workflowForm.status_reason}
                 onChange={(event) =>
@@ -4055,9 +3998,9 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
                 }
                 rows={3}
                 placeholder="Why is the case in this state?"
-                className={CASE_FIELD_CLASS}
+                className={ENTERPRISE_FIELD_CLASS}
               />
-            </CaseField>
+            </EnterpriseField>
             <p className="text-xs text-slate-500">
               Last reviewed by {caseData.last_reviewed_by ?? "nobody yet"}
               {caseData.last_reviewed_at ? ` · ${formatTimestamp(caseData.last_reviewed_at)}` : ""}

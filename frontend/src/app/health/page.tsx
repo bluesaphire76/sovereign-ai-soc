@@ -1,23 +1,23 @@
 "use client";
 
-import { authFetch } from "@/lib/auth";
-
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
-  EnterpriseBadge,
-  EnterpriseBreadcrumbs,
-  EnterpriseButton,
+  EnterpriseDisclosure,
   EnterpriseEmptyState,
   EnterpriseErrorState,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseFactList,
+  EnterpriseIconButton,
   EnterprisePageHeader,
-  EnterprisePanel,
   EnterpriseSection,
   EnterpriseSkeleton,
   EnterpriseStatusBadge,
+  type EnterpriseFact,
 } from "@/components/enterprise";
+import { authFetch } from "@/lib/auth";
+import { formatDateTime, humanizeLabel, relativeTime } from "@/lib/format";
 import {
   SOC_CONTROL_CLASSES,
   SOC_TONE_CLASSES,
@@ -26,23 +26,6 @@ import {
   statusTone,
   type SocTone,
 } from "@/lib/semantic-styles";
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  Cloud,
-  Database,
-  ExternalLink,
-  HeartPulse,
-  RefreshCw,
-  Server,
-  Users,
-  XCircle,
-  Cpu,
-  Shield,
-} from "lucide-react";
 
 type HealthStatus = "OK" | "WARN" | "ERROR" | string;
 
@@ -79,82 +62,68 @@ type PlatformHealth = {
   latest_incident: LatestIncident | null;
 };
 
-const COMPONENT_ORDER = [
-  "api",
-  "postgres",
-  "ollama",
-  "ai_runtime",
-  "qdrant",
-  "grafana",
-  "prometheus",
-  "alertmanager",
-  "wazuh_indexer",
-  "wazuh_ingest",
-  "suricata_sensor",
-  "suricata_ingest",
-  "event_processing_queue",
-  "active_event_sources",
-  "latest_raw_event_freshness",
-  "latest_security_alert_freshness",
-  "latest_network_event_freshness",
-  "latest_incident_freshness",
-  "ai_soc_worker",
-  "cloudflare_tunnel",
+const COMPONENT_GROUPS: ReadonlyArray<{ title: string; components: readonly string[] }> = [
+  {
+    title: "Core services",
+    components: ["api", "postgres", "ai_soc_worker", "ai_runtime", "ollama", "qdrant"],
+  },
+  {
+    title: "Event intake",
+    components: [
+      "wazuh_indexer",
+      "wazuh_ingest",
+      "event_processing_queue",
+      "active_event_sources",
+      "latest_raw_event_freshness",
+      "latest_security_alert_freshness",
+      "latest_incident_freshness",
+      "latest_network_event_freshness",
+      "suricata_sensor",
+      "suricata_ingest",
+    ],
+  },
+  {
+    title: "Monitoring and access",
+    components: ["grafana", "prometheus", "alertmanager", "cloudflare_tunnel"],
+  },
 ];
 
-function healthTone(value: HealthStatus | SocTone): SocTone {
-  if (Object.prototype.hasOwnProperty.call(SOC_TONE_CLASSES, value)) {
-    return value as SocTone;
-  }
-  return statusTone(value);
-}
+const COMPONENT_LABELS: Record<string, string> = {
+  api: "API",
+  postgres: "PostgreSQL",
+  ai_soc_worker: "Worker",
+  ai_runtime: "AI model",
+  ollama: "Ollama",
+  qdrant: "Qdrant",
+  wazuh_indexer: "Wazuh indexer",
+  wazuh_ingest: "Wazuh intake",
+  event_processing_queue: "Processing queue",
+  active_event_sources: "Event sources",
+  latest_raw_event_freshness: "Latest event",
+  latest_security_alert_freshness: "Latest security alert",
+  latest_incident_freshness: "Latest incident",
+  latest_network_event_freshness: "Latest network event",
+  suricata_sensor: "Suricata sensor",
+  suricata_ingest: "Suricata intake",
+  grafana: "Grafana",
+  prometheus: "Prometheus",
+  alertmanager: "Alertmanager",
+  cloudflare_tunnel: "Cloudflare tunnel",
+};
 
-function statusIcon(status: HealthStatus) {
-  if (status === "OK") return <CheckCircle2 className="h-3.5 w-3.5" />;
-  if (status === "WARN") return <AlertTriangle className="h-3.5 w-3.5" />;
-  if (status === "ERROR") return <XCircle className="h-3.5 w-3.5" />;
-  return <Activity className="h-3.5 w-3.5" />;
-}
-
-function componentIcon(component: string) {
-  if (component.includes("postgres")) return <Database className="h-3.5 w-3.5" />;
-  if (component.includes("worker")) return <HeartPulse className="h-3.5 w-3.5" />;
-  if (component.includes("cloudflare")) return <Cloud className="h-3.5 w-3.5" />;
-  if (component.includes("source")) return <Shield className="h-3.5 w-3.5" />;
-  if (component.includes("queue")) return <Clock className="h-3.5 w-3.5" />;
-  if (component.includes("freshness")) return <Shield className="h-3.5 w-3.5" />;
-  if (component.includes("suricata")) return <Shield className="h-3.5 w-3.5" />;
-  if (component.includes("wazuh")) return <Server className="h-3.5 w-3.5" />;
-  if (component.includes("grafana")) return <Server className="h-3.5 w-3.5" />;
-  if (component.includes("prometheus")) return <Activity className="h-3.5 w-3.5" />;
-  if (component.includes("alertmanager")) return <AlertTriangle className="h-3.5 w-3.5" />;
-  if (component.includes("ollama")) return <Cpu className="h-3.5 w-3.5" />;
-  if (component.includes("qdrant")) return <Database className="h-3.5 w-3.5" />;
-  return <Activity className="h-3.5 w-3.5" />;
-}
+const STATUS_LABELS: Record<string, string> = { OK: "Working", WARN: "Warning", ERROR: "Error" };
 
 function componentLabel(component: string) {
-  return component
-    .replace("event_processing_queue", "Event processing queue")
-    .replace("active_event_sources", "Active event sources")
-    .replace("latest_raw_event_freshness", "Latest RAW event freshness")
-    .replace("latest_security_alert_freshness", "Latest SEC event freshness")
-    .replace("latest_network_event_freshness", "Latest Network event freshness")
-    .replace("latest_incident_freshness", "Latest incident creation freshness")
-    .replace("cloudflare_tunnel", "Cloudflare tunnel")
-    .replace("ai_soc_worker", "AI SOC worker")
-    .replace("wazuh_indexer", "Wazuh indexer")
-    .replace("wazuh_ingest", "Wazuh ingest")
-    .replace("suricata_sensor", "Suricata sensor")
-    .replace("suricata_ingest", "Suricata ingest")
-    .replace("postgres", "Postgres")
-    .replace("grafana", "Grafana")
-    .replace("prometheus", "Prometheus")
-    .replace("alertmanager", "Alert Manager")
-    .replace("ai_runtime", "AI Runtime")
-    .replace("ollama", "Ollama")
-    .replace("qdrant", "Qdrant")
-    .replace("api", "API");
+  return COMPONENT_LABELS[component] ?? humanizeLabel(component);
+}
+
+function needsAttention(item: HealthComponent) {
+  return item.status !== "OK";
+}
+
+/** Errors before warnings before anything else. */
+function severityRank(item: HealthComponent) {
+  return item.status === "ERROR" ? 0 : item.status === "WARN" ? 1 : 2;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -230,7 +199,6 @@ function ingestModeTone(mode: string): SocTone {
   return "neutral";
 }
 
-
 function deriveIngestModeDisplay({
   rawMode,
   pendingEvents,
@@ -298,29 +266,6 @@ function deriveIngestModeDisplay({
   };
 }
 
-
-function formatTimestamp(value: string | null | undefined) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString("it-CH", {
-    timeZone: "Europe/Zurich",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-    timeZoneName: "short",
-  });
-}
-
 async function fetchHealth(): Promise<PlatformHealth> {
   const response = await authFetch(`/platform/health`, {
     cache: "no-store",
@@ -339,39 +284,11 @@ export default function HealthPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sortedComponents = useMemo(() => {
-    return [...(health?.components ?? [])].sort((a, b) => {
-      const orderA = COMPONENT_ORDER.indexOf(a.component);
-      const orderB = COMPONENT_ORDER.indexOf(b.component);
-
-      return (orderA === -1 ? 999 : orderA) - (orderB === -1 ? 999 : orderB);
-    });
-  }, [health]);
-
-  const healthCounts = useMemo(() => {
-    const components = health?.components ?? [];
-
-    return {
-      total: components.length,
-      ok: components.filter((item) => item.status === "OK").length,
-      warn: components.filter((item) => item.status === "WARN").length,
-      error: components.filter((item) => item.status === "ERROR").length,
-      avgLatency:
-        components.length > 0
-          ? Math.round(
-              components.reduce((sum, item) => sum + item.latency_ms, 0) /
-                components.length
-            )
-          : 0,
-    };
-  }, [health]);
-
   async function loadHealth() {
     try {
       setRefreshing(true);
       setError(null);
-      const data = await fetchHealth();
-      setHealth(data);
+      setHealth(await fetchHealth());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -395,196 +312,207 @@ export default function HealthPage() {
     };
   }, []);
 
-  const overallStatus = health?.status ?? "UNKNOWN";
+  const problems = useMemo(
+    () =>
+      (health?.components ?? [])
+        .filter(needsAttention)
+        .sort((a, b) => severityRank(a) - severityRank(b)),
+    [health]
+  );
+
+  const workingGroups = useMemo(() => {
+    const working = (health?.components ?? []).filter((item) => !needsAttention(item));
+    const known = new Set(COMPONENT_GROUPS.flatMap((group) => group.components));
+
+    return [
+      ...COMPONENT_GROUPS.map((group) => ({
+        title: group.title,
+        items: group.components
+          .map((name) => working.find((item) => item.component === name))
+          .filter((item): item is HealthComponent => Boolean(item)),
+      })),
+      { title: "Other", items: working.filter((item) => !known.has(item.component)) },
+    ].filter((group) => group.items.length > 0);
+  }, [health]);
+
+  const activeUsers = health?.active_users;
 
   return (
     <AppShell>
       <EnterprisePageHeader
-        breadcrumbs={
-          <EnterpriseBreadcrumbs
-            items={[
-              { label: "Dashboard", href: "/" },
-              { label: "Health" },
-            ]}
-          />
+        title="Platform health"
+        description={
+          health
+            ? `Checked ${relativeTime(health.checked_at)}, refreshed every 30 s${
+                activeUsers
+                  ? ` · ${activeUsers.count} active ${activeUsers.count === 1 ? "user" : "users"} in the last ${Math.round(activeUsers.window_seconds / 60)} min`
+                  : ""
+              }`
+            : "Services, event intake and the AI model."
         }
-        eyebrow="Operations / Telemetry"
-        title="Health Dashboard"
-        description="Operational status for the local AI SOC stack: API, database, Wazuh, Ollama, Qdrant and worker heartbeat."
-        icon={<HeartPulse aria-hidden="true" className="h-3.5 w-3.5" />}
-        density="compact"
         secondaryActions={
-          <EnterpriseButton
-            onClick={loadHealth}
-            tone="secondary"
-            size="xs"
-            icon={
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-            }
-          >
-            Refresh
-          </EnterpriseButton>
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh health"
+            onClick={() => void loadHealth()}
+            disabled={refreshing}
+          />
         }
       />
 
-      <div className="space-y-3">
+      <div className="space-y-6">
         {error && (
           <EnterpriseErrorState
-            title="Unable to load platform health"
-            message={`API error: ${error}${health ? ". Last loaded data remains visible." : ""}`}
+            title="Platform health could not be updated"
+            message={`API error: ${error}${health ? ". The last loaded data remains visible." : ""}`}
             onRetry={loadHealth}
           />
         )}
 
         {loading ? (
-          <EnterprisePanel>
-            <EnterpriseSkeleton label="Loading platform health" rows={4} />
-          </EnterprisePanel>
+          <EnterpriseSection>
+            <EnterpriseSkeleton label="Loading platform health" rows={5} />
+          </EnterpriseSection>
         ) : health ? (
-          <>
-            <EnterpriseMetricStrip className="2xl:grid-cols-7">
-              <StatusTile
-                title="Overall"
-                value={overallStatus}
-                subtitle="Platform posture"
-                icon={statusIcon(overallStatus)}
-                tone={overallStatus}
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-6">
+              <HealthProblems
+                status={health.status}
+                total={health.components.length}
+                problems={problems}
               />
 
-              <StatusTile
-                title="Components"
-                value={healthCounts.total}
-                subtitle={`${healthCounts.ok} OK · ${healthCounts.warn} WARN · ${healthCounts.error} ERR`}
-                icon={<Server className="h-3.5 w-3.5" />}
-                tone={healthCounts.error > 0 ? "ERROR" : healthCounts.warn > 0 ? "WARN" : healthCounts.total > 0 && healthCounts.ok === healthCounts.total ? "OK" : "neutral"}
-              />
-
-              <StatusTile
-                title="Avg latency"
-                value={healthCounts.total ? `${healthCounts.avgLatency} ms` : "-"}
-                subtitle="Component checks"
-                icon={<Clock className="h-3.5 w-3.5" />}
-                tone={!healthCounts.total ? "neutral" : healthCounts.avgLatency > 500 ? "WARN" : "OK"}
-              />
-
-              <StatusTile
-                title="Checked"
-                value={formatTimestamp(health?.checked_at).split(",")[1]?.trim() ?? "-"}
-                subtitle={formatTimestamp(health?.checked_at).split(",")[0] ?? "-"}
-                icon={<Activity className="h-3.5 w-3.5" />}
-                tone="neutral"
-              />
-
-
-              <StatusTile
-                title="Active users"
-                value={health?.active_users?.count ?? 0}
-                subtitle={`Last ${Math.round((health?.active_users?.window_seconds ?? 300) / 60)} min`}
-                icon={<Users className="h-3.5 w-3.5" />}
-                tone="neutral"
-              />
-
-              <StatusTile
-                title="Latest incident"
-                value={health?.latest_incident ? `#${health.latest_incident.id}` : "-"}
-                subtitle={health?.latest_incident?.agent ?? "No incident"}
-                icon={<Shield className="h-3.5 w-3.5" />}
-                tone={health.latest_incident?.risk_score != null ? riskScoreTone(health.latest_incident.risk_score) : "neutral"}
-              />
-
-              <StatusTile
-                title="Latest risk"
-                value={health.latest_incident?.risk_score ?? "-"}
-                subtitle="Last incident risk"
-                icon={<AlertTriangle className="h-3.5 w-3.5" />}
-                tone={health.latest_incident?.risk_score != null ? riskScoreTone(health.latest_incident.risk_score) : "neutral"}
-              />
-            </EnterpriseMetricStrip>
-
-            {health?.latest_incident && (
-              <EnterprisePanel
-                title="Latest processed incident"
-                actions={
-                  <EnterpriseButton
-                    href={`/incidents/${health.latest_incident.id}`}
-                    tone="ghost"
-                    size="xs"
-                  >
-                    Open incident
-                  </EnterpriseButton>
-                }
-              >
-                <div className="grid gap-2 lg:grid-cols-[90px_170px_180px_90px_1fr]">
-                  <CompactField label="ID" value={`#${health.latest_incident.id}`} />
-                  <CompactField
-                    label="Time"
-                    value={formatTimestamp(health.latest_incident.timestamp)}
-                  />
-                  <CompactField
-                    label="Host"
-                    value={health.latest_incident.agent ?? "unknown"}
-                  />
-                  <CompactField
-                    label="Risk"
-                    value={`${health.latest_incident.risk_score ?? 0}`}
-                  />
-
-                  <div className="min-w-0 rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5">
-                    <div className="text-[11px] text-slate-500">
-                      Rule
-                    </div>
-                    <div
-                      className="truncate text-xs text-slate-200"
-                      title={health.latest_incident.rule ?? "-"}
-                    >
-                      {health.latest_incident.rule ?? "-"}
-                    </div>
+              {workingGroups.length > 0 && (
+                <EnterpriseSection title="Working">
+                  <div className="space-y-5">
+                    {workingGroups.map((group) => (
+                      <div key={group.title}>
+                        <h3 className="mb-1 text-xs font-medium text-slate-500">{group.title}</h3>
+                        <ul className="divide-y divide-slate-800">
+                          {group.items.map((item) => (
+                            <ComponentRow key={item.component} item={item} />
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              </EnterprisePanel>
-            )}
+                </EnterpriseSection>
+              )}
+            </div>
 
-            <WorkerIngestMetricsPanel components={sortedComponents} />
-            <AiProviderRuntimePanel components={sortedComponents} />
-
-            <EnterpriseSection
-              title="Components"
-              description="Compact service status tiles. Details are collapsed by default."
-              actions={<EnterpriseBadge tone="muted">Auto refresh 30s</EnterpriseBadge>}
-            >
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
-                {sortedComponents.length > 0 ? (
-                  sortedComponents.map((item) => (
-                    <ComponentTile key={item.component} item={item} />
-                  ))
-                ) : (
-                  <EnterpriseEmptyState
-                    title="No component health data"
-                    description="The platform response did not include component checks."
-                    className="sm:col-span-2 lg:col-span-4 2xl:col-span-6"
-                  />
-                )}
-              </div>
-            </EnterpriseSection>
-          </>
+            <div className="min-w-0 space-y-6">
+              <EventProcessing components={health.components} latestIncident={health.latest_incident} />
+              <AiModelStatus components={health.components} />
+            </div>
+          </div>
         ) : null}
       </div>
     </AppShell>
   );
 }
 
-function WorkerIngestMetricsPanel({
+/** The answer first: is everything working, and if not, what is wrong. */
+function HealthProblems({
+  status,
+  total,
+  problems,
+}: {
+  status: HealthStatus;
+  total: number;
+  problems: HealthComponent[];
+}) {
+  if (total === 0) {
+    return (
+      <EnterpriseSection>
+        <EnterpriseEmptyState
+          title="No component checks"
+          description="The platform answered without any component status."
+        />
+      </EnterpriseSection>
+    );
+  }
+
+  return (
+    <EnterpriseSection>
+      <h2 className="flex items-center gap-3 text-lg font-semibold tracking-tight text-slate-100">
+        <span
+          aria-hidden="true"
+          className={cx("h-2.5 w-2.5 shrink-0 rounded-full", SOC_TONE_CLASSES[statusTone(status)].dot)}
+        />
+        {problems.length === 0
+          ? `All ${total} checks are fine`
+          : `${problems.length} of ${total} checks need attention`}
+      </h2>
+      {problems.length > 0 && (
+        <ul className="mt-3 divide-y divide-slate-800 border-t border-slate-800">
+          {problems.map((item) => (
+            <ComponentRow key={item.component} item={item} showStatus />
+          ))}
+        </ul>
+      )}
+    </EnterpriseSection>
+  );
+}
+
+function ComponentRow({ item, showStatus = false }: { item: HealthComponent; showStatus?: boolean }) {
+  const optional = item.details?.non_blocking === true;
+
+  return (
+    <li className="py-2.5 last:pb-0">
+      <details className="group">
+        <summary
+          className={cx(
+            "grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-sm text-sm sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden",
+            SOC_CONTROL_CLASSES.focus
+          )}
+        >
+          <span className="flex items-start gap-2 font-medium text-slate-100">
+            <span
+              aria-hidden="true"
+              className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", SOC_TONE_CLASSES[statusTone(item.status)].dot)}
+            />
+            <span className="min-w-0">{componentLabel(item.component)}</span>
+          </span>
+          <span className="order-last col-span-2 min-w-0 break-words leading-5 text-slate-400 sm:order-none sm:col-span-1">
+            {item.message}
+            {optional && showStatus && " The SOC works without it."}
+          </span>
+          <span className="flex items-center gap-3">
+            {showStatus && (
+              <EnterpriseStatusBadge value={item.status} size="compact">
+                {STATUS_LABELS[item.status] ?? humanizeLabel(item.status)}
+              </EnterpriseStatusBadge>
+            )}
+            <span className="text-xs text-slate-500 group-hover:text-slate-300">Details</span>
+          </span>
+        </summary>
+        <p className="mt-2 text-xs text-slate-500">
+          Check took {item.latency_ms} ms · {formatDateTime(item.checked_at)}
+        </p>
+        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-5 text-slate-400">
+          {JSON.stringify(item.details ?? {}, null, 2)}
+        </pre>
+      </details>
+    </li>
+  );
+}
+
+function Toned({ tone, children }: { tone: SocTone; children: ReactNode }) {
+  return <span className={SOC_TONE_CLASSES[tone].text}>{children}</span>;
+}
+
+function EventProcessing({
   components,
+  latestIncident,
 }: {
   components: HealthComponent[];
+  latestIncident: LatestIncident | null;
 }) {
   const worker = components.find((item) => item.component === "ai_soc_worker");
   const ingest = components.find((item) => item.component === "wazuh_ingest");
   const queue = components.find((item) => item.component === "event_processing_queue");
 
-  if (!worker && !ingest && !queue) return null;
+  if (!worker && !ingest && !queue && !latestIncident) return null;
 
   const workerDetails = readRecord(worker?.details, ["details"]);
   const workerBatchMetrics = readRecord(workerDetails, ["batch_metrics"]);
@@ -668,502 +596,307 @@ function WorkerIngestMetricsPanel({
     otherSkipped,
   });
 
+  const modeTone = ingestModeTone(ingestModeDisplay.label);
+  const lastEventAt = readString(
+    batchMetrics,
+    ["latest_event_timestamp"],
+    readString(ingest?.details, ["last_timestamp"], "")
+  );
+
+  const facts: EnterpriseFact[] = [
+    {
+      label: "Intake",
+      value: (
+        <span title={ingestModeDisplay.description}>
+          <Toned tone={modeTone === "success" ? "neutral" : modeTone}>
+            {humanizeLabel(ingestModeDisplay.label)}
+          </Toned>
+        </span>
+      ),
+    },
+    {
+      label: "Waiting events",
+      value: (
+        <Toned tone={(pendingEvents ?? 0) > 50 ? "warning" : "neutral"}>{formatNumber(pendingEvents)}</Toned>
+      ),
+    },
+    {
+      label: "Delay",
+      value: (
+        <Toned
+          tone={
+            (latestEventLagMinutes ?? 0) > 15 ? "danger" : (latestEventLagMinutes ?? 0) > 2 ? "warning" : "neutral"
+          }
+        >
+          {formatNumber(latestEventLagMinutes, "min")}
+        </Toned>
+      ),
+    },
+    { label: "Last event", value: formatDateTime(lastEventAt) },
+    {
+      label: "Worker seen",
+      value: relativeTime(readString(worker?.details, ["last_seen_at"], "")) || "-",
+    },
+  ];
+
   return (
-    <EnterpriseSection
-      title="Worker / ingest metrics"
-      description="Focused view of Wazuh ingest, worker backlog, batch outcome and AI triage behavior."
-      actions={
-        <>
-          <StatusPill label="Mode" value={ingestModeDisplay.label} tone={ingestModeTone(ingestModeDisplay.label)} />
-          <StatusPill label="Worker" value={worker?.status ?? "-"} tone={worker?.status ?? "neutral"} />
-          <StatusPill label="Ingest" value={ingest?.status ?? "-"} tone={ingest?.status ?? "neutral"} />
-          <StatusPill label="Queue" value={queue?.status ?? "-"} tone={queue?.status ?? "neutral"} />
-        </>
-      }
-    >
+    <>
+      <EnterpriseSection title="Event processing" description="From Wazuh to incidents.">
+        <EnterpriseFactList facts={facts} />
+        {latestIncident && (
+          <div className="mt-4 border-t border-slate-800 pt-4 text-sm">
+            <div className="text-slate-500">Latest incident</div>
+            <Link
+              href={`/incidents/${latestIncident.id}`}
+              className="mt-1 block font-medium text-slate-100 hover:text-cyan-200"
+            >
+              {latestIncident.rule ?? `Incident #${latestIncident.id}`}
+            </Link>
+            <div className="mt-0.5 text-xs leading-5 text-slate-500">
+              #{latestIncident.id} · {latestIncident.agent ?? "unknown host"} ·{" "}
+              {relativeTime(latestIncident.timestamp)}
+              {latestIncident.risk_score != null && (
+                <>
+                  {" · risk "}
+                  <Toned tone={riskScoreTone(latestIncident.risk_score)}>{latestIncident.risk_score}</Toned>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </EnterpriseSection>
 
-      <div className="mb-3 grid gap-1.5 lg:grid-cols-3">
-        <ExecutiveMetric
-          label="Ingest mode"
-          value={ingestModeDisplay.label}
-          subtitle={ingestModeDisplay.isDerived ? `Raw mode: ${ingestModeDisplay.rawLabel}` : "Current worker processing posture"}
-          tone={ingestModeTone(ingestModeDisplay.label)}
-        />
-
-        <ExecutiveMetric
-          label="Pending events"
-          value={formatNumber(pendingEvents)}
-          subtitle="Wazuh events newer than watermark"
-          tone={pendingEvents === null ? "neutral" : pendingEvents > 50 ? "WARN" : "OK"}
-        />
-
-        <ExecutiveMetric
-          label="Latest event lag"
-          value={formatNumber(latestEventLagMinutes, "min")}
-          subtitle="Delay of newest event in last batch"
-          tone={latestEventLagMinutes === null ? "neutral" : latestEventLagMinutes > 15 ? "ERROR" : latestEventLagMinutes > 2 ? "WARN" : "OK"}
-        />
-      </div>
-
-      <div className="grid gap-2 xl:grid-cols-3">
-        <CollapsibleMetricGroup
-          title="Ingest & backlog"
-          description="Worker cadence, queue pressure and watermark delay."
-          defaultOpen={false}
-        >
-          <MetricRow label="Alerts seen" value={formatNumber(alertsSeen)} />
-          <MetricRow label="Pending events" value={formatNumber(pendingEvents)} />
-          <MetricRow label="Watermark lag" value={formatNumber(watermarkLagMinutes, "min")} />
-          <MetricRow label="Batch size" value={formatNumber(batchSize)} />
-          <MetricRow label="Poll interval" value={formatNumber(pollInterval, "sec")} />
-          <MetricRow label="Total processed" value={formatNumber(totalProcessed)} />
-        </CollapsibleMetricGroup>
-
-        <CollapsibleMetricGroup
-          title="Batch outcome"
-          description="How the last worker batch was classified."
-          defaultOpen={false}
-        >
-          <MetricRow label="Processed" value={formatNumber(alertsProcessed)} tone={(alertsProcessed ?? 0) > 0 ? "OK" : "neutral"} />
-          <MetricRow label="Skipped" value={formatNumber(alertsSkipped)} />
-          <MetricRow label="Suppressed noise" value={formatNumber(suppressedNoise)} tone="OK" />
-          <MetricRow label="Observed only" value={formatNumber(observedOnly)} />
-          <MetricRow label="Aggregated duplicate" value={formatNumber(aggregatedDuplicate)} />
-          <MetricRow label="Duplicate doc id" value={formatNumber(duplicateDocId)} />
-          <MetricRow label="No doc id" value={formatNumber(noDocId)} tone={(noDocId ?? 0) > 0 ? "WARN" : "neutral"} />
-          <MetricRow label="Other skipped" value={formatNumber(otherSkipped)} tone={(otherSkipped ?? 0) > 0 ? "WARN" : "neutral"} />
-        </CollapsibleMetricGroup>
-
-        <CollapsibleMetricGroup
-          title="AI triage"
-          description="LLM usage and deterministic fallback visibility."
-          defaultOpen={false}
-        >
-          <MetricRow label="AI triage success" value={formatNumber(aiTriageSuccess)} tone="OK" />
-          <MetricRow label="AI fallback" value={formatNumber(aiTriageFallback)} tone={(aiTriageFallback ?? 0) > 0 ? "WARN" : "neutral"} />
-          <MetricRow label="AI skipped" value={formatNumber(aiTriageSkipped)} />
-          <MetricRow label="Configured model" value={readString(workerDetails, ["ollama_model"], "-")} />
-          <MetricRow
-            label="Effective LLM profile"
-            value={formatLlmProfile(effectiveLlmProfile)}
-          />
-          <MetricRow label="Effective LLM model" value={effectiveLlmModel} />
-          <MetricRow
-            label="Last LLM fallback"
-            value={lastLlmFallback}
-            tone={lastLlmFallback === "true" ? "WARN" : "neutral"}
-          />
-        </CollapsibleMetricGroup>
-      </div>
-
-      <div className="mt-3 grid gap-2 lg:grid-cols-3">
-        <CompactField
-          label="Latest event timestamp"
-          value={formatTimestamp(readString(batchMetrics, ["latest_event_timestamp"], readString(ingest?.details, ["last_timestamp"], "-")))}
-        />
-        <CompactField
-          label="Watermark timestamp"
-          value={formatTimestamp(readString(ingest?.details, ["last_timestamp"], "-"))}
-        />
-        <CompactField
-          label="Worker last seen"
-          value={formatTimestamp(readString(worker?.details, ["last_seen_at"], "-"))}
-        />
-      </div>
-    </EnterpriseSection>
+      {(worker || ingest || queue) && (
+        <EnterpriseDisclosure title="Last batch in detail" description="Counters of the worker's latest run.">
+          <div className="space-y-5">
+            <MetricGroup
+              title="Intake and backlog"
+              facts={[
+                { label: "Alerts seen", value: formatNumber(alertsSeen) },
+                { label: "Watermark", value: formatDateTime(readString(ingest?.details, ["last_timestamp"], "")) },
+                { label: "Watermark lag", value: formatNumber(watermarkLagMinutes, "min") },
+                { label: "Batch size", value: formatNumber(batchSize) },
+                { label: "Poll interval", value: formatNumber(pollInterval, "s") },
+                { label: "Total processed", value: formatNumber(totalProcessed) },
+              ]}
+            />
+            <MetricGroup
+              title="Batch outcome"
+              facts={[
+                { label: "Processed", value: formatNumber(alertsProcessed) },
+                { label: "Skipped", value: formatNumber(alertsSkipped) },
+                { label: "Noise", value: formatNumber(suppressedNoise) },
+                { label: "Only recorded", value: formatNumber(observedOnly) },
+                { label: "Merged duplicates", value: formatNumber(aggregatedDuplicate) },
+                { label: "Same document", value: formatNumber(duplicateDocId) },
+                {
+                  label: "No document id",
+                  value: <Toned tone={(noDocId ?? 0) > 0 ? "warning" : "neutral"}>{formatNumber(noDocId)}</Toned>,
+                },
+                {
+                  label: "Other skipped",
+                  value: (
+                    <Toned tone={(otherSkipped ?? 0) > 0 ? "warning" : "neutral"}>{formatNumber(otherSkipped)}</Toned>
+                  ),
+                },
+              ]}
+            />
+            <MetricGroup
+              title="AI triage"
+              facts={[
+                { label: "Analysed", value: formatNumber(aiTriageSuccess) },
+                {
+                  label: "Fallback text",
+                  value: (
+                    <Toned tone={(aiTriageFallback ?? 0) > 0 ? "warning" : "neutral"}>
+                      {formatNumber(aiTriageFallback)}
+                    </Toned>
+                  ),
+                },
+                { label: "Skipped", value: formatNumber(aiTriageSkipped) },
+                { label: "Profile", value: formatLlmProfile(effectiveLlmProfile) },
+                { label: "Model", value: effectiveLlmModel },
+                {
+                  label: "Last call fell back",
+                  value: (
+                    <Toned tone={lastLlmFallback === "true" ? "warning" : "neutral"}>
+                      {lastLlmFallback === "true" ? "Yes" : lastLlmFallback === "false" ? "No" : lastLlmFallback}
+                    </Toned>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </EnterpriseDisclosure>
+      )}
+    </>
   );
 }
 
-function ExecutiveMetric({
-  label,
-  value,
-  subtitle,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string | number;
-  subtitle: string;
-  tone?: HealthStatus | SocTone;
-}) {
+function MetricGroup({ title, facts }: { title: string; facts: EnterpriseFact[] }) {
   return (
-    <EnterpriseMetricCard
-      stacked
-      title={label}
-      value={value}
-      subtitle={subtitle}
-      tone={healthTone(tone)}
-      className="min-h-[46px]"
-    />
+    <div>
+      <h3 className="mb-2 text-sm font-medium text-slate-300">{title}</h3>
+      <EnterpriseFactList facts={facts} />
+    </div>
   );
 }
 
 const AI_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
+  ai_execution_gateway: "AI gateway",
   local_ollama: "Ollama",
   local_llama_cpp: "llama.cpp",
-  openrouter: "Openrouter",
+  openrouter: "OpenRouter",
   openai_compatible: "OpenAI",
-  azure_openai_compatible: "MS Azure",
+  azure_openai_compatible: "Azure OpenAI",
   anthropic_compatible: "Anthropic",
   custom_http_compatible: "Custom HTTP",
 };
+
+/** The inference gateway runs on the SOC host: it is not an external provider. */
+const LOCAL_PROVIDER_TYPES = new Set(["INFERENCE_GATEWAY", "LOCAL_OLLAMA", "LOCAL_LLAMA_CPP"]);
 
 function aiProviderDisplayName(providerKey: string) {
   return AI_PROVIDER_DISPLAY_NAMES[providerKey] ?? providerKey;
 }
 
-function isLocalProviderType(providerType: string) {
-  return providerType === "LOCAL_OLLAMA" || providerType === "LOCAL_LLAMA_CPP";
+function yesNo(value: unknown, unknownLabel = "Not checked") {
+  if (value === null || value === undefined) return unknownLabel;
+  return value ? "Yes" : "No";
 }
 
-function aiProviderDescription(providerKey: string, providerType: string, message: string) {
-  const typeLabel =
-    providerType && providerType !== "-" && providerType !== providerKey.toUpperCase()
-      ? providerType
-      : "";
-
-  return [typeLabel, message]
-    .filter((item) => item && item !== "-")
-    .join(" · ");
-}
-
-function AiProviderRuntimePanel({
-  components,
-}: {
-  components: HealthComponent[];
-}) {
+function AiModelStatus({ components }: { components: HealthComponent[] }) {
   const aiRuntime = components.find((item) => item.component === "ai_runtime");
   const worker = components.find((item) => item.component === "ai_soc_worker");
   const workerDetails = readRecord(worker?.details, ["details"]);
   const registry = readRecord(aiRuntime?.details, ["provider_registry"]);
   const providersValue = readUnknown(registry, ["providers"]);
-  const providers = Array.isArray(providersValue)
-    ? providersValue.filter(isRecord)
-    : [];
+  const providers = Array.isArray(providersValue) ? providersValue.filter(isRecord) : [];
 
   if (!aiRuntime && providers.length === 0) return null;
 
-  const defaultProvider = readString(registry, ["default_provider"], "local_ollama");
-  const fallbackProvider = readString(registry, ["fallback_provider"], "local_ollama");
   const activeProvider = readRecord(registry, ["active_provider"]);
-  const activeProviderKey = readString(activeProvider, ["provider_key"], defaultProvider);
-  const activeProviderModel = readString(activeProvider, ["model"], "-");
-  const currentLlmProvider = readString(workerDetails, ["llm_last_provider_key"], activeProviderKey);
-  const currentLlmModel = readString(
+  const activeProviderKey = readString(
+    activeProvider,
+    ["provider_key"],
+    readString(registry, ["default_provider"], "")
+  );
+  const fallbackProvider = readString(registry, ["fallback_provider"], "");
+  const currentModel = readString(
     workerDetails,
     ["llm_last_model"],
-    readString(workerDetails, ["llm_configured_model"], activeProviderModel)
+    readString(workerDetails, ["llm_configured_model"], readString(activeProvider, ["model"], "-"))
   );
-  const currentLlmLabel = [
-    aiProviderDisplayName(currentLlmProvider),
-    currentLlmModel,
-  ]
-    .filter((item) => item && item !== "-")
-    .join(" · ") || "-";
-  const externalEnabled = readUnknown(registry, ["external_providers_enabled"]) === true;
-  const externalSwitchAvailable = typeof readUnknown(registry, ["external_providers_enabled"]) === "boolean";
-  const externalProviders = providers.filter(
-    (provider) => !isLocalProviderType(readString(provider, ["provider_type"], ""))
+  const externalSwitch = readUnknown(registry, ["external_providers_enabled"]);
+  const enabledExternal = providers.filter(
+    (provider) =>
+      !LOCAL_PROVIDER_TYPES.has(readString(provider, ["provider_type"], "")) &&
+      readUnknown(provider, ["enabled"]) === true
   );
-  const enabledExternalProviders = externalProviders.filter(
-    (provider) => readUnknown(provider, ["enabled"]) === true
-  );
+  const externalAllowed = externalSwitch === true;
 
   return (
-    <EnterpriseSection
-      title="Provider registry"
-      description="Local runtime status with external provider controls."
-      actions={
-        <>
-          <StatusPill label="Default" value={aiProviderDisplayName(defaultProvider)} tone="neutral" />
-          <StatusPill label="Fallback" value={aiProviderDisplayName(fallbackProvider)} tone="neutral" />
-          <StatusPill
-            label="External switch"
-            value={externalSwitchAvailable ? externalEnabled ? "enabled" : "disabled" : "-"}
-            tone={!externalSwitchAvailable ? "neutral" : externalEnabled ? "WARN" : "OK"}
-          />
-          <StatusPill
-            label="External providers"
-            value={Array.isArray(providersValue) ? `${enabledExternalProviders.length}/${externalProviders.length} enabled` : "-"}
-            tone={!Array.isArray(providersValue) ? "neutral" : enabledExternalProviders.length > 0 ? "WARN" : "OK"}
-          />
-        </>
-      }
-    >
+    <EnterpriseSection title="AI model">
+      <EnterpriseFactList
+        facts={[
+          {
+            label: "In use",
+            value: activeProviderKey ? aiProviderDisplayName(activeProviderKey) : "-",
+          },
+          { label: "Model", value: currentModel },
+          { label: "Fallback", value: fallbackProvider ? aiProviderDisplayName(fallbackProvider) : "None" },
+          {
+            label: "External AI",
+            value:
+              typeof externalSwitch !== "boolean" ? (
+                "Unknown"
+              ) : (
+                <Toned tone={externalAllowed ? "warning" : "neutral"}>
+                  {externalAllowed
+                    ? enabledExternal.length > 0
+                      ? `Allowed: ${enabledExternal
+                          .map((provider) => aiProviderDisplayName(readString(provider, ["provider_key"], "-")))
+                          .join(", ")}`
+                      : "Allowed, no provider enabled"
+                    : "Off"}
+                </Toned>
+              ),
+          },
+        ]}
+      />
 
-      <div className="grid gap-2 lg:grid-cols-3">
-        {providers.map((provider) => {
-          const key = readString(provider, ["provider_key"], "-");
-          const displayName = aiProviderDisplayName(key);
-          const type = readString(provider, ["provider_type"], "-");
-          const reachable = readUnknown(provider, ["reachable"]);
-          const configured = readUnknown(provider, ["configured"]) === true;
-          const enabled = readUnknown(provider, ["enabled"]) === true;
-          const modelAvailable = readUnknown(provider, ["model_available"]);
-          const configuredModel = readString(provider, ["configured_model"], "-");
-          const message = readString(provider, ["safe_message"], "-");
-          const latency = readNumber(provider, ["latency_ms"]);
-          const description = aiProviderDescription(key, type, message);
-          const details = readRecord(provider, ["details"]);
-          const isLlamaCpp = type === "LOCAL_LLAMA_CPP";
-          const profilesValue = readUnknown(details, ["profiles"]);
-          const profiles = Array.isArray(profilesValue)
-            ? profilesValue.filter(isRecord)
-            : [];
-
-          return (
-            <CollapsibleMetricGroup
-              key={key}
-              title={displayName}
-              description={description}
-              defaultOpen={false}
-            >
-              <MetricRow label="Enabled" value={enabled ? "yes" : "no"} tone={enabled ? "OK" : "neutral"} />
-              <MetricRow label="Configured" value={configured ? "yes" : "no"} tone={configured ? "OK" : "WARN"} />
-              <MetricRow label="Configured model" value={configuredModel || "-"} />
-              {isLlamaCpp && (
-                <>
-                  <MetricRow
-                    label="Router enabled"
-                    value={readUnknown(details, ["router_enabled"]) === true ? "yes" : "no"}
-                    tone={readUnknown(details, ["router_enabled"]) === true ? "OK" : "WARN"}
-                  />
-                  <MetricRow label="Current LLM" value={currentLlmLabel} />
-                  <MetricRow label="Router base" value={readString(details, ["router_base_url"], "-")} />
-                  <MetricRow label="API base" value={readString(details, ["api_base_url"], "-")} />
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5">
-                    <div className="truncate text-[12px] text-slate-400">Native UI</div>
-                    <a
-                      href={readString(details, ["native_ui_url"], "#")}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cx(
-                        "inline-flex max-w-[13rem] items-center gap-1 truncate text-[12px] font-medium text-cyan-300 hover:text-cyan-200",
-                        SOC_CONTROL_CLASSES.focus
-                      )}
-                    >
-                      <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
-                      Open llama.cpp native UI
-                    </a>
-                  </div>
-                  {profiles.map((profile) => {
-                    const profileName = readString(profile, ["profile"], "-");
-                    const profileModel = readString(profile, ["model"], "-");
-                    const status = readString(profile, ["status"], "unknown");
-                    const active = readUnknown(profile, ["active"]) === true;
-                    const available = readUnknown(profile, ["available"]) === true;
-
-                    return (
-                      <MetricRow
-                        key={`${profileName}-${profileModel}`}
-                        label={`${profileName} profile`}
-                        value={`${profileModel} · ${status}`}
-                        tone={active ? "OK" : available ? "neutral" : "WARN"}
-                      />
-                    );
-                  })}
-                </>
-              )}
-              <MetricRow
-                label="Reachable"
-                value={reachable === null || reachable === undefined ? "not checked" : reachable ? "yes" : "no"}
-                tone={reachable === false ? "ERROR" : reachable === true ? "OK" : "neutral"}
-              />
-              <MetricRow
-                label="Model available"
-                value={modelAvailable === null || modelAvailable === undefined ? "not checked" : modelAvailable ? "yes" : "no"}
-                tone={modelAvailable === false ? "WARN" : modelAvailable === true ? "OK" : "neutral"}
-              />
-              <MetricRow label="Latency" value={formatNumber(latency, "ms")} />
-            </CollapsibleMetricGroup>
-          );
-        })}
-        {providers.length === 0 && (
-          <EnterpriseEmptyState
-            title="No AI providers reported"
-            description="The runtime did not include provider registry entries."
-            className="lg:col-span-3"
-          />
-        )}
-      </div>
+      {providers.length > 0 && (
+        <details className="mt-4 border-t border-slate-800 pt-4">
+          <summary className={cx("cursor-pointer rounded-sm text-sm text-slate-400 hover:text-slate-200", SOC_CONTROL_CLASSES.focus)}>
+            Provider checks
+          </summary>
+          <div className="mt-3 space-y-5">
+            {providers.map((provider) => (
+              <ProviderCheck key={readString(provider, ["provider_key"], "-")} provider={provider} />
+            ))}
+          </div>
+        </details>
+      )}
     </EnterpriseSection>
   );
 }
 
-function CollapsibleMetricGroup({
-  title,
-  description,
-  defaultOpen,
-  children,
-}: {
-  title: string;
-  description: string;
-  defaultOpen: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
+function ProviderCheck({ provider }: { provider: Record<string, unknown> }) {
+  const key = readString(provider, ["provider_key"], "-");
+  const details = readRecord(provider, ["details"]);
+  const isLlamaCpp = readString(provider, ["provider_type"], "-") === "LOCAL_LLAMA_CPP";
+  const nativeUiUrl = readString(details, ["native_ui_url"], "");
+  const profilesValue = readUnknown(details, ["profiles"]);
+  const profiles = Array.isArray(profilesValue) ? profilesValue.filter(isRecord) : [];
+  const reachable = readUnknown(provider, ["reachable"]);
+  const modelAvailable = readUnknown(provider, ["model_available"]);
+
+  const facts: EnterpriseFact[] = [
+    { label: "Enabled", value: yesNo(readUnknown(provider, ["enabled"]), "No") },
+    { label: "Configured", value: yesNo(readUnknown(provider, ["configured"]), "No") },
+    { label: "Model", value: readString(provider, ["configured_model"], "-") },
+    {
+      label: "Reachable",
+      value: <Toned tone={reachable === false ? "danger" : "neutral"}>{yesNo(reachable)}</Toned>,
+    },
+    {
+      label: "Model available",
+      value: <Toned tone={modelAvailable === false ? "warning" : "neutral"}>{yesNo(modelAvailable)}</Toned>,
+    },
+    { label: "Latency", value: formatNumber(readNumber(provider, ["latency_ms"]), "ms") },
+  ];
+
+  if (isLlamaCpp) {
+    facts.push(
+      { label: "Router", value: readUnknown(details, ["router_enabled"]) === true ? "Enabled" : "Disabled" },
+      { label: "Router address", value: readString(details, ["router_base_url"], "-"), mono: true },
+      { label: "API address", value: readString(details, ["api_base_url"], "-"), mono: true },
+      ...profiles.map((profile) => ({
+        label: `${humanizeLabel(readString(profile, ["profile"], "-"))} profile`,
+        value: `${readString(profile, ["model"], "-")} · ${readString(profile, ["status"], "unknown")}`,
+      }))
+    );
+  }
 
   return (
-    <div className="rounded-sm border border-slate-800 bg-slate-950/70">
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        className={cx(
-          "flex w-full items-start justify-between gap-3 p-2.5 text-left",
-          SOC_CONTROL_CLASSES.focus
-        )}
-      >
-        <span className="min-w-0">
-          <span className="block truncate text-xs font-semibold text-slate-100">{title}</span>
-          <span className="mt-0.5 block text-[12px] leading-4 text-slate-500">
-            {description}
-          </span>
-        </span>
-        <span className="mt-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 text-[12px] font-medium text-slate-300">
-          {open ? "Collapse" : "Expand"}
-          <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
-        </span>
-      </button>
-
-      {open && (
-        <div className="space-y-1.5 border-t border-slate-800 p-2.5 pt-2">
-          {children}
-        </div>
+    <div>
+      <h3 className="text-sm font-medium text-slate-300">{aiProviderDisplayName(key)}</h3>
+      <p className="mb-2 text-xs leading-5 text-slate-500">{readString(provider, ["safe_message"], "")}</p>
+      <EnterpriseFactList facts={facts} />
+      {isLlamaCpp && nativeUiUrl && (
+        <a
+          href={nativeUiUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={cx(
+            "mt-3 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-cyan-300 hover:text-cyan-200",
+            SOC_CONTROL_CLASSES.focus
+          )}
+        >
+          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          Open llama.cpp native UI
+        </a>
       )}
-    </div>
-  );
-}
-
-function MetricRow({
-  label,
-  value,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string | number;
-  tone?: HealthStatus | SocTone;
-}) {
-  const title = String(value);
-
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5">
-      <div className="truncate text-[12px] text-slate-400">{label}</div>
-      <EnterpriseBadge
-        tone={healthTone(tone)}
-        size="compact"
-        className="min-w-0 max-w-[13rem] truncate"
-        title={title}
-      >
-        {value}
-      </EnterpriseBadge>
-    </div>
-  );
-}
-
-function StatusPill({
-  label,
-  value,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string | number;
-  tone?: HealthStatus | SocTone;
-}) {
-  return (
-    <EnterpriseBadge tone={healthTone(tone)} size="compact" className="gap-1.5">
-      <span className="text-slate-400">{label}</span>
-      <span>{value}</span>
-    </EnterpriseBadge>
-  );
-}
-
-
-function StatusTile({
-  title,
-  value,
-  subtitle,
-  icon,
-  tone,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  icon: ReactNode;
-  tone: HealthStatus | SocTone;
-}) {
-  return (
-    <EnterpriseMetricCard
-      stacked
-      title={title}
-      value={value}
-      subtitle={subtitle}
-      icon={icon}
-      tone={healthTone(tone)}
-      className="min-h-[46px]"
-    />
-  );
-}
-
-function ComponentTile({ item }: { item: HealthComponent }) {
-  const tone = statusTone(item.status);
-  const status = SOC_TONE_CLASSES[tone];
-  const nonBlocking = item.details?.non_blocking === true;
-
-  return (
-    <article className={`rounded-sm border p-2.5 shadow-sm ${status.card}`}>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className={`shrink-0 rounded-sm bg-slate-950 p-1.5 ${status.text}`}>
-            {componentIcon(item.component)}
-          </div>
-
-          <div className="min-w-0">
-            <div className="truncate text-xs font-semibold text-slate-100">
-              {componentLabel(item.component)}
-            </div>
-            <div className="text-[12px] text-slate-500">
-              {item.latency_ms} ms
-            </div>
-            {nonBlocking && (
-              <div className="text-[11px] text-slate-500">
-                non-blocking
-              </div>
-            )}
-          </div>
-        </div>
-
-        <EnterpriseStatusBadge value={item.status} size="compact" />
-      </div>
-
-      <div
-        className="h-8 overflow-hidden text-[12px] leading-4 text-slate-400"
-        title={item.message}
-      >
-        {item.message}
-      </div>
-
-      <details className="mt-2 rounded-sm border border-slate-800 bg-slate-950 px-2 py-1">
-        <summary className="cursor-pointer text-[12px] text-slate-500 hover:text-slate-300">
-          Details
-        </summary>
-
-        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[11px] leading-4 text-slate-400">
-          {JSON.stringify(item.details ?? {}, null, 2)}
-        </pre>
-      </details>
-    </article>
-  );
-}
-
-function CompactField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5">
-      <div className="text-[11px] text-slate-500">
-        {label}
-      </div>
-      <div className="truncate text-xs text-slate-200" title={value}>
-        {value}
-      </div>
     </div>
   );
 }

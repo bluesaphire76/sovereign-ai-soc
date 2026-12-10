@@ -1,40 +1,32 @@
 "use client";
 
-import { authFetch } from "@/lib/auth";
-
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
-  EnterpriseBadge,
-  EnterpriseBreadcrumbs,
-  EnterpriseButton,
   EnterpriseEmptyState,
   EnterpriseErrorState,
+  EnterpriseIconButton,
   EnterpriseMetricCard,
   EnterpriseMetricStrip,
   EnterprisePageHeader,
-  EnterprisePanel,
+  EnterpriseSection,
+  EnterpriseSeverityLabel,
   EnterpriseSkeleton,
 } from "@/components/enterprise";
+import { authFetch } from "@/lib/auth";
+import { humanizeLabel, relativeTime } from "@/lib/format";
 import {
+  SOC_TABLE_CLASSES,
   SOC_TONE_CLASSES,
+  cx,
+  riskBand,
   riskScoreTone,
   severityTone,
   statusTone,
   type SocTone,
 } from "@/lib/semantic-styles";
-import {
-  AlertTriangle,
-  BarChart3,
-  Briefcase,
-  CheckCircle2,
-  Clock,
-  RefreshCw,
-  Server,
-  ShieldAlert,
-  TrendingUp,
-} from "lucide-react";
 
 type ExecutiveStatus = "OK" | "ATTENTION" | "CRITICAL" | string;
 
@@ -138,93 +130,47 @@ type ExecutiveSummary = {
   recommendations: string[];
 };
 
-type Tone = SocTone;
+type DistributionRow = { label: string; value: number; share: number; tone: SocTone };
 
-type ExposureCategory = "Incidents" | "Cases" | "Priority";
-
-type ExposureRow = {
-  category: ExposureCategory;
-  label: string;
-  value: number;
-  total: number;
+type DecisionRow = {
+  key: string;
+  href: string;
+  severity: string | null;
+  score: number | null;
+  title: string;
+  detail: string;
 };
 
-function formatTimestamp(value: string | null | undefined) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString("it-CH", {
-    timeZone: "Europe/Zurich",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-    timeZoneName: "short",
-  });
-}
-
-function shortTimestamp(value: string | null | undefined) {
-  const formatted = formatTimestamp(value);
-  if (formatted === "-") return "-";
-
-  return formatted.replace(", ", " - ");
-}
-
-function shortText(value: string | null | undefined, max = 96) {
-  if (!value) return "-";
-  if (value.length <= max) return value;
-  return `${value.slice(0, max - 1)}...`;
-}
-
-function toneForDecision(decision: string | null | undefined): Tone {
-  const value = (decision ?? "MONITOR").toUpperCase();
-
-  if (value === "ESCALATE") return "danger";
-  if (value === "REVIEW") return "warning";
-  if (value === "MONITOR") return "success";
-
-  return "neutral";
-}
-
 function statusMessage(status: ExecutiveStatus) {
-  if (status === "OK") return "No immediate executive escalation";
+  if (status === "OK") return "Under control: no decision needed now";
   if (status === "ATTENTION") return "Management attention recommended";
-  if (status === "CRITICAL") return "Immediate executive review required";
-  return "Executive posture requires review";
+  if (status === "CRITICAL") return "Immediate management review required";
+  return "Status needs a review";
 }
 
-function formatPercent(value: number, total: number) {
-  if (total <= 0) return "0%";
-  return `${Math.round((value / total) * 100)}%`;
+function count(value: number | null | undefined) {
+  return (value ?? 0).toLocaleString("en-US");
 }
 
-function progressWidth(value: number, total: number) {
-  if (value <= 0 || total <= 0) return 0;
-  return Math.max(6, Math.min(100, Math.round((value / total) * 100)));
+function plural(value: number, noun: string) {
+  return `${count(value)} ${value === 1 ? noun : `${noun}s`}`;
 }
 
-function summarizeExposure(summary: ExecutiveSummary["summary"]) {
-  if (summary.escalated_cases > 0 || summary.escalated_incidents > 0) {
-    return "Executive review queue is active.";
-  }
+function distribution(
+  values: Record<string, number> | undefined,
+  tone: (label: string) => SocTone
+): DistributionRow[] {
+  const entries = Object.entries(values ?? {}).filter(([, value]) => value > 0);
+  const total = entries.reduce((sum, [, value]) => sum + value, 0);
 
-  if (summary.high_or_critical_incidents > 0 || summary.critical_cases > 0) {
-    return "High-risk exposure requires management visibility.";
-  }
-
-  if (summary.open_cases > 0 || summary.open_incidents > 0) {
-    return "Operational backlog is present but not currently escalated.";
-  }
-
-  return "No active executive risk pressure detected.";
+  return entries
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, value]) => ({
+      label: humanizeLabel(label, "Not set"),
+      value,
+      share: total > 0 ? (value / total) * 100 : 0,
+      tone: tone(label),
+    }));
 }
 
 async function fetchExecutiveSummary(): Promise<ExecutiveSummary> {
@@ -249,9 +195,7 @@ export default function ExecutivePage() {
     try {
       setRefreshing(true);
       setError(null);
-
-      const response = await fetchExecutiveSummary();
-      setData(response);
+      setData(await fetchExecutiveSummary());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -275,889 +219,373 @@ export default function ExecutivePage() {
     };
   }, []);
 
-  const incidentStatusRows = useMemo(() => {
-    return Object.entries(data?.distributions.incident_status ?? {}).sort(
-      (a, b) => b[1] - a[1]
-    );
-  }, [data]);
-
-  const caseStatusRows = useMemo(() => {
-    return Object.entries(data?.distributions.case_status ?? {}).sort(
-      (a, b) => b[1] - a[1]
-    );
-  }, [data]);
-
-  const priorityRows = useMemo(() => {
-    return Object.entries(data?.distributions.priority ?? {}).sort(
-      (a, b) => b[1] - a[1]
-    );
-  }, [data]);
-
-  const exposureRows = useMemo<ExposureRow[]>(() => {
-    const incidentTotal = incidentStatusRows.reduce((sum, [, value]) => sum + value, 0);
-    const caseTotal = caseStatusRows.reduce((sum, [, value]) => sum + value, 0);
-    const priorityTotal = priorityRows.reduce((sum, [, value]) => sum + value, 0);
-
-    return [
-      ...incidentStatusRows.map(([label, value]) => ({
-        category: "Incidents" as const,
-        label,
-        value,
-        total: incidentTotal,
-      })),
-      ...caseStatusRows.map(([label, value]) => ({
-        category: "Cases" as const,
-        label,
-        value,
-        total: caseTotal,
-      })),
-      ...priorityRows.map(([label, value]) => ({
-        category: "Priority" as const,
-        label,
-        value,
-        total: priorityTotal,
-      })),
-    ];
-  }, [incidentStatusRows, caseStatusRows, priorityRows]);
-
-  const postureTone = statusTone(data?.status);
-
-  const correlationCoverage = data
-    ? Math.round(
-        ((data.summary.correlated_incidents || 0) /
-          Math.max(data.summary.total_incidents || 0, 1)) *
-          100
-      )
-    : 0;
-
   return (
     <AppShell>
       <EnterprisePageHeader
-        breadcrumbs={
-          <EnterpriseBreadcrumbs
-            items={[{ label: "Dashboard", href: "/" }, { label: "Executive" }]}
+        title="Executive summary"
+        description="Is the SOC under control, what needs a decision, and where the risk comes from. Refreshed every 30 s."
+        secondaryActions={
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh summary"
+            onClick={() => void loadExecutiveSummary()}
+            disabled={refreshing}
           />
         }
-        eyebrow="Executive Overview"
-        title="SOC Executive Dashboard"
-        description="Decision-first view of SOC posture, management pressure, exposure distribution, active work queues and AI case analysis."
-        icon={<BarChart3 aria-hidden="true" className="h-3.5 w-3.5" />}
-        metadata={
-          <EnterpriseBadge
-            tone="muted"
-            icon={<Clock aria-hidden="true" className="h-3.5 w-3.5" />}
-          >
-            Auto-refresh 30s
-          </EnterpriseBadge>
-        }
-        secondaryActions={
-          <EnterpriseButton
-            onClick={loadExecutiveSummary}
-            tone="secondary"
-            size="xs"
-            icon={
-              <RefreshCw
-                aria-hidden="true"
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-            }
-          >
-            Refresh
-          </EnterpriseButton>
-        }
-        divided
       />
 
-        {error && (
-          <EnterpriseErrorState
-            title="Unable to load executive posture"
-            message={`API error: ${error}${data ? ". Last loaded data remains visible." : ""}`}
-            onRetry={loadExecutiveSummary}
-            className="mb-3"
-          />
-        )}
+      {error && (
+        <EnterpriseErrorState
+          title="The summary could not be updated"
+          message={`API error: ${error}${data ? ". The last loaded data remains visible." : ""}`}
+          onRetry={loadExecutiveSummary}
+          className="mb-4"
+        />
+      )}
 
-        {loading ? (
-          <EnterprisePanel>
-            <EnterpriseSkeleton label="Loading executive summary" rows={4} />
-          </EnterprisePanel>
-        ) : data ? (
-          <div className="space-y-3">
-            <ExecutivePulseBar
-              data={data}
-              tone={postureTone}
-              correlationCoverage={correlationCoverage}
-            />
+      {loading ? (
+        <EnterpriseSection>
+          <EnterpriseSkeleton label="Loading executive summary" rows={5} />
+        </EnterpriseSection>
+      ) : data ? (
+        <div className="space-y-6">
+          <ExecutiveDecision data={data} />
+          <ExecutiveNumbers summary={data.summary} />
 
-            <section className="grid gap-3 xl:grid-cols-2">
-              <div className="min-w-0">
-                <ExecutiveDecisionBrief data={data} />
-              </div>
-              <div className="min-w-0">
-                <ManagementActionQueue data={data} />
-              </div>
-            </section>
-
-            <section className="grid gap-3 xl:grid-cols-2">
-              <div className="min-w-0">
-                <OperatingAssurance data={data} />
-              </div>
-              <div className="min-w-0">
-                <LatestAiAnalysis analysis={data.latest_case_analysis} />
-              </div>
-            </section>
-
-            <section className="grid gap-px xl:grid-cols-[1.35fr_repeat(5,minmax(0,1fr))]">
-              <div className="min-w-0 xl:col-span-4">
-                <ExposureMatrix rows={exposureRows} />
-              </div>
-              <div className="min-w-0 xl:col-span-2">
-                <OperationalHotspots
-                  hosts={data.top_hosts}
-                  correlationTypes={data.top_correlation_types}
-                />
-              </div>
-            </section>
-
-            <section className="grid gap-3 xl:grid-cols-2">
-              <CasesQueue cases={data.latest_cases} />
-              <HighRiskIncidentQueue incidents={data.latest_high_risk_incidents} />
-            </section>
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <OpenDecisions data={data} />
+            <OperatingControls data={data} />
           </div>
-        ) : null}
+
+          <RiskSources data={data} />
+        </div>
+      ) : null}
     </AppShell>
   );
 }
 
-function ExecutivePulseBar({
-  data,
-  tone,
-  correlationCoverage,
-}: {
-  data: ExecutiveSummary;
-  tone: Tone;
-  correlationCoverage: number;
-}) {
-  const summary = data.summary;
-  const signals = [
-    {
-      title: "Open exposure",
-      value: summary.open_incidents + summary.open_cases,
-      meta: `${summary.open_incidents} inc / ${summary.open_cases} cases`,
-      tone: summary.open_incidents + summary.open_cases > 0 ? "primary" : "success",
-    },
-    {
-      title: "Critical pressure",
-      value: summary.critical_incidents + summary.critical_cases,
-      meta: `${summary.high_or_critical_incidents} high+`,
-      tone:
-        summary.critical_incidents + summary.critical_cases > 0
-          ? "danger"
-          : summary.high_or_critical_incidents > 0
-            ? "warning"
-            : "success",
-    },
-    {
-      title: "Escalation load",
-      value: summary.escalated_incidents + summary.escalated_cases,
-      meta: `${summary.escalated_incidents} inc / ${summary.escalated_cases} cases`,
-      tone:
-        summary.escalated_incidents + summary.escalated_cases > 0
-          ? "danger"
-          : "success",
-    },
-    {
-      title: "Correlation",
-      value: `${correlationCoverage}%`,
-      meta: `${summary.correlated_incidents} linked`,
-      tone: correlationCoverage >= 60 ? "executive" : "neutral",
-    },
-    {
-      title: "Risk ceiling",
-      value: summary.max_risk_score,
-      meta: `avg ${summary.average_risk_score}`,
-      tone: riskScoreTone(summary.max_risk_score),
-    },
-  ] satisfies Array<{
-    title: string;
-    value: string | number;
-    meta: string;
-    tone: Tone;
-  }>;
+/** The answer first: status, why, and the one thing to do next. */
+function ExecutiveDecision({ data }: { data: ExecutiveSummary }) {
+  const brief = data.decision_brief;
+  const nextAction =
+    brief?.next_action ?? data.recommendations[0] ?? "Continue monitoring the open queues.";
+  const otherActions = data.recommendations.filter((item) => item !== nextAction);
 
   return (
-    <EnterpriseMetricStrip className="lg:grid-cols-3 xl:grid-cols-6">
-      <EnterpriseMetricCard
-        title="SOC posture"
-        value={data.status}
-        subtitle={statusMessage(data.status)}
-        tone={tone}
-      />
-
-      {signals.map((signal) => (
-        <EnterpriseMetricCard
-          key={signal.title}
-          title={signal.title}
-          value={signal.value}
-          subtitle={signal.meta}
-          tone={signal.tone}
+    <section
+      aria-labelledby="executive-decision"
+      className="rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-sm shadow-black/5"
+    >
+      <h2
+        id="executive-decision"
+        className="flex items-center gap-3 text-lg font-semibold tracking-tight text-slate-100"
+      >
+        <span
+          aria-hidden="true"
+          className={cx("h-2.5 w-2.5 shrink-0 rounded-full", SOC_TONE_CLASSES[statusTone(data.status)].dot)}
         />
-      ))}
+        {statusMessage(data.status)}
+      </h2>
+      {brief?.reason && <p className="mt-2 text-sm leading-6 text-slate-300">{brief.reason}</p>}
+
+      <dl className="mt-4 grid gap-x-8 gap-y-4 border-t border-slate-800 pt-4 md:grid-cols-2">
+        <div>
+          <dt className="text-sm text-slate-500">Next action</dt>
+          <dd className="mt-1 text-sm font-medium leading-6 text-slate-100">{nextAction}</dd>
+        </div>
+        {otherActions.length > 0 && (
+          <div>
+            <dt className="text-sm text-slate-500">Then</dt>
+            <dd className="mt-1 text-sm leading-6 text-slate-300">
+              <ul className="space-y-1">
+                {otherActions.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+function ExecutiveNumbers({ summary }: { summary: ExecutiveSummary["summary"] }) {
+  const critical = summary.critical_incidents + summary.critical_cases;
+  const escalated = summary.escalated_incidents + summary.escalated_cases;
+
+  return (
+    <EnterpriseMetricStrip>
+      <EnterpriseMetricCard
+        stacked
+        title="Open incidents"
+        value={count(summary.open_incidents)}
+        subtitle={`${count(summary.total_incidents)} in total`}
+      />
+      <EnterpriseMetricCard
+        stacked
+        title="Open cases"
+        value={count(summary.open_cases)}
+        subtitle={`${count(summary.total_cases)} in total`}
+      />
+      <EnterpriseMetricCard
+        stacked
+        title="High and critical incidents"
+        value={count(summary.high_or_critical_incidents)}
+        subtitle={critical > 0 ? `${count(critical)} critical, cases included` : "None critical"}
+        tone={critical > 0 ? "danger" : summary.high_or_critical_incidents > 0 ? "high" : "neutral"}
+      />
+      <EnterpriseMetricCard
+        stacked
+        title="Escalated"
+        value={count(escalated)}
+        subtitle={`${plural(summary.escalated_incidents, "incident")}, ${plural(summary.escalated_cases, "case")}`}
+        tone={escalated > 0 ? "danger" : "neutral"}
+      />
     </EnterpriseMetricStrip>
   );
 }
 
-function ExecutiveDecisionBrief({ data }: { data: ExecutiveSummary }) {
-  const fallbackDecision =
-    data.status === "CRITICAL"
-      ? "Escalate"
-      : data.status === "ATTENTION"
-        ? "Review"
-        : "Monitor";
-  const brief = data.decision_brief ?? {
-    decision: fallbackDecision,
-    reason: summarizeExposure(data.summary),
-    next_action: data.recommendations[0] ?? "Continue monitoring SOC posture.",
-  };
-  const tone = toneForDecision(brief.decision);
-
-  return (
-    <Panel
-      title="Executive decision brief"
-      description="Management-ready decision, reason and next action."
-      icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-    >
-      <div className="grid gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800 xl:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)]">
-        <BriefCell label="Decision">
-          <Badge tone={tone}>{brief.decision}</Badge>
-        </BriefCell>
-        <BriefCell label="Reason">{brief.reason}</BriefCell>
-        <BriefCell label="Next action">{brief.next_action}</BriefCell>
-      </div>
-    </Panel>
+function OpenDecisions({ data }: { data: ExecutiveSummary }) {
+  const rows = useMemo<DecisionRow[]>(
+    () => [
+      ...data.latest_cases.map((item) => ({
+        key: `case-${item.id}`,
+        href: `/cases/${item.id}`,
+        severity: item.severity,
+        score: item.risk_score,
+        title: item.title,
+        detail: `Case #${item.id} · ${humanizeLabel(item.status, "Open")} · ${item.agent ?? "unknown host"} · updated ${relativeTime(item.updated_at)}`,
+      })),
+      ...data.latest_high_risk_incidents.map((incident) => ({
+        key: `incident-${incident.id}`,
+        href: `/incidents/${incident.id}`,
+        severity: incident.risk_score == null ? null : riskBand(incident.risk_score),
+        score: incident.risk_score,
+        title: incident.rule ?? `Incident #${incident.id}`,
+        detail: `Incident #${incident.id} · ${humanizeLabel(incident.status, "New")} · ${incident.agent ?? "unknown host"} · detected ${relativeTime(incident.timestamp)}`,
+      })),
+    ],
+    [data.latest_cases, data.latest_high_risk_incidents]
   );
-}
-
-function OperatingAssurance({ data }: { data: ExecutiveSummary }) {
-  const summary = data.summary;
-  const sla = data.sla_posture ?? {
-    status: summary.open_cases > 0 ? "UNKNOWN" : "OK",
-    open_cases: summary.open_cases,
-    cases_with_sla: 0,
-    on_track: 0,
-    due_soon: 0,
-    overdue: 0,
-    missing_sla: summary.open_cases,
-    coverage_percent: 0,
-  };
-  const ai = data.ai_triage_contribution ?? {
-    incident_ai_analyzed: 0,
-    total_incidents: summary.total_incidents,
-    incident_coverage_percent: 0,
-    case_ai_analyzed: data.latest_case_analysis ? 1 : 0,
-    total_cases: summary.total_cases,
-    case_coverage_percent: 0,
-    total_case_analyses: data.latest_case_analysis ? 1 : 0,
-    overall_coverage_percent: 0,
-    latest_analysis_at: data.latest_case_analysis?.created_at ?? null,
-  };
-  const noise = data.noise_reduction ?? {
-    raw_events: 0,
-    security_alerts: 0,
-    incidents_created: summary.total_incidents,
-    incident_created_alerts: 0,
-    observed_only_alerts: 0,
-    event_aggregates: 0,
-    duplicate_events_collapsed: 0,
-    incident_creation_rate_percent: 0,
-    reduction_percent: 0,
-  };
-  const aiTone: Tone =
-    ai.overall_coverage_percent >= 70
-      ? "success"
-      : ai.overall_coverage_percent >= 40
-        ? "primary"
-        : "neutral";
-  const noiseTone: Tone =
-    noise.reduction_percent >= 50 || noise.duplicate_events_collapsed > 0
-      ? "executive"
-      : "neutral";
 
   return (
-    <Panel
-      title="Operating assurance"
-      description="SLA, AI assistance and noise reduction posture."
-      icon={<Server className="h-3.5 w-3.5" />}
+    <EnterpriseSection
+      title="Open cases and high-risk incidents"
+      description="What the analysts are working on, or still have to pick up."
     >
-      <div className="divide-y divide-slate-800 overflow-hidden rounded-md border border-slate-800 bg-slate-950">
-        <AssuranceRow
-          title="SLA posture"
-          tone={statusTone(sla.status)}
-          value={sla.status}
-          detail={`${sla.overdue} overdue / ${sla.due_soon} due soon`}
-          meta={`${sla.coverage_percent}% covered / ${sla.missing_sla} missing`}
-        />
-        <AssuranceRow
-          title="AI triage contribution"
-          tone={aiTone}
-          value={`${ai.overall_coverage_percent}%`}
-          detail={`${ai.incident_ai_analyzed}/${ai.total_incidents} incidents, ${ai.case_ai_analyzed}/${ai.total_cases} cases`}
-          meta={`${ai.total_case_analyses} case analyses`}
-        />
-        <AssuranceRow
-          title="Noise reduction / dedup"
-          tone={noiseTone}
-          value={`${noise.reduction_percent}%`}
-          detail={`${noise.duplicate_events_collapsed} duplicate events collapsed`}
-          meta={`${noise.observed_only_alerts} observed-only alerts`}
-        />
-      </div>
-    </Panel>
-  );
-}
-
-function ManagementActionQueue({ data }: { data: ExecutiveSummary }) {
-  const recommendations = data.recommendations.slice(0, 5);
-
-  return (
-    <Panel
-      title="Management action queue"
-      description="Executive focus ordered by current exposure and operating pressure."
-      count={data.recommendations.length}
-      icon={<ShieldAlert className="h-3.5 w-3.5" />}
-    >
-      {recommendations.length === 0 ? (
-        <EmptyState label="No recommendations available." />
+      {rows.length === 0 ? (
+        <EnterpriseEmptyState title="No open cases and no high-risk incidents" />
       ) : (
-        <div className="divide-y divide-slate-800 overflow-hidden rounded-md border border-slate-800">
-          {recommendations.map((item, index) => {
-            const action = classifyRecommendation(item, data.summary, index);
-
-            return (
-              <div
-                key={`${item}-${index}`}
-                className="grid gap-2 bg-slate-950 px-2.5 py-2 md:grid-cols-[130px_minmax(0,1fr)_120px]"
-              >
-                <div className="flex items-center gap-2">
-                  <Badge tone={action.tone}>{action.label}</Badge>
-                </div>
-                <div className="min-w-0 text-xs leading-5 text-slate-300" title={item}>
-                  <span className="line-clamp-2">{item}</span>
-                </div>
-                <div className="text-right text-[12px] text-slate-500">
-                  {action.metric}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ul className="-mx-5 -mb-5 divide-y divide-slate-800 border-t border-slate-800">
+          {rows.map((row) => (
+            <li
+              key={row.key}
+              className="relative grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-4 px-5 py-3 transition hover:bg-slate-800/40"
+            >
+              <EnterpriseSeverityLabel severity={row.severity} score={row.score} />
+              <span className="min-w-0">
+                <Link href={row.href} className={SOC_TABLE_CLASSES.rowLink}>
+                  {row.title}
+                </Link>
+                <span className={SOC_TABLE_CLASSES.secondary}>{row.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-    </Panel>
+    </EnterpriseSection>
   );
 }
 
-function LatestAiAnalysis({
-  analysis,
-}: {
-  analysis: ExecutiveSummary["latest_case_analysis"];
-}) {
-  return (
-    <Panel
-      title="Latest AI case analysis"
-      description="Most recent model-assisted case recommendation."
-      icon={<TrendingUp className="h-3.5 w-3.5" />}
-    >
-      {!analysis ? (
-        <EmptyState label="No AI case analysis available." />
-      ) : (
-        <div className="grid gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800">
-          <CompactField
-            label="Case"
-            value={
-              <Link
-                href={`/cases/${analysis.case_id}`}
-                className="text-cyan-300 hover:text-cyan-200"
-              >
-                #{analysis.case_id}
-              </Link>
-            }
-          />
-          <CompactField label="Model" value={analysis.model ?? "-"} />
-          <CompactField
-            label="Recommended status"
-            value={<Badge tone={statusTone(analysis.recommended_status)}>{analysis.recommended_status ?? "-"}</Badge>}
-          />
-          <CompactField
-            label="Recommended severity"
-            value={<Badge tone={severityTone(analysis.recommended_severity)}>{analysis.recommended_severity ?? "-"}</Badge>}
-          />
-          <CompactField label="Created" value={shortTimestamp(analysis.created_at)} />
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function ExposureMatrix({ rows }: { rows: ExposureRow[] }) {
-  const visibleRows = rows.slice(0, 14);
+/** Three controls a manager can ask about: deadlines, AI help, noise. */
+function OperatingControls({ data }: { data: ExecutiveSummary }) {
+  const sla = data.sla_posture;
+  const ai = data.ai_triage_contribution;
+  const noise = data.noise_reduction;
+  const latestAnalysis = data.latest_case_analysis;
 
   return (
-    <Panel
-      title="Exposure matrix"
-      description="Unified distribution across incident state, case state and priority."
-      count={rows.length}
-      icon={<BarChart3 className="h-3.5 w-3.5" />}
-    >
-      {visibleRows.length === 0 ? (
-        <EmptyState label="No distribution data available." />
-      ) : (
-        <div className="overflow-x-auto rounded-md border border-slate-800" role="region" aria-label="Exposure distribution" tabIndex={0}>
-          <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
-              <tr>
-                <th className="px-2 py-1.5">Category</th>
-                <th className="px-2 py-1.5">State</th>
-                <th className="px-2 py-1.5 text-right">Count</th>
-                <th className="px-2 py-1.5 text-right">Share</th>
-                <th className="px-2 py-1.5">Distribution</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 bg-slate-950">
-              {visibleRows.map((row) => {
-                const tone =
-                  row.category === "Priority"
-                    ? severityTone(row.label)
-                    : statusTone(row.label);
-                const width = progressWidth(row.value, row.total);
-
-                return (
-                  <tr key={`${row.category}-${row.label}`} className="hover:bg-slate-900">
-                    <td className="whitespace-nowrap px-2 py-2 text-slate-500">
-                      {row.category}
-                    </td>
-                    <td className="px-2 py-2">
-                      <Badge tone={tone}>{row.label}</Badge>
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-slate-200">
-                      {row.value}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-slate-400">
-                      {formatPercent(row.value, row.total)}
-                    </td>
-                    <td className="min-w-36 px-2 py-2">
-                      <div className="h-1.5 rounded-full bg-slate-800">
-                        <div
-                          className={`h-1.5 rounded-full ${SOC_TONE_CLASSES[tone].bar}`}
-                          style={{ width: `${width}%` }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function OperationalHotspots({
-  hosts,
-  correlationTypes,
-}: {
-  hosts: ExecutiveSummary["top_hosts"];
-  correlationTypes: ExecutiveSummary["top_correlation_types"];
-}) {
-  return (
-    <Panel
-      title="Operational hotspots"
-      description="Most concentrated risk sources and correlation patterns."
-      icon={<Server className="h-3.5 w-3.5" />}
-    >
-      <div className="grid gap-3">
-        <DenseList title="Top risk hosts" count={hosts.length}>
-          {hosts.length === 0 ? (
-            <EmptyState label="No host data available." />
-          ) : (
-            hosts.slice(0, 6).map((host) => (
-              <ConsoleRow
-                key={host.agent ?? "unknown"}
-                title={host.agent ?? "unknown"}
-                meta={`${host.count} incidents / avg ${host.average_risk}`}
-                value={`max ${host.max_risk}`}
-                tone={riskScoreTone(host.max_risk)}
-              />
-            ))
-          )}
-        </DenseList>
-
-        <DenseList title="Top correlation types" count={correlationTypes.length}>
-          {correlationTypes.length === 0 ? (
-            <EmptyState label="No correlation data available." />
-          ) : (
-            correlationTypes.slice(0, 6).map((item) => (
-              <ConsoleRow
-                key={item.correlation_type ?? "unknown"}
-                title={item.correlation_type ?? "unknown"}
-                meta="Correlation pattern"
-                value={item.count}
-                tone="executive"
-              />
-            ))
-          )}
-        </DenseList>
+    <EnterpriseSection title="How well it is running">
+      <div className="space-y-5">
+        {sla && (
+          <ControlRow
+            title="Cases with a deadline"
+            value={sla.open_cases > 0 ? `${sla.cases_with_sla} of ${sla.open_cases}` : "No open cases"}
+            percent={sla.open_cases > 0 ? sla.coverage_percent : null}
+            alert={sla.overdue > 0 || sla.missing_sla > 0}
+          >
+            {sla.overdue > 0
+              ? `${plural(sla.overdue, "case")} overdue, ${sla.due_soon} due soon`
+              : sla.missing_sla > 0
+                ? `${plural(sla.missing_sla, "open case")} without an SLA date`
+                : `None overdue, ${sla.due_soon} due soon`}
+          </ControlRow>
+        )}
+        {ai && (
+          <ControlRow
+            title="Analysed by the AI"
+            value={`${ai.overall_coverage_percent}%`}
+            percent={ai.overall_coverage_percent}
+          >
+            {ai.incident_ai_analyzed} of {plural(ai.total_incidents, "incident")}, {ai.case_ai_analyzed} of{" "}
+            {plural(ai.total_cases, "case")}
+            {latestAnalysis && (
+              <>
+                {". Latest: "}
+                <Link
+                  href={`/cases/${latestAnalysis.case_id}#ai`}
+                  className="font-medium text-cyan-300 hover:text-cyan-200"
+                >
+                  case #{latestAnalysis.case_id}
+                </Link>
+                {`, ${relativeTime(latestAnalysis.created_at)}`}
+              </>
+            )}
+          </ControlRow>
+        )}
+        {noise && (
+          <ControlRow
+            title="Alerts filtered as noise"
+            value={`${noise.reduction_percent}%`}
+            percent={noise.reduction_percent}
+          >
+            {count(noise.duplicate_events_collapsed)} duplicates merged, {count(noise.observed_only_alerts)} only
+            recorded
+          </ControlRow>
+        )}
+        {!sla && !ai && !noise && <EnterpriseEmptyState title="No operating data available" className="py-4" />}
       </div>
-    </Panel>
+    </EnterpriseSection>
   );
 }
 
-function CasesQueue({ cases }: { cases: ExecutiveSummary["latest_cases"] }) {
-  return (
-    <Panel
-      title="Cases requiring attention"
-      description="Open cases that still require management attention."
-      count={cases.length}
-      icon={<Briefcase className="h-3.5 w-3.5" />}
-    >
-      {cases.length === 0 ? (
-        <EmptyTable label="No open cases requiring attention." />
-      ) : (
-        <div className="overflow-x-auto rounded-md border border-slate-800">
-          <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
-              <tr>
-                <th className="px-2 py-1.5">Case</th>
-                <th className="px-2 py-1.5">Status</th>
-                <th className="px-2 py-1.5">Severity</th>
-                <th className="px-2 py-1.5">Host</th>
-                <th className="px-2 py-1.5 text-right">Risk</th>
-                <th className="px-2 py-1.5">Updated</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 bg-slate-950">
-              {cases.slice(0, 10).map((item) => (
-                <tr key={item.id} className="hover:bg-slate-900">
-                  <td className="max-w-md truncate px-2 py-2">
-                    <Link
-                      href={`/cases/${item.id}`}
-                      className="text-cyan-300 hover:text-cyan-200"
-                      title={item.title}
-                    >
-                      #{item.id} {shortText(item.title, 64)}
-                    </Link>
-                  </td>
-                  <td className="px-2 py-2">
-                    <Badge tone={statusTone(item.status)}>{item.status ?? "UNKNOWN"}</Badge>
-                  </td>
-                  <td className="px-2 py-2">
-                    <Badge tone={severityTone(item.severity)}>{item.severity ?? "UNKNOWN"}</Badge>
-                  </td>
-                  <td className="max-w-[120px] truncate px-2 py-2 text-slate-400">
-                    {item.agent ?? "unknown"}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-slate-300">
-                    {item.risk_score ?? 0}
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-slate-400">
-                    {shortTimestamp(item.updated_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function HighRiskIncidentQueue({
-  incidents,
-}: {
-  incidents: ExecutiveSummary["latest_high_risk_incidents"];
-}) {
-  return (
-    <Panel
-      title="Open high-risk incident queue"
-      description="Recent incident exposure sorted by executive relevance."
-      count={incidents.length}
-      icon={<AlertTriangle className="h-3.5 w-3.5" />}
-    >
-      {incidents.length === 0 ? (
-        <EmptyTable label="No high-risk incidents available." />
-      ) : (
-        <div className="overflow-x-auto rounded-md border border-slate-800">
-          <table className="min-w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
-              <tr>
-                <th className="px-2 py-1.5">Incident</th>
-                <th className="px-2 py-1.5">Time</th>
-                <th className="px-2 py-1.5">Host</th>
-                <th className="px-2 py-1.5">Rule</th>
-                <th className="px-2 py-1.5 text-right">Risk</th>
-                <th className="px-2 py-1.5">Priority</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 bg-slate-950">
-              {incidents.slice(0, 10).map((incident) => (
-                <tr key={incident.id} className="hover:bg-slate-900">
-                  <td className="px-2 py-2">
-                    <Link
-                      href={`/incidents/${incident.id}`}
-                      className="text-cyan-300 hover:text-cyan-200"
-                    >
-                      #{incident.id}
-                    </Link>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-slate-400">
-                    {shortTimestamp(incident.timestamp_local ?? incident.timestamp)}
-                  </td>
-                  <td className="max-w-[120px] truncate px-2 py-2 text-slate-400">
-                    {incident.agent ?? "unknown"}
-                  </td>
-                  <td
-                    className="max-w-md truncate px-2 py-2 text-slate-300"
-                    title={incident.rule ?? "-"}
-                  >
-                    {shortText(incident.rule, 80)}
-                  </td>
-                  <td className="px-2 py-2 text-right">
-                    <Badge tone={incident.risk_score == null ? "neutral" : riskScoreTone(incident.risk_score)}>
-                      {incident.risk_score ?? "-"}
-                    </Badge>
-                  </td>
-                  <td className="px-2 py-2">
-                    <Badge tone={severityTone(incident.recommended_priority)}>
-                      {incident.recommended_priority ?? "UNKNOWN"}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function classifyRecommendation(
-  item: string,
-  summary: ExecutiveSummary["summary"],
-  index: number
-): { label: string; metric: string; tone: Tone } {
-  const text = item.toLowerCase();
-
-  if (text.includes("escalat") || summary.escalated_cases + summary.escalated_incidents > 0) {
-    return {
-      label: "Escalation",
-      metric: `${summary.escalated_cases + summary.escalated_incidents} active`,
-      tone: "danger",
-    };
-  }
-
-  if (text.includes("critical") || text.includes("high")) {
-    return {
-      label: "Risk",
-      metric: `${summary.high_or_critical_incidents} high/critical`,
-      tone: "warning",
-    };
-  }
-
-  if (text.includes("case")) {
-    return {
-      label: "Cases",
-      metric: `${summary.open_cases} open`,
-      tone: "primary",
-    };
-  }
-
-  if (text.includes("correlat")) {
-    return {
-      label: "Correlation",
-      metric: `${summary.correlated_incidents} linked`,
-      tone: "executive",
-    };
-  }
-
-  return {
-    label: index === 0 ? "Primary" : "Focus",
-    metric: `${summary.open_incidents} open incidents`,
-    tone: index === 0 ? "primary" : "neutral",
-  };
-}
-
-function BriefCell({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[11px] font-medium text-slate-500">
-        {label}
-      </div>
-      <div className="mt-1 break-words text-xs leading-5 text-slate-200">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function AssuranceRow({
+function ControlRow({
   title,
   value,
-  detail,
-  meta,
-  tone,
+  percent,
+  alert = false,
+  children,
 }: {
   title: string;
   value: string;
-  detail: string;
-  meta: string;
-  tone: Tone;
-}) {
-  return (
-    <div className="grid gap-2 px-2.5 py-2 md:grid-cols-[150px_72px_minmax(0,1fr)]">
-      <div title={title} className="truncate text-[11px] font-semibold text-slate-500">
-        {title}
-      </div>
-      <div className="flex md:justify-end">
-        <Badge tone={tone}>{value}</Badge>
-      </div>
-      <div className="min-w-0 text-xs text-slate-300">
-        <div className="truncate" title={detail}>
-          {detail}
-        </div>
-        <div className="truncate text-[12px] text-slate-500" title={meta}>
-          {meta}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Panel({
-  title,
-  description,
-  count,
-  icon,
-  children,
-}: {
-  title: string;
-  description?: string;
-  count?: number;
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <EnterprisePanel
-      title={
-        <span className="flex items-center gap-2">
-          {icon && <span className="text-cyan-300">{icon}</span>}
-          {title}
-        </span>
-      }
-      description={description}
-      actions={
-        typeof count === "number" ? (
-          <EnterpriseBadge tone="muted" size="compact">
-            {count}
-          </EnterpriseBadge>
-        ) : undefined
-      }
-      className="h-full bg-slate-900"
-    >
-      {children}
-    </EnterprisePanel>
-  );
-}
-
-function CompactField({
-  label,
-  value,
-}: {
-  label: string;
-  value: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[11px] font-medium text-slate-500">
-        {label}
-      </div>
-      <div className="mt-0.5 truncate text-xs font-semibold text-slate-200">
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function DenseList({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
+  percent: number | null;
+  alert?: boolean;
   children: ReactNode;
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
-        <h3 className="text-[11px] font-semibold text-slate-400">
-          {title}
-        </h3>
-        <span className="text-[11px] tabular-nums text-slate-500">{count}</span>
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-slate-300">{title}</span>
+        <span className={cx("font-semibold tabular-nums", alert ? "text-orange-300" : "text-slate-100")}>
+          {value}
+        </span>
       </div>
-      <div className="space-y-1.5">{children}</div>
+      {percent !== null && <Bar percent={percent} tone={alert ? "warning" : "primary"} className="mt-2" />}
+      <p className="mt-1.5 text-xs leading-5 text-slate-500">{children}</p>
     </div>
   );
 }
 
-function ConsoleRow({
-  title,
-  meta,
-  value,
-  tone,
-}: {
-  title: string;
-  meta: string;
-  value: string | number;
-  tone: Tone;
-}) {
+function Bar({ percent, tone, className }: { percent: number; tone: SocTone; className?: string }) {
+  const width = Math.min(Math.max(percent, 0), 100);
+
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5">
-      <div className="min-w-0">
-        <div className="truncate text-xs font-medium text-slate-200" title={title}>
-          {title}
+    <div aria-hidden="true" className={cx("h-1.5 rounded-full bg-slate-800", className)}>
+      <div
+        className={cx("h-1.5 rounded-full", SOC_TONE_CLASSES[tone].bar)}
+        style={{ width: `${width > 0 ? Math.max(width, 2) : 0}%` }}
+      />
+    </div>
+  );
+}
+
+function RiskSources({ data }: { data: ExecutiveSummary }) {
+  const { summary } = data;
+  const maxCount = Math.max(...data.top_hosts.map((host) => host.count), 1);
+  const patterns = data.top_correlation_types.filter((item) => item.correlation_type);
+
+  return (
+    <EnterpriseSection
+      title="Where the risk comes from"
+      description={`Average risk ${summary.average_risk_score}, highest ${summary.max_risk_score}. ${plural(summary.correlated_incidents, "incident")} of ${count(summary.total_incidents)} belong to a pattern.`}
+    >
+      <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <h3 className="mb-3 text-sm font-medium text-slate-300">Hosts</h3>
+          {data.top_hosts.length === 0 ? (
+            <p className="text-sm text-slate-500">No host data</p>
+          ) : (
+            <ul className="space-y-3">
+              {data.top_hosts.slice(0, 5).map((host) => (
+                <li key={host.agent ?? "unknown"}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <Link
+                      href={`/incidents?host=${encodeURIComponent(host.agent ?? "")}`}
+                      className="min-w-0 truncate font-mono text-[13px] text-slate-200 hover:text-cyan-300"
+                    >
+                      {host.agent ?? "unknown"}
+                    </Link>
+                    <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                      {count(host.count)} · max{" "}
+                      <span className={SOC_TONE_CLASSES[riskScoreTone(host.max_risk)].text}>{host.max_risk}</span>
+                    </span>
+                  </div>
+                  <Bar percent={(host.count / maxCount) * 100} tone="primary" className="mt-1.5" />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <div className="truncate text-[12px] text-slate-500">{meta}</div>
+        <Distribution
+          title="Incident priority"
+          rows={distribution(data.distributions.priority, severityTone)}
+        />
+        <Distribution
+          title="Incident status"
+          rows={distribution(data.distributions.incident_status, () => "primary")}
+        />
+        <div>
+          <h3 className="mb-3 text-sm font-medium text-slate-300">Patterns</h3>
+          {patterns.length === 0 ? (
+            <p className="text-sm text-slate-500">No patterns found</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {patterns.slice(0, 6).map((item) => (
+                <li key={item.correlation_type} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-slate-300">{humanizeLabel(item.correlation_type)}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-slate-500">{count(item.count)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
-      <Badge tone={tone}>{value}</Badge>
-    </div>
+    </EnterpriseSection>
   );
 }
 
-function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+function Distribution({ title, rows }: { title: string; rows: DistributionRow[] }) {
   return (
-    <EnterpriseBadge tone={tone} size="compact">
-      {children}
-    </EnterpriseBadge>
-  );
-}
-
-function EmptyState({ label }: { label: string }) {
-  return <EnterpriseEmptyState title={label} className="py-4" />;
-}
-
-function EmptyTable({ label }: { label: string }) {
-  return (
-    <div className="overflow-hidden rounded-md border border-slate-800">
-      <EnterpriseEmptyState title={label} className="bg-slate-950 py-6" />
+    <div>
+      <h3 className="mb-3 text-sm font-medium text-slate-300">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-500">No data</p>
+      ) : (
+        <ul className="space-y-3">
+          {rows.slice(0, 6).map((row) => (
+            <li key={row.label}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="text-slate-300">{row.label}</span>
+                <span className="text-xs tabular-nums text-slate-500">
+                  {count(row.value)} · {Math.round(row.share)}%
+                </span>
+              </div>
+              <Bar percent={row.share} tone={row.tone} className="mt-1.5" />
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

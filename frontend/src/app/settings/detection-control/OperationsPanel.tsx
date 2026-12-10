@@ -1,153 +1,69 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  Activity,
-  CalendarClock,
-  CheckCircle2,
-  Clock,
-  Eye,
-  FileSearch,
-  RefreshCw,
-  ShieldAlert,
-  Target,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch, type AuthUser } from "@/lib/auth";
 import {
-  EnterpriseBadge, EnterpriseButton, EnterpriseEmptyState, EnterpriseErrorState,
-  EnterpriseIconButton, EnterpriseMetricCard, EnterpriseMetricStrip, EnterpriseSearchInput,
-  EnterpriseSection, EnterpriseSelect, EnterpriseSkeleton,
+  EnterpriseButton,
+  EnterpriseEmptyState,
+  EnterpriseErrorState,
+  EnterpriseFilterBar,
+  EnterpriseQuickFilters,
+  EnterpriseSearchInput,
+  EnterpriseSelect,
+  EnterpriseSkeleton,
 } from "@/components/enterprise";
-import { SOC_CONTROL_CLASSES, statusTone } from "@/lib/semantic-styles";
+import { formatDateTime, relativeTime } from "@/lib/format";
+import { SOC_CONTROL_CLASSES, SOC_TABLE_CLASSES, cx } from "@/lib/semantic-styles";
+import ReviewDialog, {
+  type MatchPreviewResponse,
+  type MatchedEventsResponse,
+  type ReviewForm,
+} from "./ReviewDialog";
+import {
+  operationStateTone,
+  reviewTone,
+  scopeTone,
+  type OperationItem,
+  type OperationsListResponse,
+  type OperationsOverview,
+  type OperationsSummary,
+} from "./operations";
+import {
+  DiscardChangesDialog,
+  StatusText,
+  countLabel,
+  formatDay,
+  plainLabel,
+  readApiError,
+  type PanelAttention,
+} from "./shared";
 
 type OperationCategory = "noise" | "exceptions" | "rules";
 
-type OperationItem = {
-  id: string;
-  source: string;
-  native_id: string | number;
+const CATEGORY_OPTIONS: Array<{
+  id: OperationCategory;
+  label: string;
   type: string;
-  name: string;
-  description: string | null;
-  rule_key: string;
-  version_number: number | null;
-  state: string;
-  status: string;
-  enabled: boolean;
-  active: boolean;
-  scope: string;
-  scope_classification: string;
-  scope_reasons: string[];
-  matcher_kind: string;
-  matcher_value: string;
-  matcher_sha256: string | null;
-  matcher_length: number;
-  owner: string | null;
-  source_system: string | null;
-  business_reason: string | null;
-  risk_note: string | null;
-  expires_at: string | null;
-  validation_status: string | null;
-  validation_errors: Array<Record<string, unknown> | string>;
-  validation_warnings: Array<Record<string, unknown> | string>;
-  hit_count: number | null;
-  hit_count_source: string;
-  last_match_at: string | null;
-  config_domain: string;
-  affected_services: string[];
-  restart_recommended: boolean;
-  review_status: string;
-  review_due: boolean;
-  expired: boolean;
-  reviewed_at: string | null;
-  reviewed_by: string | null;
-  review_notes: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  metadata: Record<string, unknown>;
-};
-
-type OperationsSummary = {
-  total: number;
-  active: number;
-  inactive: number;
-  review_due: number;
-  expired: number;
-  validation_failed: number;
-  scope: Record<string, number>;
-  types: Record<string, number>;
-  statuses: Record<string, number>;
-  stored_hit_count: number;
-  last_match_at: string | null;
-  affected_services: string[];
-};
-
-type OperationsOverview = {
-  summary: OperationsSummary;
-  active_summary: OperationsSummary;
-  top_review_items: OperationItem[];
-  rbac: {
-    role: string | null;
-    can_preview: boolean;
-    can_review: boolean;
-    can_admin: boolean;
-  };
-  generated_at: string;
-};
-
-type OperationsListResponse = {
-  items: OperationItem[];
-  summary: OperationsSummary;
-  available_filters: {
-    status: string[];
-    scope_classification: string[];
-    review_status: string[];
-  };
-  generated_at: string;
-};
-
-type OperationEventMatch = {
-  source_table: string;
-  id: number;
-  source: string | null;
-  timestamp: string | null;
-  agent: string | null;
-  rule_id: string | null;
-  rule_description: string | null;
-  level: number | null;
-  severity_bucket?: string | null;
-  risk_score?: number | null;
-  event_count: number | null;
-  payload_preview: string;
-};
-
-type MatchedEventsResponse = {
-  item: OperationItem;
-  matches: OperationEventMatch[];
-  observed_count: number;
-  scan_limit: number;
-  count_source: string;
-  generated_at: string;
-};
-
-type MatchPreviewResponse = {
-  preview: {
-    scope_classification: {
-      classification: string;
-      reasons: string[];
-    };
-    observed_count: number;
-    scan_limit: number;
-    count_source: string;
-  };
-  matches: OperationEventMatch[];
-  generated_at: string;
-};
-
-const CATEGORY_OPTIONS: Array<{ key: OperationCategory; label: string; endpoint: string }> = [
-  { key: "noise", label: "Noise Suppression", endpoint: "/detection-control/operations/noise-suppression" },
-  { key: "exceptions", label: "Exceptions", endpoint: "/detection-control/operations/exceptions" },
-  { key: "rules", label: "Rules", endpoint: "/detection-control/operations/rules" },
+  endpoint: string;
+}> = [
+  {
+    id: "noise",
+    label: "Noise suppression",
+    type: "NOISE_SUPPRESSION",
+    endpoint: "/detection-control/operations/noise-suppression",
+  },
+  {
+    id: "exceptions",
+    label: "Exceptions",
+    type: "EXCEPTION",
+    endpoint: "/detection-control/operations/exceptions",
+  },
+  {
+    id: "rules",
+    label: "Rules",
+    type: "DETECTION_RULE",
+    endpoint: "/detection-control/operations/rules",
+  },
 ];
 
 const STATUS_FILTERS = ["all", "active", "inactive", "failed_validation", "review_due", "expired"];
@@ -155,44 +71,23 @@ const SCOPE_FILTERS = ["all", "narrow", "moderate", "broad", "dangerously_broad"
 const REVIEW_FILTERS = ["all", "not_reviewed", "review_due", "reviewed", "needs_follow_up", "expired"];
 
 function endpointForCategory(category: OperationCategory) {
-  return CATEGORY_OPTIONS.find((item) => item.key === category)?.endpoint || CATEGORY_OPTIONS[0].endpoint;
+  return CATEGORY_OPTIONS.find((item) => item.id === category)?.endpoint || CATEGORY_OPTIONS[0].endpoint;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
-
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Europe/Zurich",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
+function reviewFormFor(item: OperationItem): ReviewForm {
+  return {
+    date: item.expires_at ? item.expires_at.slice(0, 10) : "",
+    notes: item.review_notes || "",
+    status: item.review_status === "needs_follow_up" ? "needs_follow_up" : "reviewed",
+  };
 }
 
-function toneForScope(scope: string) {
-  if (scope === "narrow") return "low";
-  if (scope === "moderate") return "primary";
-  if (scope === "broad") return "medium";
-  if (scope === "dangerously_broad") return "danger";
-  return "neutral";
-}
-
-function toneForReview(status: string) {
-  if (status === "reviewed") return "success";
-  if (status === "expired") return "danger";
-  if (["review_due", "needs_follow_up", "risk_accepted"].includes(status)) return "warning";
-  return "neutral";
-}
-
-function toneForState(state: string) {
-  return state.toUpperCase() === "FAILED_VALIDATION" ? "danger" : statusTone(state);
+function filterOptions(values: string[]) {
+  return values.map((value) => ({ value, label: value === "all" ? "Any" : plainLabel(value) }));
 }
 
 async function fetchOverview(): Promise<OperationsOverview> {
@@ -235,7 +130,20 @@ async function fetchMatches(itemId: string): Promise<MatchedEventsResponse> {
   return (await response.json()) as MatchedEventsResponse;
 }
 
-export default function OperationsPanel({ currentUser }: { currentUser: AuthUser | null }) {
+/** Periodic review of what hides or changes alerts: suppressions, exceptions and rules. */
+export default function OperationsPanel({
+  active,
+  currentUser,
+  refreshToken,
+  onAttentionChange,
+}: {
+  /** False while another tab is open: the panel keeps its state but shows no dialog. */
+  active: boolean;
+  currentUser: AuthUser | null;
+  /** Changes when the page asks every panel to load again. */
+  refreshToken: number;
+  onAttentionChange: (attention: PanelAttention) => void;
+}) {
   const [overview, setOverview] = useState<OperationsOverview | null>(null);
   const [data, setData] = useState<OperationsListResponse | null>(null);
   const [category, setCategory] = useState<OperationCategory>("noise");
@@ -247,10 +155,11 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
   const [matches, setMatches] = useState<MatchedEventsResponse | null>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [preview, setPreview] = useState<MatchPreviewResponse | null>(null);
-  const [reviewDate, setReviewDate] = useState("");
-  const [reviewNotes, setReviewNotes] = useState("");
-  const [reviewStatus, setReviewStatus] = useState("reviewed");
+  const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
+  const [reviewBaseline, setReviewBaseline] = useState<ReviewForm | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [actionRunning, setActionRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -284,11 +193,12 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
       ]);
       setOverview(overviewResult);
       setData(itemsResult);
-      setSelectedItem((current) => {
-        if (!current) return current;
-        return itemsResult.items.find((item) => item.id === current.id) || null;
-      });
+      setLoadFailed(false);
+      setSelectedItem((current) =>
+        current ? itemsResult.items.find((item) => item.id === current.id) ?? current : current
+      );
     } catch (err) {
+      setLoadFailed(true);
       setError(err instanceof Error ? err.message : "Unable to load operations data");
     } finally {
       setLoading(false);
@@ -301,7 +211,7 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, refreshToken]);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,21 +235,74 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
     };
   }, [selectedItem]);
 
+  const clearFilters = useCallback(() => {
+    setStatusFilter("all");
+    setScopeFilter("all");
+    setReviewFilter("all");
+    setSearch("");
+  }, []);
+
+  useEffect(() => {
+    const due = overview?.summary.review_due ?? 0;
+    const expired = overview?.summary.expired ?? 0;
+    const firstDueType = overview?.top_review_items[0]?.type;
+
+    onAttentionChange({
+      status: loadFailed ? "error" : overview ? "ready" : "loading",
+      items:
+        due > 0
+          ? [
+              {
+                id: "review-due",
+                label: `${countLabel(due, "control")} due for review${expired > 0 ? ` (${expired} expired)` : ""}`,
+                tone: "warning",
+                onOpen: () => {
+                  clearFilters();
+                  setStatusFilter("review_due");
+                  setCategory(
+                    (current) =>
+                      CATEGORY_OPTIONS.find((item) => item.type === firstDueType)?.id ?? current
+                  );
+                },
+              },
+            ]
+          : [],
+    });
+  }, [clearFilters, loadFailed, onAttentionChange, overview]);
+
+  function openItem(item: OperationItem) {
+    const form = reviewFormFor(item);
+
+    setError(null);
+    setMessage(null);
+    setSelectedItem(item);
+    setMatches(null);
+    setPreview(null);
+    setReviewForm(form);
+    setReviewBaseline(form);
+    setConfirmDiscard(false);
+  }
+
+  function closeItem() {
+    setError(null);
+    setMessage(null);
+    setSelectedItem(null);
+    setMatches(null);
+    setPreview(null);
+    setReviewForm(null);
+    setReviewBaseline(null);
+    setConfirmDiscard(false);
+  }
+
   async function runPreview(item: OperationItem) {
     if (!canPreview) return;
 
-    if (selectedItem?.id !== item.id) {
-      setSelectedItem(item);
-      setMatches(null);
-      setReviewDate(item.expires_at ? item.expires_at.slice(0, 10) : "");
-      setReviewNotes(item.review_notes || "");
-      setReviewStatus(item.review_status === "needs_follow_up" ? "needs_follow_up" : "reviewed");
-    }
     const content = isRecord(item.metadata?.content_json) ? item.metadata.content_json : item.metadata;
 
     try {
       setActionRunning(true);
       setError(null);
+      setMessage(null);
       setPreview(null);
       const response = await authFetch("/detection-control/operations/match-preview", {
         method: "POST",
@@ -357,8 +320,7 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
       });
 
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.detail || `API returned ${response.status}`));
+        throw new Error(await readApiError(response));
       }
 
       setPreview((await response.json()) as MatchPreviewResponse);
@@ -371,7 +333,7 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
   }
 
   async function markReviewed() {
-    if (!selectedItem || !canReview) return;
+    if (!selectedItem || !reviewForm || !canReview) return;
 
     try {
       setActionRunning(true);
@@ -383,20 +345,23 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            review_status: reviewStatus,
-            review_notes: reviewNotes,
+            review_status: reviewForm.status,
+            review_notes: reviewForm.notes,
           }),
         }
       );
 
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.detail || `API returned ${response.status}`));
+        throw new Error(await readApiError(response));
       }
 
       const result = (await response.json()) as { item: OperationItem };
       setSelectedItem(result.item);
-      setMessage("Review status updated.");
+      // The date was not part of this request: it is still unsaved if it was changed.
+      setReviewBaseline((current) =>
+        current ? { ...reviewForm, date: current.date } : reviewForm
+      );
+      setMessage("Review saved.");
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to mark item reviewed");
@@ -406,7 +371,7 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
   }
 
   async function extendReview() {
-    if (!selectedItem || !canReview || !reviewDate) return;
+    if (!selectedItem || !reviewForm || !canReview || !reviewForm.date) return;
 
     try {
       setActionRunning(true);
@@ -418,20 +383,22 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            expires_at: reviewDate,
-            reason: reviewNotes,
+            expires_at: reviewForm.date,
+            reason: reviewForm.notes,
           }),
         }
       );
 
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.detail || `API returned ${response.status}`));
+        throw new Error(await readApiError(response));
       }
 
       const result = (await response.json()) as { item: OperationItem };
       setSelectedItem(result.item);
-      setMessage("Review date extended.");
+      setReviewBaseline((current) =>
+        current ? { ...reviewForm, status: current.status } : reviewForm
+      );
+      setMessage("Expiry date extended.");
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to extend review");
@@ -441,486 +408,232 @@ export default function OperationsPanel({ currentUser }: { currentUser: AuthUser
   }
 
   const items = data?.items ?? [];
-  const currentSummary = data?.summary;
-  const broadCount =
-    (overview?.summary.scope.broad ?? 0) + (overview?.summary.scope.dangerously_broad ?? 0);
+  const dirty = JSON.stringify(reviewForm) !== JSON.stringify(reviewBaseline);
 
   return (
-    <EnterpriseSection className="!border-0 !bg-transparent !px-0 !shadow-none">
-      <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-100">
-            Exceptions and Noise Operations
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Operational review for active detections, suppressions, exception scope and match evidence.
-          </p>
-        </div>
-
-        <EnterpriseButton
-          size="xs"
-          tone="secondary"
-          type="button"
-          onClick={loadData}
-          disabled={loading || actionRunning}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </EnterpriseButton>
-      </div>
-
-      {error && (
-        <EnterpriseErrorState className="mb-3" title="Operations request failed" message={error} />
+    <div className="space-y-4">
+      {error && !selectedItem && (
+        <EnterpriseErrorState title="The controls could not be loaded" message={error} onRetry={loadData} />
       )}
 
-      {message && (
-        <div role="status" className="mb-3 rounded-sm border border-emerald-800 bg-emerald-950/60 p-3 text-xs text-emerald-200">
-          {message}
+      {overview && overview.summary.total === 0 ? (
+        <div className={SOC_CONTROL_CLASSES.section}>
+          <EnterpriseEmptyState
+            title="Nothing to review"
+            description="Suppressions, exceptions and rules that are managed in the SOC are listed here, so that nobody forgets why an alert is hidden."
+          />
         </div>
+      ) : (
+        <>
+          <EnterpriseQuickFilters
+            label="Type of control"
+            items={CATEGORY_OPTIONS.map((option) => ({
+              id: option.id,
+              label: option.label,
+              count: overview ? overview.summary.types[option.type] ?? 0 : null,
+            }))}
+            value={category}
+            onChange={setCategory}
+          />
+
+          <EnterpriseFilterBar label="Filter controls">
+            <EnterpriseSearchInput
+              label="Search controls"
+              hideLabel
+              value={search}
+              onChange={setSearch}
+              onClear={() => setSearch("")}
+              placeholder="Search name, owner, scope, reason..."
+              containerClassName="min-w-[16rem] flex-1"
+            />
+            <EnterpriseSelect
+              variant="inline"
+              label="Status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={filterOptions(STATUS_FILTERS)}
+            />
+            <EnterpriseSelect
+              variant="inline"
+              label="Scope"
+              value={scopeFilter}
+              onChange={setScopeFilter}
+              options={filterOptions(SCOPE_FILTERS)}
+            />
+            <EnterpriseSelect
+              variant="inline"
+              label="Review"
+              value={reviewFilter}
+              onChange={setReviewFilter}
+              options={filterOptions(REVIEW_FILTERS)}
+            />
+          </EnterpriseFilterBar>
+
+          {!data ? (
+            loading && <EnterpriseSkeleton label="Loading controls" rows={4} />
+          ) : items.length === 0 ? (
+            <div className={SOC_CONTROL_CLASSES.section}>
+              <EnterpriseEmptyState
+                title={
+                  queryString === "limit=200"
+                    ? "No controls of this type"
+                    : "No controls match these filters"
+                }
+                action={
+                  queryString === "limit=200" ? undefined : (
+                    <EnterpriseButton size="xs" onClick={clearFilters}>
+                      Clear filters
+                    </EnterpriseButton>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <div className={cx(SOC_CONTROL_CLASSES.section, "overflow-hidden")} aria-busy={loading}>
+              <OperationsTable items={items} canReview={Boolean(canReview)} onOpen={openItem} />
+              <p className="border-t border-slate-800 px-3 py-2.5 text-xs text-slate-500">
+                {summaryLine(data.summary)}
+              </p>
+            </div>
+          )}
+        </>
       )}
 
-      <EnterpriseMetricStrip className="mb-3 lg:!grid-cols-3 2xl:!grid-cols-5">
-        <OperationMetric
-          label="Active Controls"
-          value={overview?.summary.active ?? 0}
-          detail={`${overview?.summary.inactive ?? 0} inactive`}
-          icon={<Activity className="h-3.5 w-3.5" />}
-        />
-        <OperationMetric
-          label="Review Due"
-          value={overview?.summary.review_due ?? 0}
-          detail={`${overview?.summary.expired ?? 0} expired`}
-          icon={<CalendarClock className="h-3.5 w-3.5" />}
-        />
-        <OperationMetric
-          label="Broad Scope"
-          value={broadCount}
-          detail={`${overview?.summary.scope.dangerously_broad ?? 0} dangerous`}
-          icon={<ShieldAlert className="h-3.5 w-3.5" />}
-        />
-        <OperationMetric
-          label="Stored Hits"
-          value={overview?.summary.stored_hit_count ?? 0}
-          detail="Lifecycle counters"
-          icon={<Target className="h-3.5 w-3.5" />}
-        />
-        <OperationMetric
-          label="Last Match"
-          value={overview?.summary.last_match_at ? formatDate(overview.summary.last_match_at) : "-"}
-          detail={overview?.summary.affected_services.join(", ") || "No restart flag"}
-          icon={<Clock className="h-3.5 w-3.5" />}
-        />
-      </EnterpriseMetricStrip>
-
-      <div className="mb-3 grid gap-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="flex flex-wrap gap-1.5">
-          {CATEGORY_OPTIONS.map((item) => (
-            <EnterpriseButton
-              size="xs"
-              tone={category === item.key ? "primary" : "secondary"}
-              ariaPressed={category === item.key}
-              key={item.key}
-              type="button"
-              onClick={() => {
-                setCategory(item.key);
-                setSelectedItem(null);
-                setMatches(null);
-                setPreview(null);
-              }}
-            >
-              {item.label}
-            </EnterpriseButton>
-          ))}
-        </div>
-
-        <div className="grid gap-2 sm:grid-cols-3 2xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.4fr)]">
-          <FilterSelect label="Status" value={statusFilter} options={STATUS_FILTERS} onChange={setStatusFilter} />
-          <FilterSelect label="Scope" value={scopeFilter} options={SCOPE_FILTERS} onChange={setScopeFilter} />
-          <FilterSelect label="Review" value={reviewFilter} options={REVIEW_FILTERS} onChange={setReviewFilter} />
-          <EnterpriseSearchInput label="Search operations" value={search} onChange={setSearch}
-            onClear={() => setSearch("")} placeholder="Search operations..." />
-        </div>
-      </div>
-
-      <div className="grid gap-3 2xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,0.55fr)]">
-        <div className="min-w-0">
-          <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
-            <span>{loading ? "Loading operations..." : `${items.length} entries`}</span>
-            <span>
-              Active in view: {currentSummary?.active ?? 0} / Review due: {currentSummary?.review_due ?? 0}
-            </span>
-          </div>
-          {loading && !data ? <EnterpriseSkeleton label="Loading operations" rows={4} /> : <OperationsTable
-            items={items}
-            selectedId={selectedItem?.id ?? null}
-            onPreview={runPreview}
-            onSelect={(item) => {
-              setSelectedItem(item);
-              setMatches(null);
-              setPreview(null);
-              setReviewDate(item.expires_at ? item.expires_at.slice(0, 10) : "");
-              setReviewNotes(item.review_notes || "");
-              setReviewStatus(item.review_status === "needs_follow_up" ? "needs_follow_up" : "reviewed");
-            }}
-            canPreview={Boolean(canPreview)}
-            running={actionRunning}
-          />}
-        </div>
-
-        <OperationDetail
+      {active && selectedItem && reviewForm && (
+        <ReviewDialog
           canPreview={Boolean(canPreview)}
           canReview={Boolean(canReview)}
+          error={error}
+          form={reviewForm}
           item={selectedItem}
-          matches={matches?.item.id === selectedItem?.id ? matches : null}
-          preview={previewItemId === selectedItem?.id ? preview : null}
-          reviewDate={reviewDate}
-          reviewNotes={reviewNotes}
-          reviewStatus={reviewStatus}
+          matches={matches?.item.id === selectedItem.id ? matches : null}
+          message={message}
+          preview={previewItemId === selectedItem.id ? preview : null}
           running={actionRunning}
+          onChange={setReviewForm}
+          onClose={() => { if (dirty) setConfirmDiscard(true); else closeItem(); }}
           onExtendReview={extendReview}
           onMarkReviewed={markReviewed}
-          onPreview={runPreview}
-          onReviewDateChange={setReviewDate}
-          onReviewNotesChange={setReviewNotes}
-          onReviewStatusChange={setReviewStatus}
+          onPreview={() => void runPreview(selectedItem)}
         />
-      </div>
-    </EnterpriseSection>
-  );
-}
+      )}
 
-function OperationMetric({
-  detail,
-  icon,
-  label,
-  value,
-}: {
-  detail: string;
-  icon: ReactNode;
-  label: string;
-  value: ReactNode;
-}) {
-  return <EnterpriseMetricCard title={label} value={value} subtitle={detail} icon={icon} stacked />;
-}
-
-function FilterSelect({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  options: string[];
-  value: string;
-}) {
-  return <EnterpriseSelect label={label} value={value} onChange={onChange} options={options.map((option) => ({ value: option, label: option.replaceAll("_", " ") }))} />;
-}
-
-function OperationsTable({
-  canPreview,
-  items,
-  onPreview,
-  onSelect,
-  running,
-  selectedId,
-}: {
-  canPreview: boolean;
-  items: OperationItem[];
-  onPreview: (item: OperationItem) => void;
-  onSelect: (item: OperationItem) => void;
-  running: boolean;
-  selectedId: string | null;
-}) {
-  if (items.length === 0) {
-    return (
-      <EnterpriseEmptyState title="No operational entries match the selected filters." />
-    );
-  }
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-slate-800">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] divide-y divide-slate-800 text-left text-xs">
-          <thead className="bg-slate-950 text-[12px] text-slate-500">
-            <tr>
-              <th className="px-3 py-2">Entry</th>
-              <th className="px-3 py-2">State</th>
-              <th className="px-3 py-2">Scope Risk</th>
-              <th className="px-3 py-2">Review</th>
-              <th className="px-3 py-2">Hits</th>
-              <th className="px-3 py-2">Last Match</th>
-              <th className="px-3 py-2">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 bg-slate-900">
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                className={`align-top hover:bg-slate-800/40 ${
-                  selectedId === item.id ? "bg-cyan-950/20" : ""
-                }`}
-              >
-                <td className="max-w-sm px-3 py-2">
-                  <EnterpriseButton
-                    size="xs"
-                    tone="ghost"
-                    className="!h-auto !justify-start !border-0 !p-0 !text-left !shadow-none"
-                    type="button"
-                    onClick={() => onSelect(item)}
-                  >
-                    {item.name}
-                  </EnterpriseButton>
-                  <div className="mt-1 truncate text-[12px] text-slate-500">
-                    {item.type.replaceAll("_", " ")} / {item.rule_key}
-                  </div>
-                  <div className="mt-1 truncate text-[12px] text-slate-600">
-                    {item.owner || "-"} / {item.source_system || item.source}
-                  </div>
-                </td>
-                <td className="px-3 py-2">
-                  <EnterpriseBadge tone={toneForState(item.state)} size="compact">{item.state.replaceAll("_", " ")}</EnterpriseBadge>
-                  {!item.enabled && (
-                    <div className="mt-1 text-[12px] text-slate-500">disabled</div>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <EnterpriseBadge tone={toneForScope(item.scope_classification)} size="compact">{item.scope_classification.replaceAll("_", " ")}</EnterpriseBadge>
-                  <div className="mt-1 max-w-[220px] truncate text-[12px] text-slate-500" title={item.scope}>
-                    {item.scope || "-"}
-                  </div>
-                </td>
-                <td className="px-3 py-2">
-                  <EnterpriseBadge tone={toneForReview(item.review_status)} size="compact">{item.review_status.replaceAll("_", " ")}</EnterpriseBadge>
-                  <div className="mt-1 text-[12px] text-slate-500">
-                    expires {formatDate(item.expires_at)}
-                  </div>
-                </td>
-                <td className="px-3 py-2 text-slate-300">
-                  {item.hit_count ?? "-"}
-                  <div className="mt-1 text-[12px] text-slate-500">
-                    {item.hit_count_source.replaceAll("_", " ")}
-                  </div>
-                </td>
-                <td className="px-3 py-2 text-slate-300">
-                  {formatDate(item.last_match_at)}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex min-w-[120px] flex-wrap gap-1.5">
-                    <IconButton label="View details" disabled={false} onClick={() => onSelect(item)}>
-                      <Eye className="h-3.5 w-3.5" />
-                    </IconButton>
-                    {canPreview && (
-                      <IconButton label="Run match preview" disabled={running} onClick={() => onPreview(item)}>
-                        <FileSearch className="h-3.5 w-3.5" />
-                      </IconButton>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DiscardChangesDialog
+        open={active && Boolean(selectedItem) && confirmDiscard}
+        onKeep={() => setConfirmDiscard(false)}
+        onDiscard={closeItem}
+      />
     </div>
   );
 }
 
-function IconButton({
-  children, disabled, label, onClick,
-}: {
-  children: ReactNode;
-  disabled: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return <EnterpriseIconButton icon={children} label={label} disabled={disabled} onClick={onClick} size="xs" />;
+function summaryLine(summary: OperationsSummary) {
+  const broad = (summary.scope.broad ?? 0) + (summary.scope.dangerously_broad ?? 0);
+
+  return [
+    `${summary.active} active, ${summary.inactive} inactive`,
+    `${summary.review_due} due for review`,
+    broad > 0 ? `${broad} with a broad scope` : null,
+    `${countLabel(summary.stored_hit_count, "recorded match", "recorded matches")}`,
+    summary.last_match_at ? `last ${relativeTime(summary.last_match_at)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-function OperationDetail({
-  canPreview,
+function OperationsTable({
   canReview,
-  item,
-  matches,
-  onExtendReview,
-  onMarkReviewed,
-  onPreview,
-  onReviewDateChange,
-  onReviewNotesChange,
-  onReviewStatusChange,
-  preview,
-  reviewDate,
-  reviewNotes,
-  reviewStatus,
-  running,
+  items,
+  onOpen,
 }: {
-  canPreview: boolean;
   canReview: boolean;
-  item: OperationItem | null;
-  matches: MatchedEventsResponse | null;
-  onExtendReview: () => void;
-  onMarkReviewed: () => void;
-  onPreview: (item: OperationItem) => void;
-  onReviewDateChange: (value: string) => void;
-  onReviewNotesChange: (value: string) => void;
-  onReviewStatusChange: (value: string) => void;
-  preview: MatchPreviewResponse | null;
-  reviewDate: string;
-  reviewNotes: string;
-  reviewStatus: string;
-  running: boolean;
+  items: OperationItem[];
+  onOpen: (item: OperationItem) => void;
 }) {
-  if (!item) {
-    return (
-      <section aria-label="Operation inspection" className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-xs text-slate-500">
-        Select an operational entry to inspect scope, review state and recent event matches.
-      </section>
-    );
-  }
-
-  const displayedMatches = preview?.matches || matches?.matches || [];
-  const observedCount = preview?.preview.observed_count ?? matches?.observed_count;
-  const countSource = preview?.preview.count_source ?? matches?.count_source;
-
   return (
-    <section aria-label="Operation inspection" className="min-w-0 rounded-lg border border-slate-800 bg-slate-950 p-3">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-slate-100">{item.name}</h3>
-          <div className="mt-1 truncate text-xs text-slate-500">
-            {item.type.replaceAll("_", " ")} / {item.source}
-          </div>
-        </div>
-        <EnterpriseButton
-          size="xs"
-          tone="secondary"
-          type="button"
-          onClick={() => onPreview(item)}
-          disabled={!canPreview || running}
-          title={!canPreview ? "ADMIN or ANALYST role required" : undefined}
-        >
-          <FileSearch className="h-3.5 w-3.5" />
-          Preview
-        </EnterpriseButton>
-      </div>
-
-      <div className="grid gap-2 text-xs">
-        <InfoRow label="State" value={item.state.replaceAll("_", " ")} />
-        <InfoRow label="Scope" value={item.scope || "-"} />
-        <InfoRow label="Scope risk" value={item.scope_classification.replaceAll("_", " ")} />
-        <InfoRow label="Review" value={item.review_status.replaceAll("_", " ")} />
-        <InfoRow label="Expires" value={formatDate(item.expires_at)} />
-        <InfoRow label="Validation" value={item.validation_status || "-"} />
-        <InfoRow label="Services" value={item.affected_services.join(", ") || "-"} />
-      </div>
-
-      {item.scope_reasons.length > 0 && (
-        <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2 text-[12px] text-slate-500">
-          {item.scope_reasons.join(" / ")}
-        </div>
-      )}
-
-      <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2">
-        <div className="mb-2 text-xs font-medium text-slate-500">
-          Review Workflow
-        </div>
-        <div className="grid gap-2">
-          <select
-            aria-label="Review status"
-            value={reviewStatus}
-            onChange={(event) => onReviewStatusChange(event.target.value)}
-            disabled={!canReview || running}
-            className={`h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 ${SOC_CONTROL_CLASSES.focus}`}
-          >
-            <option value="reviewed">reviewed</option>
-            <option value="needs_follow_up">needs follow up</option>
-            <option value="risk_accepted">risk accepted</option>
-          </select>
-          <input
-            type="date"
-            aria-label="Review expiration date"
-            value={reviewDate}
-            onChange={(event) => onReviewDateChange(event.target.value)}
-            disabled={!canReview || running}
-            className={`h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 ${SOC_CONTROL_CLASSES.focus}`}
-          />
-          <textarea
-            aria-label="Review notes / extension reason"
-            value={reviewNotes}
-            onChange={(event) => onReviewNotesChange(event.target.value)}
-            disabled={!canReview || running}
-            rows={3}
-            className={`w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 ${SOC_CONTROL_CLASSES.focus}`}
-            placeholder="Review notes"
-          />
-          <div className="flex flex-wrap gap-1.5">
-            <EnterpriseButton
-              size="xs"
-              tone="primary"
-              type="button"
-              onClick={onMarkReviewed}
-              disabled={!canReview || running}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Mark
-            </EnterpriseButton>
-            <EnterpriseButton
-              size="xs"
-              tone="primary"
-              type="button"
-              onClick={onExtendReview}
-              disabled={!canReview || running || !reviewDate}
-            >
-              <CalendarClock className="h-3.5 w-3.5" />
-              Extend
-            </EnterpriseButton>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="text-xs font-medium text-slate-500">
-            {preview ? "Preview / expected matches" : "Match Evidence"}
-          </div>
-          <div className="text-[12px] text-slate-500">
-            {observedCount ?? "-"} observed / {countSource?.replaceAll("_", " ") || "not run"}
-          </div>
-        </div>
-
-        {displayedMatches.length === 0 ? (
-          <div className="text-xs text-slate-500">{matches || preview ? "No recent matches in the current scan window." : "Match evidence unavailable or loading."}</div>
-        ) : (
-          <div className="max-h-72 overflow-auto rounded-md border border-slate-800 bg-slate-950">
-            {displayedMatches.map((match) => (
-              <div key={`${match.source_table}-${match.id}`} className="border-b border-slate-800 px-2 py-2 text-xs last:border-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-slate-200">{match.source_table}</span>
-                  <span className="text-slate-500">#{match.id}</span>
-                  <span className="text-slate-600">{formatDate(match.timestamp)}</span>
-                </div>
-                <div className="mt-1 text-[12px] text-slate-500">
-                  {match.agent || "-"} / {match.rule_id || "-"} / level {match.level ?? "-"}
-                </div>
-                {match.payload_preview && (
-                  <div className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-600">
-                    {match.payload_preview}
-                  </div>
+    <div className="relative overflow-x-auto">
+      <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[960px]")}>
+        <colgroup>
+          <col className="w-[30%]" />
+          <col className="w-[14%]" />
+          <col className="w-[18%]" />
+          <col className="w-[17%]" />
+          <col className="w-[12%]" />
+          <col className="w-[9%]" />
+        </colgroup>
+        <thead className={SOC_TABLE_CLASSES.head}>
+          <tr>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Control</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>State</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Scope</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Review</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>Matches</th>
+            <th scope="col" className={SOC_TABLE_CLASSES.headCell}>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className={SOC_TABLE_CLASSES.body}>
+          {items.map((item) => (
+            <tr key={item.id} className={SOC_TABLE_CLASSES.row}>
+              <td className={SOC_TABLE_CLASSES.cell}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(item)}
+                  className={cx(
+                    "line-clamp-2 max-w-full break-words rounded-sm text-left font-medium text-slate-100 hover:text-cyan-300",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  {item.name}
+                </button>
+                <span className={cx(SOC_TABLE_CLASSES.secondary, "truncate")} title={item.rule_key}>
+                  {plainLabel(item.source_system || item.source)} · {item.owner || "no owner"}
+                </span>
+              </td>
+              <td className={SOC_TABLE_CLASSES.cell}>
+                <StatusText tone={operationStateTone(item.state)}>{plainLabel(item.state)}</StatusText>
+                {!item.enabled && item.state !== "DISABLED" && (
+                  <span className={cx(SOC_TABLE_CLASSES.secondary, "pl-4")}>Disabled</span>
                 )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2">
-      <span className="text-slate-500">{label}</span>
-      <span className="min-w-0 break-words text-slate-200">{value}</span>
+              </td>
+              <td className={SOC_TABLE_CLASSES.cell}>
+                <StatusText tone={scopeTone(item.scope_classification)}>
+                  {plainLabel(item.scope_classification)}
+                </StatusText>
+                <span className={cx(SOC_TABLE_CLASSES.secondary, "truncate pl-4")} title={item.scope}>
+                  {item.scope || "-"}
+                </span>
+              </td>
+              <td className={SOC_TABLE_CLASSES.cell}>
+                <StatusText tone={reviewTone(item.review_status)}>{plainLabel(item.review_status)}</StatusText>
+                <span className={cx(SOC_TABLE_CLASSES.secondary, "pl-4")}>
+                  {item.expires_at
+                    ? `${item.expired ? "Since" : "Expires"} ${formatDay(item.expires_at)}`
+                    : "No expiry date"}
+                </span>
+              </td>
+              <td className={SOC_TABLE_CLASSES.cell}>
+                {item.hit_count ?? <span className="text-slate-500">Not counted</span>}
+                {item.last_match_at && (
+                  <span className={SOC_TABLE_CLASSES.secondary} title={formatDateTime(item.last_match_at)}>
+                    {relativeTime(item.last_match_at)}
+                  </span>
+                )}
+              </td>
+              <td className={cx(SOC_TABLE_CLASSES.cell, "text-right")}>
+                <EnterpriseButton
+                  size="xs"
+                  onClick={() => onOpen(item)}
+                  ariaLabel={`${canReview ? "Review" : "Details of"} ${item.name}`}
+                >
+                  {canReview ? "Review" : "Details"}
+                </EnterpriseButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

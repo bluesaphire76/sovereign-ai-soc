@@ -80,7 +80,7 @@ export default function EnterpriseButton({
   "aria-controls": ariaControls,
 }: EnterpriseButtonProps) {
   const classes = cx(
-    "inline-flex items-center justify-center gap-2 rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-40",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-40",
     SOC_CONTROL_CLASSES.focus,
     ENTERPRISE_BUTTON_TONE_CLASSES[tone],
     sizeClasses[size],

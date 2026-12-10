@@ -80,10 +80,10 @@ const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
       { href: "/detection-quality", label: "Quality", match: "prefix", keywords: "synthetic tests coverage" },
       {
         href: "/settings/detection-control",
-        label: "Control plane",
+        label: "Control",
         match: "prefix",
         roles: ALL_STANDARD_ROLES,
-        keywords: "rules suppressions exceptions inventory",
+        keywords: "control plane rules suppressions exceptions inventory versions restart",
       },
     ],
   },

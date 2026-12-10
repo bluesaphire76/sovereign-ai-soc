@@ -1,348 +1,167 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Activity,
-  CheckCircle2,
-  Cpu,
-  ExternalLink,
-  RefreshCw,
-  Save,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
-import { authFetch, fetchCurrentUser, type AuthUser } from "@/lib/auth";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
-  EnterpriseBadge,
-  EnterpriseBreadcrumbs,
   EnterpriseButton,
+  EnterpriseConfirmationDialog,
+  EnterpriseDisclosure,
   EnterpriseErrorState,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseIconButton,
+  EnterpriseModal,
   EnterprisePageHeader,
-  EnterprisePanel,
   EnterpriseSection,
+  EnterpriseSkeleton,
 } from "@/components/enterprise";
+import { authFetch, fetchCurrentUser, type AuthUser } from "@/lib/auth";
+import { humanizeLabel } from "@/lib/format";
+import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
+import ProviderEditDialog, { type ProviderDraft } from "./ProviderEditDialog";
+import ProviderTable, { StatusDot } from "./ProviderTable";
+import RegistryDialog, { type RegistryDraft } from "./RegistryDialog";
+import TechnicalDetails from "./TechnicalDetails";
+import {
+  apiErrorMessage,
+  csvToList,
+  displayUrl,
+  externalReceivers,
+  gatewayHealth,
+  inUseStatus,
+  providerInUse,
+  standbyStatus,
+  type HealthResponse,
+  type LocalProfilesResponse,
+  type ProviderConfig,
+  type ProviderTestResult,
+  type ProvidersResponse,
+} from "./provider-model";
 
-type ProviderConfig = {
-  key: string;
-  type: string;
-  display_name: string;
-  enabled: boolean;
-  external: boolean;
-  configured: boolean;
-  model: string | null;
-  base_url: string | null;
-  base_url_configured: boolean;
-  api_key_configured: boolean | null;
-  timeout_seconds: number;
-  max_tokens: number | null;
-  feature_allowlist: string[];
-  redaction_mode: string;
-  is_default?: boolean;
-  is_fallback?: boolean;
-  runtime?: {
-    router_base_url?: string | null;
-    api_base_url?: string | null;
-    native_ui_url?: string | null;
-    profile_models?: { profile: string; model: string }[];
-  };
+const REGISTRY_KEY = "__registry__";
+
+type PageData = {
+  user: AuthUser;
+  providers: ProvidersResponse;
+  health: HealthResponse;
+  profiles: LocalProfilesResponse;
 };
 
-type ProvidersResponse = {
-  default_provider: string;
-  fallback_provider?: string;
-  external_providers_enabled: boolean;
-  feature_overrides: Record<string, string>;
-  providers: ProviderConfig[];
-};
+type ActionError = { title: string; message: string };
 
-type ProviderHealth = {
-  provider_key: string;
-  provider_type: string;
-  configured_model: string | null;
-  configured: boolean;
-  enabled: boolean;
-  reachable: boolean | null;
-  model_available: boolean | null;
-  latency_ms: number | null;
-  safe_message: string;
-  safe_error: string | null;
-  details?: {
-    router_enabled?: boolean;
-    router_base_url?: string;
-    api_base_url?: string;
-    native_ui_url?: string;
-    profiles?: {
-      profile: string;
-      model: string;
-      available: boolean;
-      active: boolean;
-      status?: string | null;
-    }[];
-    loaded_models?: string[];
-  };
-};
+async function fetchPageData(): Promise<PageData> {
+  const [user, providersResponse, healthResponse, profilesResponse] = await Promise.all([
+    fetchCurrentUser(),
+    authFetch("/ai-providers"),
+    authFetch("/ai-providers/health"),
+    authFetch("/ai-providers/local-profiles"),
+  ]);
 
-type HealthResponse = {
-  default_provider: string;
-  fallback_provider?: string;
-  providers: ProviderHealth[];
-};
+  if (!providersResponse.ok) throw new Error(`Providers API error ${providersResponse.status}`);
+  if (!healthResponse.ok) throw new Error(`Provider health API error ${healthResponse.status}`);
+  if (!profilesResponse.ok) throw new Error(`Local profiles API error ${profilesResponse.status}`);
 
-type ProviderDraft = {
-  enabled: boolean;
-  base_url: string;
-  model: string;
-  timeout_seconds: string;
-  max_tokens: string;
-  feature_allowlist: string;
-  redaction_mode: string;
-  reason: string;
-};
+  const [providers, health, profiles] = await Promise.all([
+    providersResponse.json() as Promise<ProvidersResponse>,
+    healthResponse.json() as Promise<HealthResponse>,
+    profilesResponse.json() as Promise<LocalProfilesResponse>,
+  ]);
 
-type LocalProfile = {
-  name: string;
-  model: string;
-  num_ctx: number;
-  temperature: number;
-  timeout_seconds: number;
-  keep_alive: string;
-  active: boolean;
-  loaded: boolean;
-  last_used: boolean;
-  routed_features: string[];
-};
-
-type LocalProfilesResponse = {
-  mode: string;
-  current_profile: string | null;
-  last_call: Record<string, unknown>;
-  ollama_ps_error: string | null;
-  loaded_models: Record<string, unknown>[];
-  profiles: LocalProfile[];
-};
-
-type TestResult = {
-  provider_key: string;
-  success: boolean;
-  safe_message: string;
-  latency_ms: number | null;
-  safe_error?: string | null;
-};
-
-function statusTone(value: boolean | null | undefined) {
-  if (value === true) return "border-emerald-800 bg-emerald-950/40 text-emerald-200";
-  if (value === false) return "border-rose-900 bg-rose-950/40 text-rose-200";
-  return "border-slate-700 bg-slate-900 text-slate-300";
+  return { user, providers, health, profiles };
 }
 
-function StatusBadge({ value, label }: { value: boolean | null | undefined; label: string }) {
-  return (
-    <span className={`inline-flex h-6 items-center rounded-sm border px-2 text-[12px] ${statusTone(value)}`}>
-      {label}
-    </span>
-  );
-}
-
-function healthIcon(health?: ProviderHealth) {
-  if (!health || health.reachable === null) {
-    return <Activity className="h-4 w-4 text-slate-500" strokeWidth={1.75} />;
-  }
-
-  if (health.reachable) {
-    return <CheckCircle2 className="h-4 w-4 text-emerald-300" strokeWidth={1.75} />;
-  }
-
-  return <XCircle className="h-4 w-4 text-rose-300" strokeWidth={1.75} />;
-}
-
-function formatList(items: string[]) {
-  if (!items.length) return "None";
-  if (items.length <= 4) return items.join(", ");
-  return `${items.slice(0, 4).join(", ")} +${items.length - 4}`;
-}
-
-function formatProfileModels(items: { profile: string; model: string }[] | undefined) {
-  if (!items?.length) return "-";
-  return items.map((item) => `${item.profile}: ${item.model}`).join(", ");
-}
-
-function providerToDraft(provider: ProviderConfig): ProviderDraft {
-  return {
-    enabled: provider.enabled,
-    base_url: provider.base_url || "",
-    model: provider.model || "",
-    timeout_seconds: String(provider.timeout_seconds ?? 30),
-    max_tokens: provider.max_tokens === null || provider.max_tokens === undefined ? "" : String(provider.max_tokens),
-    feature_allowlist: provider.feature_allowlist.join(", "),
-    redaction_mode: provider.redaction_mode,
-    reason: "",
-  };
-}
-
-function csvToList(value: string) {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+function errorText(exc: unknown, fallback: string) {
+  return exc instanceof Error ? exc.message : fallback;
 }
 
 export default function AiProvidersPage() {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [providers, setProviders] = useState<ProvidersResponse | null>(null);
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [profiles, setProfiles] = useState<LocalProfilesResponse | null>(null);
-  const [providerDrafts, setProviderDrafts] = useState<Record<string, ProviderDraft>>({});
-  const [defaultProviderDraft, setDefaultProviderDraft] = useState("local_ollama");
-  const [externalEnabledDraft, setExternalEnabledDraft] = useState(false);
-  const [settingsReason, setSettingsReason] = useState("");
+  const [data, setData] = useState<PageData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [testingKey, setTestingKey] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
-
-  const healthByProvider = useMemo(() => {
-    const mapped: Record<string, ProviderHealth> = {};
-    for (const item of health?.providers ?? []) {
-      mapped[item.provider_key] = item;
-    }
-    return mapped;
-  }, [health]);
-
-  const fetchData = useCallback(async () => {
-    const [currentUser, providersResponse, healthResponse, profilesResponse] = await Promise.all([
-      fetchCurrentUser(),
-      authFetch("/ai-providers"),
-      authFetch("/ai-providers/health"),
-      authFetch("/ai-providers/local-profiles"),
-    ]);
-
-    if (!providersResponse.ok) {
-      throw new Error(`Providers API error ${providersResponse.status}`);
-    }
-
-    if (!healthResponse.ok) {
-      throw new Error(`Provider health API error ${healthResponse.status}`);
-    }
-
-    if (!profilesResponse.ok) {
-      throw new Error(`Local profiles API error ${profilesResponse.status}`);
-    }
-
-    const [providersPayload, healthPayload, profilesPayload] = await Promise.all([
-      providersResponse.json() as Promise<ProvidersResponse>,
-      healthResponse.json() as Promise<HealthResponse>,
-      profilesResponse.json() as Promise<LocalProfilesResponse>,
-    ]);
-    const drafts: Record<string, ProviderDraft> = {};
-    for (const provider of providersPayload.providers) {
-      drafts[provider.key] = providerToDraft(provider);
-    }
-
-    return {
-      currentUser,
-      providersPayload,
-      drafts,
-      healthPayload,
-      profilesPayload,
-    };
-  }, []);
+  const [testResults, setTestResults] = useState<Record<string, ProviderTestResult>>({});
+  const [registryOpen, setRegistryOpen] = useState(false);
+  const [editing, setEditing] = useState<ProviderConfig | null>(null);
+  const [confirmingTest, setConfirmingTest] = useState<ProviderConfig | null>(null);
+  const [featuresOf, setFeaturesOf] = useState<ProviderConfig | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
 
     try {
-      const result = await fetchData();
-      setUser(result.currentUser);
-      setProviders(result.providersPayload);
-      setProviderDrafts(result.drafts);
-      setDefaultProviderDraft(result.providersPayload.default_provider);
-      setExternalEnabledDraft(result.providersPayload.external_providers_enabled);
-      setHealth(result.healthPayload);
-      setProfiles(result.profilesPayload);
+      setData(await fetchPageData());
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "Unable to load AI providers.");
+      setLoadError(errorText(exc, "Unable to load AI providers."));
     } finally {
       setLoading(false);
     }
-  }, [fetchData]);
+  }, []);
 
   useEffect(() => {
     let active = true;
 
-    fetchData()
+    fetchPageData()
       .then((result) => {
-        if (!active) return;
-
-        setUser(result.currentUser);
-        setProviders(result.providersPayload);
-        setProviderDrafts(result.drafts);
-        setDefaultProviderDraft(result.providersPayload.default_provider);
-        setExternalEnabledDraft(result.providersPayload.external_providers_enabled);
-        setHealth(result.healthPayload);
-        setProfiles(result.profilesPayload);
+        if (active) setData(result);
       })
       .catch((exc) => {
-        if (active) {
-          setError(exc instanceof Error ? exc.message : "Unable to load AI providers.");
-        }
+        if (active) setLoadError(errorText(exc, "Unable to load AI providers."));
       })
       .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [fetchData]);
+  }, []);
+
+  // The answer to a change is the new state: show it even if the reload after it fails.
+  function applyProviders(providers: ProvidersResponse) {
+    setData((current) => (current ? { ...current, providers } : current));
+  }
+
+  function requestTest(provider: ProviderConfig) {
+    if (provider.external) setConfirmingTest(provider);
+    else void testProvider(provider);
+  }
 
   async function testProvider(provider: ProviderConfig) {
-    if (provider.external) {
-      const confirmed = window.confirm(
-        "Run a harmless provider connectivity test? No incident, case, alert or evidence data will be sent."
-      );
-      if (!confirmed) return;
-    }
-
+    setConfirmingTest(null);
     setTestingKey(provider.key);
-    setError(null);
+    setActionError(null);
 
     try {
       const response = await authFetch(`/ai-providers/${encodeURIComponent(provider.key)}/test`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),
       });
-
       const result = await response.json();
       if (!response.ok) {
-        throw new Error(result?.detail || `Provider test failed: ${response.status}`);
+        throw new Error(apiErrorMessage(result, `Provider test failed: ${response.status}`));
       }
 
-      setTestResults((current) => ({
-        ...current,
-        [provider.key]: result,
-      }));
+      setTestResults((current) => ({ ...current, [provider.key]: result }));
       await load();
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "Provider test failed safely.");
+      setActionError({
+        title: `The test of ${provider.display_name} failed`,
+        message: errorText(exc, "Provider test failed safely."),
+      });
     } finally {
       setTestingKey(null);
     }
   }
 
-  async function saveRegistrySettings() {
-    setSavingKey("__registry__");
-    setError(null);
+  async function saveRegistrySettings(draft: RegistryDraft) {
+    setSavingKey(REGISTRY_KEY);
+    setDialogError(null);
     setNotice(null);
 
     try {
@@ -350,32 +169,40 @@ export default function AiProvidersPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          default_provider: defaultProviderDraft,
-          external_providers_enabled: externalEnabledDraft,
-          feature_overrides: providers?.feature_overrides ?? {},
-          reason: settingsReason,
+          default_provider: draft.default_provider,
+          external_providers_enabled: draft.external_providers_enabled,
+          feature_overrides: data?.providers.feature_overrides ?? {},
+          reason: draft.reason,
         }),
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload?.detail || `Provider settings update failed ${response.status}`);
+        throw new Error(
+          apiErrorMessage(payload, `Provider settings update failed ${response.status}`)
+        );
       }
-      setNotice("Provider settings saved.");
-      setSettingsReason("");
+
+      const saved = payload as ProvidersResponse;
+      const nameOf = (key: string) =>
+        saved.providers.find((provider) => provider.key === key)?.display_name ?? key;
+      applyProviders(saved);
+      setNotice(
+        saved.default_provider === draft.default_provider
+          ? "Provider settings saved."
+          : `Provider settings saved. ${nameOf(draft.default_provider)} is not enabled and configured, so the default is ${nameOf(saved.default_provider)}.`
+      );
+      setRegistryOpen(false);
       await load();
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "Provider settings update failed.");
+      setDialogError(errorText(exc, "Provider settings update failed."));
     } finally {
       setSavingKey(null);
     }
   }
 
-  async function saveProviderConfig(provider: ProviderConfig) {
-    const draft = providerDrafts[provider.key];
-    if (!draft) return;
-
+  async function saveProviderConfig(provider: ProviderConfig, draft: ProviderDraft) {
     setSavingKey(provider.key);
-    setError(null);
+    setDialogError(null);
     setNotice(null);
 
     try {
@@ -395,486 +222,327 @@ export default function AiProvidersPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload?.detail || `Provider config update failed ${response.status}`);
+        throw new Error(apiErrorMessage(payload, `Provider config update failed ${response.status}`));
       }
+
+      applyProviders(payload as ProvidersResponse);
       setNotice(`${provider.display_name} saved.`);
+      setEditing(null);
       await load();
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "Provider config update failed.");
+      setDialogError(errorText(exc, "Provider config update failed."));
     } finally {
       setSavingKey(null);
     }
   }
 
-  const canTest = user?.role === "ADMIN";
-  const canEdit = user?.role === "ADMIN";
+  const canManage = data?.user.role === "ADMIN";
 
   return (
     <AppShell>
       <EnterprisePageHeader
-        breadcrumbs={
-          <EnterpriseBreadcrumbs
-            items={[
-              { label: "Dashboard", href: "/" },
-              { label: "AI Providers" },
-            ]}
-          />
-        }
-        eyebrow="Governance"
-        title="AI Provider Control"
-        description="Local-first provider visibility with governed external provider controls."
-        icon={<Cpu aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />}
-        density="compact"
-        divided
-        secondaryActions={
-          <EnterpriseButton
-            onClick={() => void load()}
-            tone="secondary"
-            size="sm"
-            icon={
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-                strokeWidth={1.75}
-              />
-            }
-          >
-            Refresh
-          </EnterpriseButton>
+        title="AI providers"
+        description="Which AI service answers the SOC, and whether security data can go to an external one."
+        actions={
+          <>
+            {canManage && (
+              <EnterpriseButton
+                onClick={() => {
+                  setDialogError(null);
+                  setRegistryOpen(true);
+                }}
+              >
+                Change default or external access
+              </EnterpriseButton>
+            )}
+            <EnterpriseIconButton
+              icon={<RefreshCw className={cx("h-4 w-4", loading && "animate-spin")} />}
+              label="Refresh"
+              size="md"
+              disabled={loading}
+              onClick={() => void load()}
+            />
+          </>
         }
       />
 
-      <div className="space-y-3">
-        {error && (
+      <div className="space-y-5">
+        {loadError && (
           <EnterpriseErrorState
             title="Unable to load AI providers"
-            message={error}
+            message={
+              data
+                ? `${loadError}. The values below are from the last successful load and may be out of date.`
+                : loadError
+            }
             onRetry={load}
           />
         )}
 
+        {actionError && <EnterpriseErrorState title={actionError.title} message={actionError.message} />}
+
         {notice && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-sm border border-emerald-900 bg-emerald-950/30 px-3 py-2 text-sm text-emerald-100"
+            className={cx(
+              "flex items-start gap-2 rounded-lg border px-3 py-2 text-sm",
+              SOC_TONE_CLASSES.success.card
+            )}
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{notice}</span>
           </div>
         )}
 
-        <EnterpriseMetricStrip>
-          <EnterpriseMetricCard
-            title="Default provider"
-            value={providers?.default_provider ?? "Loading"}
-            subtitle="selected"
-            icon={<Cpu className="h-3.5 w-3.5" strokeWidth={1.75} />}
+        {data ? (
+          <ProvidersOverview
+            data={data}
+            canManage={canManage}
+            testingKey={testingKey}
+            testResults={testResults}
+            onTest={requestTest}
+            onEdit={(provider) => {
+              setDialogError(null);
+              setEditing(provider);
+            }}
+            onShowFeatures={setFeaturesOf}
           />
-          <EnterpriseMetricCard
-            title="Fallback provider"
-            value={providers?.fallback_provider ?? health?.fallback_provider ?? "local_ollama"}
-            subtitle="on failure"
-            icon={<ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />}
-          />
-          <EnterpriseMetricCard
-            title="External providers"
-            value={providers?.external_providers_enabled ? "Enabled" : "Disabled"}
-            subtitle="runtime switch"
-            icon={<ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />}
-          />
-          <EnterpriseMetricCard
-            title="Configured providers"
-            value={providers?.providers.length ?? 0}
-            subtitle="registry"
-            icon={<Activity className="h-3.5 w-3.5" strokeWidth={1.75} />}
-          />
-        </EnterpriseMetricStrip>
-
-        <EnterprisePanel title="Registry controls">
-          <div className="grid gap-3 lg:grid-cols-[minmax(220px,0.8fr)_minmax(220px,0.8fr)_minmax(260px,1fr)_auto] lg:items-end">
-            <label className="block text-xs text-slate-400">
-              Default provider
-              <select
-                disabled={!canEdit}
-                value={defaultProviderDraft}
-                onChange={(event) => setDefaultProviderDraft(event.target.value)}
-                className="mt-1 h-9 w-full rounded-sm border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100 disabled:opacity-60"
-              >
-                {(providers?.providers ?? []).map((provider) => (
-                  <option key={provider.key} value={provider.key}>
-                    {provider.display_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex h-9 items-center gap-2 rounded-sm border border-slate-800 bg-slate-900/60 px-3 text-xs text-slate-300">
-              <input
-                type="checkbox"
-                disabled={!canEdit}
-                checked={externalEnabledDraft}
-                onChange={(event) => setExternalEnabledDraft(event.target.checked)}
-                className="h-3.5 w-3.5"
-              />
-              External providers enabled
-            </label>
-
-            <label className="block text-xs text-slate-400">
-              Reason
-              <input
-                disabled={!canEdit}
-                value={settingsReason}
-                onChange={(event) => setSettingsReason(event.target.value)}
-                className="mt-1 h-9 w-full rounded-sm border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100 disabled:opacity-60"
-              />
-            </label>
-
-            <EnterpriseButton
-              disabled={!canEdit || savingKey === "__registry__"}
-              onClick={() => void saveRegistrySettings()}
-              tone="primary"
-              size="sm"
-              icon={<Save className="h-3.5 w-3.5" strokeWidth={1.75} />}
-            >
-              {savingKey === "__registry__" ? "Saving" : "Save"}
-            </EnterpriseButton>
-          </div>
-        </EnterprisePanel>
-
-        <EnterpriseSection title="Provider registry">
-          <div className="-mx-4 -mb-4 overflow-hidden border-t border-slate-800">
-            <div className="grid grid-cols-12 gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2 text-[12px] font-semibold text-slate-400">
-              <div className="col-span-4">Provider</div>
-              <div className="col-span-2">Status</div>
-              <div className="col-span-2">Model</div>
-              <div className="col-span-2">Data control</div>
-              <div className="col-span-2 text-right">Test</div>
-            </div>
-
-            <div className="divide-y divide-slate-800 bg-slate-950">
-              {(providers?.providers ?? []).map((provider) => {
-              const providerHealth = healthByProvider[provider.key];
-              const result = testResults[provider.key];
-              const runtime = provider.runtime ?? {};
-              const llamaDetails = providerHealth?.details;
-              const loadedModels = llamaDetails?.loaded_models ?? [];
-              const profileStatuses = llamaDetails?.profiles ?? [];
-              const testDisabled =
-                !canTest ||
-                testingKey === provider.key ||
-                (provider.external && (!provider.configured || !provider.enabled));
-
-              return (
-                <div key={provider.key} className="grid grid-cols-12 gap-2 px-3 py-3 text-sm">
-                  <div className="col-span-12 min-w-0 md:col-span-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {healthIcon(providerHealth)}
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-100">{provider.display_name}</div>
-                        <div className="truncate text-[12px] text-slate-500">
-                          {provider.key} · {provider.type}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      <StatusBadge
-                        value={provider.key === providers?.default_provider || provider.is_default}
-                        label={(provider.key === providers?.default_provider || provider.is_default) ? "Default" : "Not default"}
-                      />
-                      <StatusBadge
-                        value={provider.key === (providers?.fallback_provider ?? health?.fallback_provider) || provider.is_fallback}
-                        label={(provider.key === (providers?.fallback_provider ?? health?.fallback_provider) || provider.is_fallback) ? "Fallback" : "Not fallback"}
-                      />
-                      <StatusBadge value={!provider.external} label={provider.external ? "External" : "Local"} />
-                      <StatusBadge value={provider.enabled} label={provider.enabled ? "Enabled" : "Disabled"} />
-                      <StatusBadge value={provider.configured} label={provider.configured ? "Configured" : "Not configured"} />
-                    </div>
-                  </div>
-
-                  <div className="col-span-6 md:col-span-2">
-                    <div className="text-[12px] text-slate-500">Health</div>
-                    <div className="mt-1 text-xs text-slate-200">
-                      {providerHealth?.safe_message ?? "Not checked"}
-                    </div>
-                    {providerHealth?.latency_ms !== null && providerHealth?.latency_ms !== undefined && (
-                      <div className="mt-1 text-[12px] text-slate-500">{providerHealth.latency_ms} ms</div>
-                    )}
-                  </div>
-
-                  <div className="col-span-6 md:col-span-2">
-                    <div className="text-[12px] text-slate-500">Model</div>
-                    <div className="mt-1 truncate text-xs text-slate-200">{provider.model || "-"}</div>
-                    <div className="mt-1 text-[12px] text-slate-500">
-                      Base URL {provider.base_url_configured ? "configured" : "missing"}
-                      {provider.api_key_configured !== null
-                        ? ` · API key ${provider.api_key_configured ? "present" : "missing"}`
-                        : ""}
-                    </div>
-                    {provider.type === "LOCAL_LLAMA_CPP" && (
-                      <div className="mt-2 space-y-1 text-[12px] text-slate-400">
-                        <div className="truncate">API {runtime.api_base_url ?? provider.base_url ?? "-"}</div>
-                        <div className="truncate">Router {llamaDetails?.router_base_url ?? runtime.router_base_url ?? "-"}</div>
-                        <div className="truncate">Loaded {loadedModels.length ? loadedModels.join(", ") : "none"}</div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="col-span-8 md:col-span-2">
-                    <div className="text-[12px] text-slate-500">Redaction</div>
-                    <div className="mt-1 text-xs font-medium text-slate-200">{provider.redaction_mode}</div>
-                    <div className="mt-1 line-clamp-2 text-[12px] text-slate-500">
-                      {formatList(provider.feature_allowlist)}
-                    </div>
-                  </div>
-
-                  <div className="col-span-4 flex flex-col items-end gap-1 md:col-span-2">
-                    <button
-                      type="button"
-                      disabled={testDisabled}
-                      onClick={() => void testProvider(provider)}
-                      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-sm border border-slate-700 px-2 text-xs font-medium text-slate-200 transition hover:border-cyan-800 hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      {testingKey === provider.key ? "Testing" : "Test"}
-                    </button>
-                    {result && (
-                      <div className={`text-right text-[12px] ${result.success ? "text-emerald-300" : "text-rose-300"}`}>
-                        {result.safe_message}
-                      </div>
-                    )}
-                    {provider.type === "LOCAL_LLAMA_CPP" && (llamaDetails?.native_ui_url ?? runtime.native_ui_url) && (
-                      <a
-                        href={llamaDetails?.native_ui_url ?? runtime.native_ui_url ?? "#"}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[12px] text-cyan-300 hover:text-cyan-200"
-                      >
-                        <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-                        Open llama.cpp native UI
-                      </a>
-                    )}
-                  </div>
-
-                  {provider.type === "LOCAL_LLAMA_CPP" && (
-                    <div className="col-span-12 rounded-sm border border-slate-800 bg-slate-900/40 p-3">
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-semibold text-slate-200">llama.cpp router</div>
-                        <div className="flex flex-wrap gap-1">
-                          <StatusBadge value={llamaDetails?.router_enabled} label={llamaDetails?.router_enabled ? "Router enabled" : "Router disabled"} />
-                          <StatusBadge value={providerHealth?.reachable} label={providerHealth?.reachable ? "Reachable" : "Not reachable"} />
-                        </div>
-                      </div>
-                      <div className="grid gap-2 text-[12px] text-slate-400 md:grid-cols-3">
-                        <div className="truncate">Configured models: {formatProfileModels(runtime.profile_models)}</div>
-                        <div className="truncate">Router base: {llamaDetails?.router_base_url ?? runtime.router_base_url ?? "-"}</div>
-                        <div className="truncate">Native UI: {llamaDetails?.native_ui_url ?? runtime.native_ui_url ?? "-"}</div>
-                      </div>
-                      <div className="mt-2 grid gap-2 md:grid-cols-3">
-                        {profileStatuses.map((profile) => (
-                          <div key={`${profile.profile}-${profile.model}`} className="rounded-sm border border-slate-800 bg-slate-950 px-2 py-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs font-medium text-slate-200">{profile.profile}</span>
-                              <StatusBadge value={profile.active} label={profile.status || (profile.active ? "loaded" : "idle")} />
-                            </div>
-                            <div className="mt-1 truncate text-[12px] text-slate-500">{profile.model}</div>
-                            <div className="mt-1 text-[12px] text-slate-500">
-                              {profile.available ? "Available" : "Unavailable"}
-                            </div>
-                          </div>
-                        ))}
-                        {!profileStatuses.length && (
-                          <div className="text-[12px] text-slate-500">No AI SOC llama.cpp profiles reported.</div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {canEdit && providerDrafts[provider.key] && (
-                    <div className="col-span-12 rounded-sm border border-slate-800 bg-slate-900/50 p-3">
-                      <div className="grid gap-2 lg:grid-cols-[120px_minmax(180px,1fr)_minmax(180px,1fr)_110px_110px_minmax(220px,1.2fr)_minmax(180px,0.9fr)_auto] lg:items-end">
-                        <label className="flex h-9 items-center gap-2 rounded-sm border border-slate-800 bg-slate-950 px-2 text-xs text-slate-300">
-                          <input
-                            type="checkbox"
-                            checked={providerDrafts[provider.key].enabled}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], enabled: event.target.checked },
-                              }))
-                            }
-                            className="h-3.5 w-3.5"
-                          />
-                          Enabled
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Base URL
-                          <input
-                            value={providerDrafts[provider.key].base_url}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], base_url: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Model
-                          <input
-                            value={providerDrafts[provider.key].model}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], model: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Timeout
-                          <input
-                            value={providerDrafts[provider.key].timeout_seconds}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], timeout_seconds: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Max tokens
-                          <input
-                            value={providerDrafts[provider.key].max_tokens}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], max_tokens: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Feature allowlist
-                          <input
-                            value={providerDrafts[provider.key].feature_allowlist}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], feature_allowlist: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                        </label>
-
-                        <label className="block text-[12px] text-slate-500">
-                          Redaction
-                          <select
-                            value={providerDrafts[provider.key].redaction_mode}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], redaction_mode: event.target.value },
-                              }))
-                            }
-                            className="mt-1 h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          >
-                            <option value="BLOCK_EXTERNAL">BLOCK_EXTERNAL</option>
-                            <option value="LOCAL_ONLY">LOCAL_ONLY</option>
-                            <option value="METADATA_ONLY">METADATA_ONLY</option>
-                            <option value="REDACTED_CONTEXT">REDACTED_CONTEXT</option>
-                          </select>
-                        </label>
-
-                        <div className="flex gap-2">
-                          <input
-                            value={providerDrafts[provider.key].reason}
-                            onChange={(event) =>
-                              setProviderDrafts((current) => ({
-                                ...current,
-                                [provider.key]: { ...current[provider.key], reason: event.target.value },
-                              }))
-                            }
-                            placeholder="Reason"
-                            className="h-8 min-w-0 flex-1 rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-                          />
-                          <button
-                            type="button"
-                            disabled={savingKey === provider.key}
-                            onClick={() => void saveProviderConfig(provider)}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-sm border border-cyan-800 bg-cyan-500 px-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
-                            {savingKey === provider.key ? "Saving" : "Save"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-              })}
-            </div>
-          </div>
-        </EnterpriseSection>
-
-        <EnterpriseSection
-          title="Local LLM Profiles"
-          description={`Mode ${profiles?.mode ?? "-"} · Current ${profiles?.current_profile ?? "none"}${
-            profiles?.ollama_ps_error ? ` · Ollama ps ${profiles.ollama_ps_error}` : ""
-          }`}
-          actions={
-            <EnterpriseBadge tone="muted">
-              Loaded models: {profiles?.loaded_models.length ?? 0}
-            </EnterpriseBadge>
-          }
-        >
-          <div className="grid gap-3 lg:grid-cols-3">
-            {(profiles?.profiles ?? []).map((profile) => (
-              <div key={profile.name} className="rounded-sm border border-slate-800 bg-slate-900/50 p-3">
-                <div className="mb-2 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-100">{profile.name}</div>
-                    <div className="mt-1 truncate text-xs text-slate-500">{profile.model}</div>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <StatusBadge value={profile.active} label={profile.active ? "Active" : "Idle"} />
-                    <StatusBadge value={profile.loaded} label={profile.loaded ? "Loaded" : "Not loaded"} />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[12px] text-slate-400">
-                  <div>
-                    <div className="text-slate-600">Context</div>
-                    <div className="mt-1 text-slate-200">{profile.num_ctx}</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-600">Timeout</div>
-                    <div className="mt-1 text-slate-200">{profile.timeout_seconds}s</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-600">Keep alive</div>
-                    <div className="mt-1 text-slate-200">{profile.keep_alive}</div>
-                  </div>
-                </div>
-
-                <div className="mt-3 line-clamp-3 text-xs text-slate-400">
-                  {formatList(profile.routed_features)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </EnterpriseSection>
+        ) : (
+          loading && (
+            <EnterpriseSection>
+              <EnterpriseSkeleton label="Loading AI providers" rows={5} />
+            </EnterpriseSection>
+          )
+        )}
       </div>
+
+      {data && canManage && registryOpen && (
+        <RegistryDialog
+          data={data.providers}
+          saving={savingKey === REGISTRY_KEY}
+          error={dialogError}
+          onSave={(draft) => void saveRegistrySettings(draft)}
+          onClose={() => setRegistryOpen(false)}
+        />
+      )}
+
+      {data && canManage && editing && (
+        <ProviderEditDialog
+          key={editing.key}
+          provider={editing}
+          inUse={providerInUse(data.providers, data.health)?.key === editing.key}
+          externalEnabled={data.providers.external_providers_enabled}
+          saving={savingKey === editing.key}
+          error={dialogError}
+          onSave={(provider, draft) => void saveProviderConfig(provider, draft)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {confirmingTest && (
+        <EnterpriseConfirmationDialog
+          open
+          title={`Test ${confirmingTest.display_name}?`}
+          description="Run a harmless provider connectivity test? No incident, case, alert or evidence data will be sent."
+          confirmLabel="Run test"
+          confirmTone="primary"
+          onConfirm={() => testProvider(confirmingTest)}
+          onCancel={() => setConfirmingTest(null)}
+        />
+      )}
+
+      {featuresOf && (
+        <EnterpriseModal
+          open
+          title={`Features allowed for ${featuresOf.display_name}`}
+          onClose={() => setFeaturesOf(null)}
+        >
+          <ul className="divide-y divide-slate-800">
+            {featuresOf.feature_allowlist.map((feature) => (
+              <li key={feature} className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                <span className="text-slate-200">{humanizeLabel(feature)}</span>
+                <span className="font-mono text-xs leading-5 text-slate-500">{feature}</span>
+              </li>
+            ))}
+          </ul>
+        </EnterpriseModal>
+      )}
     </AppShell>
+  );
+}
+
+type ProvidersOverviewProps = {
+  data: PageData;
+  canManage: boolean;
+  testingKey: string | null;
+  testResults: Record<string, ProviderTestResult>;
+  onTest: (provider: ProviderConfig) => void;
+  onEdit: (provider: ProviderConfig) => void;
+  onShowFeatures: (provider: ProviderConfig) => void;
+};
+
+function ProvidersOverview({ data, ...tableProps }: ProvidersOverviewProps) {
+  const { providers: registry, health } = data;
+  const externalEnabled = registry.external_providers_enabled;
+  const inUse = providerInUse(registry, health);
+  const healthOf = (provider: ProviderConfig) =>
+    health.providers.find((item) => item.provider_key === provider.key) ?? gatewayHealth(health);
+  const statusOf = (provider: ProviderConfig) =>
+    provider.key === inUse?.key
+      ? inUseStatus(provider, healthOf(provider))
+      : standbyStatus(provider, externalEnabled);
+
+  const fallbackKey = registry.fallback_provider ?? health.fallback_provider ?? null;
+  const receivers = externalReceivers(registry.providers, externalEnabled);
+  const rank = (provider: ProviderConfig) => {
+    if (provider.key === inUse?.key) return 0;
+    if (receivers.includes(provider)) return 1;
+    if (provider.key === registry.default_provider) return 2;
+    return provider.enabled ? 3 : 4;
+  };
+  const isUnused = (provider: ProviderConfig) =>
+    rank(provider) === 4 && !provider.configured && provider.key !== fallbackKey;
+  const listed = registry.providers
+    .filter((provider) => !isUnused(provider))
+    .sort((left, right) => rank(left) - rank(right));
+  const unused = registry.providers.filter(isUnused);
+  const shared = {
+    ...tableProps,
+    statusOf,
+    inUseKey: inUse?.key ?? null,
+    defaultKey: registry.default_provider,
+    fallbackKey,
+  };
+
+  return (
+    <>
+      <InUseSummary
+        registry={registry}
+        inUse={inUse}
+        status={inUse ? statusOf(inUse) : null}
+        fallbackKey={fallbackKey}
+        receivers={receivers}
+      />
+
+      <EnterpriseSection title="Providers">
+        <div className="-mx-5 -mb-5 border-t border-slate-800 px-2">
+          <ProviderTable label="Providers" providers={listed} {...shared} />
+        </div>
+      </EnterpriseSection>
+
+      {unused.length > 0 && (
+        <EnterpriseDisclosure
+          title={`Not configured (${unused.length})`}
+          description="They are disabled and their setup is incomplete, so they cannot be used."
+        >
+          <div className="-m-5 px-2">
+            <ProviderTable label="Providers that are not configured" providers={unused} {...shared} />
+          </div>
+        </EnterpriseDisclosure>
+      )}
+
+      <TechnicalDetails data={registry} health={health} profiles={data.profiles} />
+    </>
+  );
+}
+
+/** What answers AI requests now, and whether data can go to an external service. */
+function InUseSummary({
+  registry,
+  inUse,
+  status,
+  fallbackKey,
+  receivers,
+}: {
+  registry: ProvidersResponse;
+  inUse: ProviderConfig | null;
+  status: ReturnType<typeof inUseStatus> | null;
+  fallbackKey: string | null;
+  receivers: ProviderConfig[];
+}) {
+  const nameOf = (key: string) =>
+    registry.providers.find((provider) => provider.key === key)?.display_name ?? key;
+  const externalEnabled = registry.external_providers_enabled;
+  const address = displayUrl(inUse?.runtime?.api_base_url ?? inUse?.base_url);
+  const receiverNames = receivers.map((provider) => provider.display_name).join(", ");
+
+  return (
+    <EnterpriseSection>
+      <dl className="grid gap-6 md:grid-cols-3">
+        <div className="min-w-0">
+          <dt className="text-sm text-slate-400">In use now</dt>
+          <dd className="mt-1">
+            <span className="block break-words text-lg font-semibold tracking-tight text-slate-100">
+              {inUse?.display_name ?? "No provider"}
+            </span>
+            {status && (
+              <span className="mt-1 block text-sm text-slate-300">
+                <StatusDot status={status} />
+                {status.detail && <span className="block text-xs leading-5 text-slate-500">{status.detail}</span>}
+              </span>
+            )}
+          </dd>
+        </div>
+
+        <div className="min-w-0">
+          <dt className="text-sm text-slate-400">Model</dt>
+          <dd className="mt-1">
+            <span className="block break-words text-lg font-semibold tracking-tight text-slate-100">
+              {inUse?.model || "Not set"}
+            </span>
+            {address && (
+              <span className="mt-1 block break-all font-mono text-xs leading-5 text-slate-500">{address}</span>
+            )}
+          </dd>
+        </div>
+
+        <div className="min-w-0">
+          <dt className="text-sm text-slate-400">External providers</dt>
+          <dd className="mt-1">
+            <span
+              className={cx(
+                "flex items-center gap-2 text-lg font-semibold tracking-tight",
+                externalEnabled ? "text-orange-300" : "text-slate-100"
+              )}
+            >
+              {externalEnabled && <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              {externalEnabled ? "On" : "Off"}
+            </span>
+            <span className="mt-1 block text-sm leading-5 text-slate-400">
+              {!externalEnabled && "Security data goes only to local providers."}
+              {externalEnabled &&
+                (receivers.length > 0
+                  ? `Security data may leave your network. Ready to receive it: ${receiverNames}.`
+                  : "Security data may leave your network as soon as an external provider is ready.")}
+            </span>
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-5 space-y-1 border-t border-slate-800 pt-4 text-sm leading-6 text-slate-400">
+        {inUse && inUse.key !== registry.default_provider && (
+          <p className="text-slate-200">
+            The default provider is {nameOf(registry.default_provider)}, but the inference gateway
+            sends every AI request to {inUse.display_name}.
+          </p>
+        )}
+        <p>
+          {fallbackKey && fallbackKey !== inUse?.key
+            ? `Configured fallback: ${nameOf(fallbackKey)}. `
+            : "There is no second provider to fall back to. "}
+          What each feature may send is set in{" "}
+          <Link
+            href="/settings/ai-data-control"
+            className={cx(
+              "rounded-sm font-medium text-cyan-400 hover:text-cyan-300",
+              SOC_CONTROL_CLASSES.focus
+            )}
+          >
+            AI data control
+          </Link>
+          .
+        </p>
+      </div>
+    </EnterpriseSection>
   );
 }

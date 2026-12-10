@@ -21,6 +21,7 @@ import {
   EnterpriseButton,
   EnterpriseEmptyState,
   EnterpriseErrorState,
+  EnterpriseIconButton,
   EnterpriseMetricCard,
   EnterpriseMetricStrip,
   EnterprisePageHeader,
@@ -344,15 +345,13 @@ export default function Home() {
             ? `What needs attention now · refreshed every 30 s, last at ${loadedAt.toLocaleTimeString("it-CH", { hour: "2-digit", minute: "2-digit" })}`
             : "What needs attention now"
         }
-        actions={
-          <EnterpriseButton
-            onClick={loadDashboard}
-            tone="secondary"
-            size="sm"
-            icon={<RefreshCw className={cx("h-4 w-4", refreshing && "animate-spin")} />}
-          >
-            Refresh
-          </EnterpriseButton>
+        secondaryActions={
+          <EnterpriseIconButton
+            icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+            label="Refresh overview"
+            onClick={() => void loadDashboard()}
+            disabled={refreshing}
+          />
         }
       />
 
@@ -490,10 +489,10 @@ export default function Home() {
                   <>
                     <div className="h-40">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={trendData} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
+                        <BarChart data={trendData} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
                           <CartesianGrid vertical={false} />
                           <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
-                          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} width={40} />
+                          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} width={32} />
                           <Tooltip
                             cursor={{ fill: "var(--soc-border)", opacity: 0.4 }}
                             contentStyle={{

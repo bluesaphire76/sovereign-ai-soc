@@ -50,7 +50,7 @@ export default function EnterpriseSearchInput({
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           className={cx(
-            "h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-60",
+            "h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-search-cancel-button]:hidden",
             className
           )}
           {...props}

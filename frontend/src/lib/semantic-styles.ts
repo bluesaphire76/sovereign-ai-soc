@@ -42,6 +42,20 @@ export const SOC_TEXT_CLASSES = {
   caption: "text-xs font-medium text-slate-500",
 } as const;
 
+/** Tables that list records: one style for every page. */
+export const SOC_TABLE_CLASSES = {
+  table: "w-full table-fixed border-collapse text-left text-sm",
+  head: "border-b border-slate-800 text-xs text-slate-500",
+  headCell: "px-3 py-2.5 font-medium",
+  body: "divide-y divide-slate-800",
+  row: "transition hover:bg-slate-800/40",
+  cell: "px-3 py-3 align-top text-slate-200",
+  secondary: "mt-0.5 block text-xs leading-5 text-slate-500",
+  /** A link that covers its whole row or card; the container needs "relative". */
+  rowLink:
+    "line-clamp-2 text-sm font-medium text-slate-100 after:absolute after:inset-0 after:content-[''] hover:text-cyan-200 focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-cyan-400",
+} as const;
+
 export const SOC_TONE_CLASSES: Record<SocTone, SocToneClassNames> = {
   neutral: {
     badge: "border-slate-700 bg-slate-950 text-slate-300",

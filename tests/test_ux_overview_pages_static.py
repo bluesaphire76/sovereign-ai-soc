@@ -19,6 +19,10 @@ INCIDENT_DETAIL = APP / "incidents" / "[id]" / "page.tsx"
 CASE_DETAIL = APP / "cases" / "[id]" / "page.tsx"
 ENTERPRISE_TABS = ROOT / "frontend" / "src" / "components" / "enterprise" / "EnterpriseTabs.tsx"
 ENTERPRISE_MENU = ROOT / "frontend" / "src" / "components" / "enterprise" / "EnterpriseMenu.tsx"
+CASE_QUEUE = ROOT / "frontend" / "src" / "lib" / "case-queue.ts"
+REMEDIATION_PANEL = (
+    ROOT / "frontend" / "src" / "components" / "remediation" / "GovernedRemediationPanel.tsx"
+)
 AI_ANALYSIS = ROOT / "frontend" / "src" / "lib" / "ai-analysis.ts"
 
 
@@ -222,8 +226,8 @@ def test_case_detail_leads_with_ai_assessment_and_tabs() -> None:
     assert "data-case-focus" not in source
     assert "<CaseClosureSummary" in source
 
-    # The AI card reads an explicit recommendation from the text: the stored
-    # recommended_* fields come from a first-keyword scan of the whole answer.
+    # The AI card reads the recommendation from the text: values stored before
+    # December 2026 came from a first-keyword scan of the whole answer.
     assert "statedRecommendation(" in source
     assert "parseAiAnalysisSections(analysis)" in source
     assert "caseAnalysisLooksCut(" in source
@@ -239,20 +243,37 @@ def test_executive_preserves_decision_hierarchy_and_supporting_queues() -> None:
 
     assert 'authFetch(`/executive/summary`' in source
     assert "}, 30000);" in source
-    for capability in (
-        "Executive decision brief",
-        "Management action queue",
-        "Operating assurance",
-        "Exposure matrix",
-        "Operational hotspots",
-        "Cases requiring attention",
-        "Open high-risk incident queue",
-        "Latest AI case analysis",
-    ):
-        assert capability in source
 
-    assert source.index("<ExecutiveDecisionBrief") < source.index("<OperatingAssurance")
-    assert source.index("<ManagementActionQueue") < source.index("<OperatingAssurance")
+    # Status, reason and next action come first, then the numbers, the open
+    # work, the operating controls and the origin of the risk.
+    order = [
+        source.index(component)
+        for component in (
+            "<ExecutiveDecision ",
+            "<ExecutiveNumbers ",
+            "<OpenDecisions ",
+            "<OperatingControls ",
+            "<RiskSources ",
+        )
+    ]
+    assert order == sorted(order)
+
+    for field in (
+        "data.decision_brief",
+        "data.recommendations",
+        "data.latest_cases",
+        "data.latest_high_risk_incidents",
+        "data.sla_posture",
+        "data.ai_triage_contribution",
+        "data.noise_reduction",
+        "data.latest_case_analysis",
+        "data.top_hosts",
+        "data.top_correlation_types",
+        "data.distributions.priority",
+        "data.distributions.incident_status",
+    ):
+        assert field in source, field
+
     assert "riskScoreTone" in source
     assert "severityTone" in source
     assert "function toneClasses" not in source
@@ -264,17 +285,25 @@ def test_health_keeps_runtime_detail_polling_and_native_links() -> None:
     assert 'authFetch(`/platform/health`' in source
     assert "}, 30000);" in source
     for capability in (
-        "Latest processed incident",
-        "Worker / ingest metrics",
-        "Ingest & backlog",
+        "Latest incident",
+        "Event processing",
+        "Intake and backlog",
         "Batch outcome",
         "AI triage",
-        "Provider registry",
+        "Provider checks",
         "Open llama.cpp native UI",
         "Details",
         "JSON.stringify(item.details",
     ):
         assert capability in source
+
+    # Problems are listed before the components that work.
+    assert source.index("<HealthProblems") < source.index('title="Working"')
+
+    # The inference gateway is part of the SOC, not an external AI provider,
+    # and a missing fallback is not shown as Ollama.
+    assert '"INFERENCE_GATEWAY", "LOCAL_OLLAMA", "LOCAL_LLAMA_CPP"' in source
+    assert 'readString(registry, ["fallback_provider"], "")' in source
 
     for component in (
         '"postgres"',
@@ -286,17 +315,184 @@ def test_health_keeps_runtime_detail_polling_and_native_links() -> None:
     ):
         assert component in source
 
-    assert "riskScoreTone(health.latest_incident.risk_score)" in source
+    assert "riskScoreTone(latestIncident.risk_score)" in source
     assert "EnterpriseStatusBadge" in source
     assert "function statusClasses" not in source
 
 
-def test_executive_pulse_uses_the_same_compact_metrics_as_incidents() -> None:
-    pulse = read(EXECUTIVE).split("function ExecutivePulseBar(", 1)[1].split("\nfunction ", 1)[0]
-    assert "<EnterpriseMetricStrip" in pulse
-    assert pulse.count("<EnterpriseMetricCard") == 2
-    assert "compact={false}" not in pulse
-    assert "icon=" not in pulse
+def test_executive_shows_four_numbers_in_the_shared_style() -> None:
+    numbers = read(EXECUTIVE).split("function ExecutiveNumbers(", 1)[1].split("\nfunction ", 1)[0]
+    assert "<EnterpriseMetricStrip" in numbers
+    assert numbers.count("<EnterpriseMetricCard") == 4
+    assert "compact={false}" not in numbers
+    assert "icon=" not in numbers
+
+
+def test_list_pages_use_saved_views_and_one_filter_row() -> None:
+    incidents = read(APP / "incidents" / "page.tsx")
+    cases = read(APP / "cases" / "page.tsx")
+    board = read(APP / "cases" / "kanban" / "page.tsx")
+    queue = read(CASE_QUEUE)
+
+    for source in (incidents, cases):
+        assert "<EnterpriseQuickFilters" in source
+        assert "<EnterpriseFilterBar" in source
+        assert "<EnterpriseMetricCard" not in source
+        assert "SOC_TABLE_CLASSES.rowLink" in source
+        assert 'method: "DELETE"' in source
+        assert "<EnterpriseConfirmationDialog" in source
+        assert 'currentUser?.role === "ADMIN" || currentUser?.role === "ANALYST"' in source
+        assert 'params.set("demo_only", "true")' in source
+
+    # The API searches the rule name only: the field must not promise more.
+    assert 'placeholder="Search by rule name"' in incidents
+
+    for view in (
+        '"open"', '"breached"', '"escalated"', '"high"', '"unowned"', '"actions"',
+        '"no-ai"', '"no-checklist"', '"ready"', '"closed"',
+    ):
+        assert f"id: {view}" in cases
+
+    # The list and the board share urgency, search and "still to do".
+    for source in (cases, board):
+        for helper in ("caseAttention", "caseMatchesSearch", "compareCaseUrgency"):
+            assert helper in source
+            assert f"export function {helper}" in queue
+
+
+def test_telemetry_pages_explain_an_empty_source() -> None:
+    network = read(APP / "network-events" / "page.tsx")
+    dns = read(APP / "dns-telemetry" / "page.tsx")
+
+    for source, endpoint in ((network, "/network-events"), (dns, "/dns-events")):
+        assert f'authFetch("{endpoint}/summary")' in source
+        assert f"authFetch(`{endpoint}?" in source
+        assert "summary.total === 0 ?" in source
+        assert "<RankedList" in source
+
+
+def test_user_changes_happen_in_dialogs() -> None:
+    source = read(APP / "admin" / "users" / "page.tsx")
+
+    assert "window.prompt" not in source
+    assert "<EnterpriseModal" in source
+    assert "<EnterpriseConfirmationDialog" in source
+    assert "<UserPasswordDialog" in source
+    # An edit sends only the fields that changed.
+    assert "updateUser(accountForm.user.id, accountChanges(accountForm))" in source
+    assert "accountForm.password.length >= 8" in source
+
+
+def test_remediation_panel_keeps_the_proposal_lifecycle() -> None:
+    source = read(REMEDIATION_PANEL)
+
+    for endpoint in (
+        "/remediation/incidents/${incidentId}/proposals",
+        "/remediation/cases/${caseId}/proposals",
+        "/remediation/catalog/actions",
+        "/remediation/catalog/playbooks",
+        "/remediation/proposals/from-ai-recommendation",
+        "/remediation/proposals/from-playbook",
+        "/remediation/proposals/${proposal.id}/submit",
+        "/remediation/proposals/${proposal.id}/approve",
+        "/remediation/proposals/${rejectTarget.id}/reject",
+        "/remediation/proposals/${proposal.id}/convert",
+    ):
+        assert endpoint in source, endpoint
+
+    assert 'canReview={isAdmin && proposal.status === "PROPOSED"}' in source
+    assert 'canSubmit={canOperate && proposal.status === "DRAFT"}' in source
+    assert "!rejectReason.trim()" in source
+    assert "window.prompt" not in source
+
+
+def read_folder(path: Path) -> str:
+    return "\n".join(read(item) for item in sorted(path.iterdir()) if item.suffix in {".ts", ".tsx"})
+
+
+def test_detection_control_keeps_every_operation_and_its_confirmation() -> None:
+    source = read_folder(APP / "settings" / "detection-control")
+    page = read(APP / "settings" / "detection-control" / "page.tsx")
+
+    for operation in (
+        "/settings/detection-control",
+        "/detection-control/rules",
+        "/detection-control/semantic-context",
+        "/detection-control/config-versions/${selectedDomain}/validate",
+        "/detection-control/config-versions/${selectedDomain}/diff",
+        "/detection-control/config-versions/${selectedDomain}/apply",
+        "/detection-control/config-versions/${selectedDomain}/rollback",
+        "/detection-control/lifecycle/items/${item.id}/${action}",
+        "/detection-control/operations/match-preview",
+        "/service-operations/services/${selectedService.key}/restart-preview",
+        "/service-operations/services/${selectedService.key}/restart",
+    ):
+        assert operation in source, operation
+
+    assert 'const canWrite = currentUser?.role === "ADMIN";' in page
+    assert 'const canApplyConfig = currentUser?.role === "ADMIN";' in page
+    assert 'const canRestart = currentUser?.role === "ADMIN";' in source
+    # A restart needs a reason, an allowed preview and an explicit confirmation.
+    assert "!reason.trim() || !confirmed || !canRestart || !preview?.allowed" in source
+    assert "Boolean(canApply && validation?.valid && diff)" in source
+    assert "useHashTab(" in page
+
+
+def test_ai_settings_keep_their_operations() -> None:
+    providers = read_folder(APP / "settings" / "ai-providers")
+    data_control = read_folder(APP / "settings" / "ai-data-control")
+    memory = read(APP / "settings" / "semantic-memory" / "page.tsx")
+
+    for endpoint in ("/ai-providers/settings", "/config", "/test", "/ai-providers/health", "/ai-providers/local-profiles"):
+        assert endpoint in providers, endpoint
+    for endpoint in (
+        "/ai-data-control/policies",
+        "/ai-data-control/decisions?limit=40",
+        "/ai-data-control/redaction-preview",
+        "/ai-data-control/evaluate-preview",
+    ):
+        assert endpoint in data_control, endpoint
+    for endpoint in (
+        "/semantic-memory/search",
+        "/semantic-memory/index-status",
+        "/semantic-memory/auto-index-status",
+        "/semantic-memory/${operation}",
+        'id: "historical-backfill"',
+        'id: "detection-case-backfill"',
+        'id: "retention-cleanup"',
+    ):
+        assert endpoint in memory, endpoint
+
+
+def test_confirmations_use_the_shared_dialogs() -> None:
+    for path in (ROOT / "frontend" / "src").rglob("*.tsx"):
+        source = read(path)
+        for native in ("window.confirm(", "window.prompt(", "window.alert("):
+            assert native not in source, path
+
+
+def test_pages_do_not_repeat_their_place_in_the_navigation() -> None:
+    # The section tabs already show where the user is.
+    for path in (
+        EXECUTIVE,
+        HEALTH,
+        APP / "incidents" / "page.tsx",
+        APP / "cases" / "page.tsx",
+        APP / "cases" / "kanban" / "page.tsx",
+        APP / "network-events" / "page.tsx",
+        APP / "dns-telemetry" / "page.tsx",
+        APP / "admin" / "users" / "page.tsx",
+        APP / "system-information" / "operation-history" / "page.tsx",
+        APP / "system-information" / "security-audit" / "page.tsx",
+        DETECTION_QUALITY,
+        APP / "settings" / "ai-providers" / "page.tsx",
+        APP / "settings" / "ai-data-control" / "page.tsx",
+        APP / "settings" / "semantic-memory" / "page.tsx",
+        APP / "settings" / "detection-control" / "page.tsx",
+    ):
+        source = read(path)
+        assert "EnterpriseBreadcrumbs" not in source, path
+        assert "eyebrow=" not in source, path
 
 
 def test_detection_quality_keeps_calculations_runner_rbac_and_guidance() -> None:
@@ -324,8 +520,7 @@ def test_detection_quality_keeps_calculations_runner_rbac_and_guidance() -> None
         "Scenario quality breakdown",
         "Latest synthetic incidents",
         "Generate AI suggestion",
-        "Non-authoritative LLM-assisted execution guidance",
-        "Deterministic metrics and analyst review remain authoritative",
+        "It is advice only: the checks and your review decide.",
     ):
         assert capability in source
 
