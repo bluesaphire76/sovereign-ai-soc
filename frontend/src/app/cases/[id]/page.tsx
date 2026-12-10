@@ -2,25 +2,50 @@
 
 import { downloadBackendFile } from "@/lib/download";
 import { authFetch } from "@/lib/auth";
-import { severityTone, slaTone } from "@/lib/semantic-styles";
+import {
+  SOC_CONTROL_CLASSES,
+  cx,
+  severityTone,
+  slaTone,
+} from "@/lib/semantic-styles";
+import {
+  findAiSection,
+  firstSentence,
+  parseAiAnalysisSections,
+  type AiAnalysisSection,
+} from "@/lib/ai-analysis";
+import { humanizeLabel, relativeTime } from "@/lib/format";
 
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
+import AiSectionList from "@/components/ai/AiSectionList";
 import CaseSeverityRisk from "@/components/cases/CaseSeverityRisk";
 import IncidentRiskScore from "@/components/incidents/IncidentRiskScore";
 import {
+  ENTERPRISE_FIELD_CLASS,
   EnterpriseBadge,
   EnterpriseBreadcrumbs,
   EnterpriseButton,
+  EnterpriseDisclosure,
   EnterpriseErrorState,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseFactList,
+  EnterpriseField,
+  EnterpriseIconButton,
+  EnterpriseMenu,
+  EnterpriseModal,
   EnterprisePageHeader,
   EnterprisePanel,
+  EnterpriseSection,
   EnterpriseSeverityBadge,
   EnterpriseSkeleton,
   EnterpriseStatusBadge,
+  EnterpriseTabPanel,
+  EnterpriseTabs,
+  EnterpriseTextButton,
+  type EnterpriseFact,
+  type EnterpriseMenuItem,
+  type EnterpriseTabItem,
 } from "@/components/enterprise";
 import ContextualAssistantPanel from "../../../components/assistant/ContextualAssistantPanel";
 import InvestigationGraph from "../../../components/investigation-graph/InvestigationGraph";
@@ -36,16 +61,14 @@ import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   Bot,
-  BookOpen,
-  Briefcase,
   CheckCircle2,
-  ChevronDown,
-  CircleDashed,
-  FileText,
+  FileDown,
   Loader2,
-  Network,
-  ShieldAlert,
-  ShieldCheck,
+  MessageSquare,
+  RefreshCw,
+  Server,
+  Sparkles,
+  UserRound,
 } from "lucide-react";
 
 type IncidentCase = {
@@ -312,16 +335,6 @@ function timelineEventClass(value: string | null | undefined) {
   }
 
   return "border-slate-400 bg-slate-400";
-}
-
-function timelineEventLabel(value: string | null | undefined) {
-  if (!value) return "Event";
-  return value.replaceAll("_", " ");
-}
-
-function slaLabel(value: string | null | undefined) {
-  if (!value) return "NOT SET";
-  return value.replace("_", " ");
 }
 
 function toDatetimeLocalValue(value: string | null | undefined) {
@@ -1048,158 +1061,6 @@ function buildCaseAiDecisionSectionsFromJson(value: CaseJsonValue): CaseAiDecisi
   return sections;
 }
 
-function stripCaseAiSectionHeadingRemainder(
-  line: string,
-  section: CaseAiDecisionSectionDefinition
-) {
-  const cleaned = cleanCaseAiLine(line);
-  const normalizedLine = normalizeCaseAiText(cleaned);
-
-  for (const keyword of section.keywords) {
-    const normalizedKeyword = normalizeCaseAiText(keyword);
-
-    if (normalizedLine === normalizedKeyword) {
-      return "";
-    }
-
-    const colonPattern = new RegExp(`^${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*`, "i");
-    const withoutColonHeading = cleaned.replace(colonPattern, "").trim();
-
-    if (withoutColonHeading !== cleaned) {
-      return withoutColonHeading;
-    }
-  }
-
-  return "";
-}
-
-function buildCaseAiDecisionSectionsFromText(value: string): CaseAiDecisionSection[] {
-  const sections = emptyCaseAiDecisionSections();
-  const lines = value
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map(cleanCaseAiLine)
-    .filter(Boolean);
-  let currentSectionId: CaseAiDecisionSectionId = "executive_summary";
-
-  if (lines.length === 0) return sections;
-
-  for (const line of lines) {
-    const matchedSection = matchCaseAiSection(line);
-
-    if (matchedSection) {
-      currentSectionId = matchedSection.id;
-      const remainder = stripCaseAiSectionHeadingRemainder(line, matchedSection);
-
-      if (remainder) {
-        pushCaseAiDecisionItem(sections, currentSectionId, remainder);
-      }
-
-      continue;
-    }
-
-    pushCaseAiDecisionItem(sections, currentSectionId, line);
-  }
-
-  if (sections.every((section) => section.items.length === 0)) {
-    for (const line of splitCasePlainTextAnalysis(value)) {
-      pushCaseAiDecisionItem(sections, "executive_summary", line);
-    }
-  }
-
-  return sections;
-}
-
-function buildCaseAiDecisionSections(
-  analysis: string,
-  parsedJson: CaseJsonValue | null
-): CaseAiDecisionSection[] {
-  return parsedJson
-    ? buildCaseAiDecisionSectionsFromJson(parsedJson)
-    : buildCaseAiDecisionSectionsFromText(analysis);
-}
-
-function CaseAiDecisionSupportRenderer({
-  analysis,
-  parsedJson,
-}: {
-  analysis: string;
-  parsedJson: CaseJsonValue | null;
-}) {
-  const sections = buildCaseAiDecisionSections(analysis, parsedJson);
-
-  return (
-    <div className="grid gap-3 xl:grid-cols-2">
-      {sections.map((section) => (
-        <div
-          key={section.id}
-          className={`rounded-xl border p-4 shadow-sm ${section.tone}`}
-        >
-          <div className="mb-3 border-b border-slate-800 pb-2">
-            <div className="flex items-center justify-between gap-3">
-              <h4 className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-300">
-                {section.title}
-              </h4>
-              <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400">
-                {section.items.length || "-"}
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-500">
-              {section.description}
-            </p>
-          </div>
-
-          {section.items.length > 0 ? (
-            <div className="space-y-2">
-              {section.items.map((item, index) => (
-                <div
-                  key={`${section.id}-${index}-${item}`}
-                  className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/80 p-3"
-                >
-                  <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400" />
-                  <p className="break-words text-sm leading-6 text-slate-300">
-                    {item}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3 text-xs leading-5 text-slate-500">
-              Not explicitly provided by the model output.
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function splitCasePlainTextAnalysis(value: string): string[] {
-  const normalized = value.replace(/\r\n/g, "\n").trim();
-
-  if (!normalized) return [];
-
-  const lines = normalized
-    .split("\n")
-    .map((line) =>
-      line
-        .replace(/^[-*•]\s+/, "")
-        .replace(/^\d+[.)]\s+/, "")
-        .replace(/^#{1,4}\s*/, "")
-        .replace(/^\*\*(.*)\*\*$/, "$1")
-        .trim(),
-    )
-    .filter(Boolean)
-    .filter((line) => !["{", "}", "[", "]", ",", ":"].includes(line));
-
-  if (lines.length > 1) return lines;
-
-  return normalized
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
 type CaseAiAnalysisBoundaryProps = {
   children: ReactNode;
   fallback: ReactNode;
@@ -1241,16 +1102,11 @@ class CaseAiAnalysisBoundary extends Component<
 
 function CaseAiAnalysisFallback({ analysis }: { analysis: string }) {
   return (
-    <div className="space-y-3 rounded-xl border border-orange-800 bg-orange-950/20 p-4">
-      <div>
-        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-300">
-          AI analysis fallback
-        </div>
-        <p className="mt-2 text-sm leading-6 text-slate-300">
-          The structured AI analysis could not be rendered safely. The original analyst-facing output is available below.
-        </p>
-      </div>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs leading-5 text-slate-400">
+    <div className="space-y-3">
+      <p className="text-sm leading-6 text-amber-200">
+        The structured view could not be shown. This is the original AI output.
+      </p>
+      <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-5 text-slate-300">
         {analysis || "No AI analysis available."}
       </pre>
     </div>
@@ -1267,161 +1123,8 @@ function displayCaseGeneratedBy(value?: string | null): string {
   return normalized;
 }
 
-function CaseDecisionField({
-  label,
-  value,
-}: {
-  label: string;
-  value?: string | number | null;
-}) {
-  return (
-    <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-        {label}
-      </div>
-      <div className="mt-1 break-words text-sm leading-5 text-slate-200">
-        {value || "-"}
-      </div>
-    </div>
-  );
-}
-
-function EnterpriseCaseAiAnalysis({
-  caseAnalysis,
-  action,
-}: {
-  caseAnalysis: CaseAIAnalysis;
-  action?: ReactNode;
-}) {
-  const analysis = (caseAnalysis.analysis ?? "").trim();
-
-  if (!analysis) {
-    return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-500">
-        No AI analysis available.
-      </div>
-    );
-  }
-
-  const parsedJson = parseCaseAiJson(analysis);
-
-  return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl">
-        <div className="border-b border-slate-800 bg-gradient-to-r from-slate-900 via-violet-950/40 to-slate-900 p-4">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-300">
-                Sovereign AI Case Assessment
-              </div>
-              <h3 className="mt-2 text-lg font-semibold tracking-tight text-slate-100">
-                Investigation decision support
-              </h3>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-                AI-assisted case analysis structured for triage, escalation, remediation planning and closure readiness review.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-violet-700 bg-violet-950 px-3 py-1 text-xs font-medium text-violet-200">
-                AI-assisted
-              </span>
-              <span className="rounded-full border border-orange-700 bg-orange-950 px-3 py-1 text-xs font-medium text-orange-200">
-                Human approval required
-              </span>
-              <span className="rounded-full border border-cyan-700 bg-cyan-950 px-3 py-1 text-xs font-medium text-cyan-200">
-                Normalized view
-              </span>
-              {action}
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <CaseDecisionField label="Model" value={caseAnalysis.model} />
-            <CaseDecisionField label="Recommended status" value={caseAnalysis.recommended_status} />
-            <CaseDecisionField label="Recommended severity" value={caseAnalysis.recommended_severity} />
-            <CaseDecisionField label="Generated by" value={displayCaseGeneratedBy(caseAnalysis.created_by)} />
-          </div>
-        </div>
-
-        <div className="p-4">
-          <CaseAiDecisionSupportRenderer analysis={analysis} parsedJson={parsedJson} />
-        </div>
-      </div>
-
-      <details className="rounded-xl border border-slate-800 bg-slate-950">
-        <summary className="cursor-pointer px-4 py-3 text-xs font-medium text-slate-300 hover:text-cyan-200">
-          Show original AI output
-        </summary>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-slate-800 p-4 text-xs leading-5 text-slate-400">
-          {analysis}
-        </pre>
-      </details>
-    </div>
-  );
-}
-
 function reportId(value: string | number) {
   return String(value).padStart(6, "0");
-}
-
-function CaseCollapsibleSection({
-  id,
-  title,
-  description,
-  icon,
-  open,
-  onOpenChange,
-  children,
-}: {
-  id: string;
-  title: string;
-  description?: string;
-  icon?: ReactNode;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      open={open}
-      onToggle={(event) => onOpenChange(event.currentTarget.open)}
-      className="rounded-sm border border-slate-800 bg-slate-950"
-      id={id}
-    >
-      <summary className="cursor-pointer list-none px-3 py-2 outline-none hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/40">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-              {icon && <span className="text-cyan-300">{icon}</span>}
-              <span>{title}</span>
-            </div>
-            {description && (
-              <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{description}</p>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ChevronDown
-              aria-hidden="true"
-              className={`h-3.5 w-3.5 text-cyan-300 transition-transform ${
-                open ? "rotate-180" : ""
-              }`}
-            />
-          </div>
-        </div>
-      </summary>
-
-      {open && (
-        <div
-          className="border-t border-slate-800 p-3"
-          data-case-section-body="true"
-          id={`${id}-body`}
-        >
-          {children}
-        </div>
-      )}
-    </details>
-  );
 }
 
 function semanticItemTitle(item: CaseClosureSemanticItem) {
@@ -1471,52 +1174,37 @@ function SemanticContextList({
   emptyLabel: string;
 }) {
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="text-xs font-semibold text-slate-100">{title}</div>
-        <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-          {items.length}
-        </span>
-      </div>
+    <div className="min-w-0">
+      <h3 className="flex items-baseline gap-2 text-sm font-semibold text-slate-100">
+        {title}
+        <span className="text-xs font-normal text-slate-500">{items.length}</span>
+      </h3>
 
       {items.length === 0 ? (
-        <div className="text-xs leading-5 text-slate-500">{emptyLabel}</div>
+        <p className="mt-1.5 text-sm text-slate-500">{emptyLabel}</p>
       ) : (
-        <div className="space-y-2">
+        <ul className="mt-2 space-y-2">
           {items.slice(0, 3).map((item, index) => (
-            <article
+            <li
               key={`${title}-${item.source}-${index}`}
-              className="rounded-md border border-slate-800 bg-slate-900/70 p-2"
+              className={cx(SOC_CONTROL_CLASSES.panel, "min-w-0 p-3")}
             >
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-slate-100">
-                    {semanticItemTitle(item)}
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-                      {item.source_type.replaceAll("_", " ")}
-                    </span>
-                    <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-                      Score {formatSemanticScore(item.score)}
-                    </span>
-                    {semanticItemMeta(item).map((value) => (
-                      <span
-                        key={value}
-                        className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400"
-                      >
-                        {value}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+              <div className="truncate text-sm font-medium text-slate-100">
+                {semanticItemTitle(item)}
               </div>
-              <p className="mt-2 line-clamp-3 text-xs leading-5 text-slate-500">
+              <div className="mt-1 text-xs text-slate-500">
+                {[
+                  item.source_type.replaceAll("_", " "),
+                  `score ${formatSemanticScore(item.score)}`,
+                  ...semanticItemMeta(item),
+                ].join(" · ")}
+              </div>
+              <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-slate-400">
                 {item.excerpt}
               </p>
-            </article>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -1533,82 +1221,54 @@ function CaseClosureSemanticContextPanel({
   error: string | null;
   onRefresh: () => void;
 }) {
-  if (!context && !loading && !error) {
-    return null;
-  }
-
-  const status = context?.status ?? (loading ? "LOADING" : "WARN");
-  const statusClass =
-    status === "OK"
-      ? "border-emerald-800 bg-emerald-950 text-emerald-200"
-      : status === "DISABLED"
-        ? "border-slate-700 bg-slate-950 text-slate-300"
-        : "border-amber-800 bg-amber-950 text-amber-200";
+  const status = context?.status ?? (loading ? "LOADING" : "UNAVAILABLE");
 
   return (
-    <section className="mb-3 rounded-md border border-slate-800 bg-slate-950 p-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <Bot className="h-3.5 w-3.5 text-cyan-300" />
-              Semantic closure context
-            </div>
-            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusClass}`}>
-              {status}
-            </span>
-          </div>
-          <p className="mt-1 max-w-5xl text-xs leading-5 text-slate-500">
+          <EnterpriseStatusBadge value={status} size="compact">
+            {humanizeLabel(status)}
+          </EnterpriseStatusBadge>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
             {context?.message ??
-              "Retrieving advisory semantic memory for closure review."}
+              (loading
+                ? "Retrieving advisory semantic memory for the closure review."
+                : "No semantic context is available.")}
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={onRefresh}
+        <EnterpriseButton
+          tone="secondary"
+          size="xs"
           disabled={loading}
-          className="inline-flex h-8 w-fit items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={onRefresh}
+          icon={
+            loading ? (
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Bot aria-hidden="true" className="h-3.5 w-3.5" />
+            )
+          }
         >
-          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
           Refresh context
-        </button>
+        </EnterpriseButton>
       </div>
 
       {error && (
-        <div className="mt-3 rounded-md border border-amber-800 bg-amber-950/50 p-2.5 text-xs text-amber-100">
+        <p className="text-sm text-amber-300" role="status">
           {error}
-        </div>
+        </p>
       )}
 
       {context && (
         <>
-          <div className="mt-3 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Similar closures</div>
-              <div className="text-sm font-semibold text-slate-100">{context.similar_closures.length}</div>
-            </div>
-            <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Detection controls</div>
-              <div className="text-sm font-semibold text-slate-100">{context.related_detection_controls.length}</div>
-            </div>
-            <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Historical incidents</div>
-              <div className="text-sm font-semibold text-slate-100">{context.similar_historical_incidents.length}</div>
-            </div>
-            <div className="rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wide text-slate-500">Playbooks</div>
-              <div className="text-sm font-semibold text-slate-100">{context.related_playbooks.length}</div>
-            </div>
-          </div>
-
           {context.warnings.length > 0 && (
-            <div className="mt-3 rounded-md border border-amber-800 bg-amber-950/30 p-2.5">
-              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-amber-100">
-                <AlertTriangle className="h-3.5 w-3.5" />
+            <div className="rounded-lg border border-amber-800/70 bg-amber-950/25 p-3">
+              <h3 className="flex items-center gap-2 text-sm font-medium text-amber-100">
+                <AlertTriangle aria-hidden="true" className="h-4 w-4" />
                 Review signals
-              </div>
-              <ul className="space-y-1 text-xs leading-5 text-amber-100">
+              </h3>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-6 text-amber-100/90">
                 {context.warnings.map((warning) => (
                   <li key={warning}>{warning}</li>
                 ))}
@@ -1616,11 +1276,11 @@ function CaseClosureSemanticContextPanel({
             </div>
           )}
 
-          <div className="mt-3 grid gap-2 xl:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-2">
             <SemanticContextList
               title="Similar closures"
               items={context.similar_closures}
-              emptyLabel="No final/approved closure precedent found."
+              emptyLabel="No final, approved closure precedent found."
             />
             <SemanticContextList
               title="Related detection controls"
@@ -1630,21 +1290,1007 @@ function CaseClosureSemanticContextPanel({
             <SemanticContextList
               title="Similar historical incidents"
               items={context.similar_historical_incidents}
-              emptyLabel="No similar historical incident memory found."
+              emptyLabel="No similar historical incident found."
             />
             <SemanticContextList
               title="Related playbooks"
               items={context.related_playbooks}
-              emptyLabel="No related playbook context found."
+              emptyLabel="No related playbook found."
             />
           </div>
 
-          <div className="mt-3 rounded-md border border-cyan-900/70 bg-cyan-950/20 p-2.5 text-xs leading-5 text-cyan-100">
-            {context.decision_boundary}
-          </div>
+          <p className="text-sm leading-6 text-slate-400">{context.decision_boundary}</p>
         </>
       )}
+    </div>
+  );
+}
+
+type CaseTabId =
+  | "overview"
+  | "ai"
+  | "incidents"
+  | "graph"
+  | "actions"
+  | "response"
+  | "closure"
+  | "activity";
+
+const CASE_TAB_IDS: readonly CaseTabId[] = [
+  "overview",
+  "ai",
+  "incidents",
+  "graph",
+  "actions",
+  "response",
+  "closure",
+  "activity",
+];
+
+const CASE_TABS_ID_PREFIX = "case";
+const CASE_ASSISTANT_ANCHOR = "case-assistant";
+
+const CASE_STATUS_VALUES = [
+  "OPEN",
+  "TRIAGED",
+  "INVESTIGATING",
+  "ESCALATED",
+  "CLOSED",
+  "FALSE_POSITIVE",
+] as const;
+const SEVERITY_VALUES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
+const ACTION_STATUS_VALUES = ["OPEN", "IN_PROGRESS", "DONE", "CANCELLED"] as const;
+const ACTION_CATEGORIES = [
+  "INVESTIGATION",
+  "CONTAINMENT",
+  "EVIDENCE_REVIEW",
+  "ESCALATION",
+  "CLOSURE",
+  "OTHER",
+] as const;
+const CLOSURE_DECISIONS = [
+  "RESOLVED",
+  "FALSE_POSITIVE",
+  "ACCEPTED_RISK",
+  "DUPLICATE",
+  "OTHER",
+] as const;
+
+type CaseQuickAction = "ASSIGN_TO_ME" | "START_INVESTIGATION" | "ESCALATE_CASE" | "CLOSE_CASE";
+
+const CASE_COMPACT_SELECT_CLASS = cx(
+  SOC_CONTROL_CLASSES.input,
+  SOC_CONTROL_CLASSES.focus,
+  "h-8 px-2 text-sm"
+);
+
+function isCaseTab(value: string): value is CaseTabId {
+  return (CASE_TAB_IDS as readonly string[]).includes(value);
+}
+
+function shortTime(value: string | null | undefined, withDate: boolean) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleString("it-CH", {
+    timeZone: "Europe/Zurich",
+    ...(withDate ? { day: "2-digit", month: "2-digit" } : {}),
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+function spansSeveralDays(values: Array<string | null | undefined>) {
+  const days = new Set(
+    values
+      .filter((value): value is string => Boolean(value))
+      .map((value) =>
+        new Date(value).toLocaleDateString("it-CH", { timeZone: "Europe/Zurich" })
+      )
+  );
+  return days.size > 1;
+}
+
+function byTimestamp<T>(items: T[], pick: (item: T) => string | null | undefined) {
+  return [...items].sort(
+    (a, b) => (Date.parse(pick(a) ?? "") || 0) - (Date.parse(pick(b) ?? "") || 0)
+  );
+}
+
+/**
+ * The case analysis is usually numbered text ("1. Executive summary", ...);
+ * older analyses can be JSON. Both become titled sections.
+ */
+function caseAiSections(analysis: string): AiAnalysisSection[] {
+  const parsedJson = parseCaseAiJson(analysis);
+
+  if (parsedJson !== null && typeof parsedJson === "object") {
+    return buildCaseAiDecisionSectionsFromJson(parsedJson)
+      .filter((section) => section.items.length > 0)
+      .map((section) => ({ title: section.title, paragraphs: [], bullets: section.items }));
+  }
+
+  return parseAiAnalysisSections(analysis);
+}
+
+const RECOMMENDATION_VALUES = {
+  status: "OPEN|TRIAGED|INVESTIGATING|ESCALATED|CLOSED|FALSE[_ ]POSITIVE",
+  severity: "CRITICAL|HIGH|MEDIUM|LOW",
+} as const;
+
+/**
+ * Reads an explicit "Recommended status: X" or "Recommended severity: X"
+ * from the analysis. The stored recommended_* fields are not used: the backend
+ * fills them with the first matching word anywhere in the text.
+ */
+function statedRecommendation(analysis: string, kind: "status" | "severity"): string | null {
+  const pattern = new RegExp(
+    `recommended[\\s_]+${kind}["']?\\s*\\**\\s*(?:[:=-]|is)?\\s*\\**\\s*["']?(${RECOMMENDATION_VALUES[kind]})\\b`,
+    "i"
+  );
+  const match = analysis.match(pattern);
+  return match ? match[1].toUpperCase().replace(" ", "_") : null;
+}
+
+function sectionItems(section: AiAnalysisSection | undefined): string[] {
+  return section ? [...section.paragraphs, ...section.bullets] : [];
+}
+
+function caseAiSummary(sections: AiAnalysisSection[]): string[] {
+  const summary = findAiSection(sections, "executive summary", "summary") ?? sections[0];
+  return sectionItems(summary).slice(0, 5);
+}
+
+function caseAssessedSeverity(sections: AiAnalysisSection[], analysis: string): string {
+  const risk = findAiSection(sections, "risk assessment", "risk");
+  const actual = sectionItems(risk).find((item) => /^actual severity\b/i.test(item));
+  if (actual) return firstSentence(actual.replace(/^actual severity\s*[:\-–]?\s*/i, ""));
+
+  const stated = statedRecommendation(analysis, "severity");
+  return stated ? humanizeLabel(stated) : "";
+}
+
+function caseSuggestedNextStep(sections: AiAnalysisSection[]): string {
+  const operational = findAiSection(sections, "operational recommendation");
+  const next = sectionItems(operational).find((item) => /next step/i.test(item));
+  if (next) return next.replace(/^[^:]*next step[^:]*:\s*/i, "").trim();
+
+  const actions = findAiSection(sections, "immediate actions", "recommended actions", "recommended checks");
+  return sectionItems(actions)[0] ?? "";
+}
+
+/** The answer stops mid-sentence before the final operational recommendation. */
+function caseAnalysisLooksCut(analysis: string, sections: AiAnalysisSection[]): boolean {
+  const text = analysis.trim();
+  if (!text || parseCaseAiJson(text) !== null) return false;
+  if (findAiSection(sections, "operational recommendation")) return false;
+  return !/[.!?)\]"'`]$/.test(text);
+}
+
+function CaseAiAssessment({
+  caseAnalysis,
+  generatingAnalysis,
+  canOperate,
+  onGenerate,
+  onOpenAnalysis,
+  onAskAssistant,
+}: {
+  caseAnalysis: CaseAIAnalysis | null;
+  generatingAnalysis: boolean;
+  canOperate: boolean;
+  onGenerate: () => void;
+  onOpenAnalysis: () => void;
+  onAskAssistant: () => void;
+}) {
+  const analysis = (caseAnalysis?.analysis ?? "").trim();
+  const sections = analysis ? caseAiSections(analysis) : [];
+  const summary = caseAiSummary(sections);
+  const severity = analysis ? caseAssessedSeverity(sections, analysis) : "";
+  const nextStep = caseSuggestedNextStep(sections);
+  const suggestedStatus = analysis ? statedRecommendation(analysis, "status") : null;
+  const generatedAt = caseAnalysis?.created_at
+    ? relativeTime(caseAnalysis.created_at) || formatTimestamp(caseAnalysis.created_at)
+    : "";
+  const sourceLabel = caseAnalysis
+    ? [generatedAt ? `Generated ${generatedAt}` : "", caseAnalysis.model ?? ""]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  return (
+    <section
+      aria-labelledby="case-ai-assessment-heading"
+      className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <Sparkles aria-hidden="true" className="h-4 w-4 text-cyan-400" />
+          <h2
+            id="case-ai-assessment-heading"
+            className="text-base font-semibold tracking-tight text-slate-100"
+          >
+            AI assessment
+          </h2>
+          {sourceLabel && <span className="text-sm text-slate-500">{sourceLabel}</span>}
+        </div>
+        {suggestedStatus && (
+          <EnterpriseStatusBadge value={suggestedStatus} size="compact">
+            Suggests {humanizeLabel(suggestedStatus).toLowerCase()}
+          </EnterpriseStatusBadge>
+        )}
+      </div>
+
+      {!analysis && generatingAnalysis ? (
+        <div className="mt-3 space-y-2" aria-busy="true" aria-label="Generating AI assessment">
+          <div className="h-4 w-11/12 animate-pulse rounded bg-slate-800/70" />
+          <div className="h-4 w-3/4 animate-pulse rounded bg-slate-800/70" />
+        </div>
+      ) : summary.length > 1 ? (
+        <ul className="mt-3 max-w-5xl list-disc space-y-1 pl-5 text-sm leading-6 text-slate-200 marker:text-slate-500">
+          {summary.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 max-w-5xl text-sm leading-6 text-slate-200">
+          {summary[0] || "No AI analysis has been generated for this case yet."}
+        </p>
+      )}
+
+      {(nextStep || severity) && (
+        <div className={cx("mt-4 grid gap-3", nextStep && severity && "md:grid-cols-2")}>
+          {nextStep && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <div className="text-xs font-medium text-slate-500">Suggested next step</div>
+              <div className="mt-1 text-sm font-medium text-slate-100">{nextStep}</div>
+            </div>
+          )}
+          {severity && (
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+              <div className="text-xs font-medium text-slate-500">Assessed severity</div>
+              <div className="mt-1 text-sm text-slate-200">{severity}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {generatingAnalysis && (
+        <p className="mt-3 text-sm text-slate-400" role="status">
+          {analysis
+            ? "A new analysis is being generated in the background."
+            : "The analysis is being generated in the background. This can take a minute."}
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {analysis && (
+          <EnterpriseButton tone="secondary" size="xs" onClick={onOpenAnalysis}>
+            Full analysis
+          </EnterpriseButton>
+        )}
+        {canOperate && (
+          <EnterpriseButton
+            tone="ghost"
+            size="xs"
+            onClick={onAskAssistant}
+            icon={<MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />}
+          >
+            Ask the assistant
+          </EnterpriseButton>
+        )}
+        {canOperate && (
+          <EnterpriseButton
+            tone={analysis ? "ghost" : "primary"}
+            size="xs"
+            disabled={generatingAnalysis}
+            onClick={onGenerate}
+            icon={
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${generatingAnalysis ? "animate-spin" : ""}`}
+              />
+            }
+          >
+            {generatingAnalysis
+              ? "Generating..."
+              : analysis
+                ? "Regenerate AI analysis"
+                : "Generate AI analysis"}
+          </EnterpriseButton>
+        )}
+      </div>
     </section>
+  );
+}
+
+function CaseTimelineList({
+  items,
+  compact = false,
+}: {
+  items: CaseTimelineItem[];
+  compact?: boolean;
+}) {
+  return (
+    <ol className="space-y-4">
+      {items.map((item, index) => (
+        <li
+          key={`${item.event_type}-${item.reference_id ?? "event"}-${index}`}
+          className="grid grid-cols-[0.625rem_minmax(0,1fr)] gap-3"
+        >
+          <span
+            aria-hidden="true"
+            className={cx("mt-1.5 h-2.5 w-2.5 rounded-full border", timelineEventClass(item.event_type))}
+          />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="text-sm font-medium text-slate-100">{item.title}</span>
+              <time
+                className="text-xs text-slate-500"
+                dateTime={item.timestamp ?? undefined}
+                title={formatTimestamp(item.timestamp)}
+              >
+                {compact
+                  ? relativeTime(item.timestamp) || formatTimestamp(item.timestamp)
+                  : formatTimestamp(item.timestamp)}
+              </time>
+            </div>
+            {item.actor && (
+              <div className="mt-0.5 text-xs text-slate-500">
+                by {displayCaseGeneratedBy(item.actor)}
+              </div>
+            )}
+            {!compact && item.description && (
+              <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+                {item.description}
+              </p>
+            )}
+            {!compact && (item.status || item.severity) && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {item.status && (
+                  <EnterpriseStatusBadge value={item.status} size="compact">
+                    Status {humanizeLabel(item.status).toLowerCase()}
+                  </EnterpriseStatusBadge>
+                )}
+                {item.severity && (
+                  <EnterpriseSeverityBadge value={item.severity} size="compact" />
+                )}
+              </div>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function AuditValue({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className={cx(SOC_CONTROL_CLASSES.panel, "min-w-0 p-3")}>
+      <div className="text-xs text-slate-500">{label}</div>
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-300">
+        {value ?? "-"}
+      </pre>
+    </div>
+  );
+}
+
+function CaseAuditList({ events }: { events: CaseAudit[] }) {
+  return (
+    <ul className="divide-y divide-slate-800">
+      {events.map((event) => (
+        <li key={event.id} className="py-3 first:pt-0 last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <span className="text-sm font-medium text-slate-100">
+              {humanizeLabel(event.event_type)}
+            </span>
+            <time className="text-xs text-slate-500" dateTime={event.created_at ?? undefined}>
+              {formatTimestamp(event.created_at)}
+            </time>
+          </div>
+          <div className="mt-0.5 text-xs text-slate-500">by {event.created_by ?? "unknown"}</div>
+          {event.comment && (
+            <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+              {event.comment}
+            </p>
+          )}
+          {(event.old_value || event.new_value) && (
+            <details className="mt-2">
+              <summary
+                className={cx(
+                  "cursor-pointer rounded-sm text-sm text-cyan-400 hover:text-cyan-300",
+                  SOC_CONTROL_CLASSES.focus
+                )}
+              >
+                Show the change
+              </summary>
+              <div className="mt-2 grid gap-2 md:grid-cols-2">
+                <AuditValue label="Before" value={event.old_value} />
+                <AuditValue label="After" value={event.new_value} />
+              </div>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CaseIncidentTable({ incidents }: { incidents: CaseIncident[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[46rem] text-left text-sm">
+        <thead className="border-b border-slate-800 text-xs text-slate-500">
+          <tr>
+            {["ID", "Rule", "Status", "Risk", "Level", "Priority", "Detected"].map((heading) => (
+              <th key={heading} scope="col" className="py-2 pr-4 font-medium">
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800/70">
+          {incidents.map((incident) => (
+            <tr key={incident.id}>
+              <td className="py-2.5 pr-4">
+                <Link
+                  href={`/incidents/${incident.id}`}
+                  className={cx(
+                    "rounded-sm font-mono text-cyan-400 hover:text-cyan-300",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  #{incident.id}
+                </Link>
+              </td>
+              <td className="max-w-md py-2.5 pr-4 text-slate-200">{incident.rule ?? "-"}</td>
+              <td className="py-2.5 pr-4">
+                <EnterpriseStatusBadge value={incident.status ?? "NEW"} size="compact" />
+              </td>
+              <td className="py-2.5 pr-4">
+                <IncidentRiskScore score={incident.risk_score} />
+              </td>
+              <td className="py-2.5 pr-4 font-mono text-slate-300">{incident.level ?? "-"}</td>
+              <td className="py-2.5 pr-4 text-slate-300">
+                {humanizeLabel(incident.recommended_priority)}
+              </td>
+              <td className="whitespace-nowrap py-2.5 pr-4 text-slate-400">
+                {incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CaseActionRow({
+  action,
+  canOperate,
+  updating,
+  onStatusChange,
+  onPriorityChange,
+}: {
+  action: CaseAction;
+  canOperate: boolean;
+  updating: boolean;
+  onStatusChange: (value: string) => void;
+  onPriorityChange: (value: string) => void;
+}) {
+  const meta = [
+    action.created_by ? `Created by ${action.created_by}` : null,
+    action.created_at ? formatTimestamp(action.created_at) : null,
+    action.due_at ? `due ${formatTimestamp(action.due_at)}` : null,
+    action.completed_at ? `completed ${formatTimestamp(action.completed_at)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <li className="py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-slate-100">{action.title}</h3>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <EnterpriseStatusBadge value={action.status} size="compact">
+              {humanizeLabel(action.status)}
+            </EnterpriseStatusBadge>
+            <EnterpriseBadge
+              tone={severityTone(action.priority)}
+              size="compact"
+              aria-label={`Priority: ${action.priority}`}
+            >
+              {humanizeLabel(action.priority)}
+            </EnterpriseBadge>
+            <EnterpriseBadge tone="neutral" size="compact">
+              {humanizeLabel(action.category)}
+            </EnterpriseBadge>
+          </div>
+          {action.description && (
+            <p className="mt-2 text-sm leading-6 text-slate-300">{action.description}</p>
+          )}
+          {meta && <p className="mt-2 text-xs text-slate-500">{meta}</p>}
+        </div>
+
+        {canOperate && (
+          <div className="flex shrink-0 gap-2">
+            <label className="sr-only" htmlFor={`case-action-${action.id}-status`}>
+              Status of {action.title}
+            </label>
+            <select
+              id={`case-action-${action.id}-status`}
+              value={action.status}
+              disabled={updating}
+              onChange={(event) => onStatusChange(event.target.value)}
+              className={cx(CASE_COMPACT_SELECT_CLASS, "w-36")}
+            >
+              {ACTION_STATUS_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {humanizeLabel(value)}
+                </option>
+              ))}
+            </select>
+            <label className="sr-only" htmlFor={`case-action-${action.id}-priority`}>
+              Priority of {action.title}
+            </label>
+            <select
+              id={`case-action-${action.id}-priority`}
+              value={action.priority}
+              disabled={updating}
+              onChange={(event) => onPriorityChange(event.target.value)}
+              className={cx(CASE_COMPACT_SELECT_CLASS, "w-28")}
+            >
+              {SEVERITY_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {humanizeLabel(value)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function CaseClosureReadiness({
+  caseClosure,
+  onOpenActions,
+}: {
+  caseClosure: CaseClosureResponse | null;
+  onOpenActions: () => void;
+}) {
+  if (!caseClosure) return null;
+
+  if (caseClosure.ready_to_close) {
+    return (
+      <div
+        role="status"
+        className="flex items-start gap-3 rounded-xl border border-emerald-800/70 bg-emerald-950/30 p-4"
+      >
+        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+        <p className="text-sm leading-6 text-emerald-100">
+          Ready to close. The checklist is complete and approved, and no actions are open.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-amber-800/70 bg-amber-950/25 p-4">
+      <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-amber-100">This case cannot be closed yet.</p>
+        {caseClosure.missing_items.length > 0 && (
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-200 marker:text-amber-500/70">
+            {caseClosure.missing_items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        )}
+        {caseClosure.open_action_count > 0 && (
+          <p className="mt-2 text-sm text-slate-300">
+            {caseClosure.open_action_count} action
+            {caseClosure.open_action_count === 1 ? " is" : "s are"} still open.{" "}
+            <EnterpriseTextButton onClick={onOpenActions}>Review actions</EnterpriseTextButton>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CaseClosureSummary({ checklist }: { checklist: CaseClosureChecklist | null }) {
+  if (!checklist) {
+    return <p className="text-sm text-slate-500">No closure checklist has been recorded yet.</p>;
+  }
+
+  const facts: EnterpriseFact[] = [
+    { label: "Decision", value: humanizeLabel(checklist.closure_decision) },
+    { label: "Final severity", value: humanizeLabel(checklist.final_severity) },
+    { label: "Root cause", value: checklist.root_cause || "-" },
+    { label: "Evidence reviewed", value: checklist.evidence_reviewed || "-" },
+    { label: "Actions summary", value: checklist.actions_summary || "-" },
+    { label: "Residual risk", value: checklist.residual_risk || "-" },
+    { label: "Closure reason", value: checklist.closure_reason || "-" },
+    {
+      label: "Approval",
+      value: checklist.closure_approved
+        ? `Approved by ${checklist.closure_approved_by ?? "unknown"} · ${formatTimestamp(checklist.closure_approved_at)}`
+        : "Not approved",
+    },
+    {
+      label: "Last saved",
+      value: checklist.reviewed_by
+        ? `${checklist.reviewed_by} · ${formatTimestamp(checklist.reviewed_at)}`
+        : "-",
+    },
+  ];
+
+  return (
+    <>
+      <p className="mb-4 text-sm text-slate-500">
+        Read-only: your role can review the checklist but not change it.
+      </p>
+      <EnterpriseFactList facts={facts} />
+    </>
+  );
+}
+
+function CaseOverviewTab({
+  caseData,
+  incidents,
+  caseTimeline,
+  caseClosure,
+  actionCount,
+  openActionCount,
+  canOperate,
+  playbookRecommendations,
+  playbookRecommendationsLoading,
+  onSelectTab,
+  onEditWorkflow,
+}: {
+  caseData: IncidentCase;
+  incidents: CaseIncident[];
+  caseTimeline: CaseTimelineItem[];
+  caseClosure: CaseClosureResponse | null;
+  actionCount: number;
+  openActionCount: number;
+  canOperate: boolean;
+  playbookRecommendations: RecommendedPlaybooksResponse | null;
+  playbookRecommendationsLoading: boolean;
+  onSelectTab: (tab: CaseTabId) => void;
+  onEditWorkflow: () => void;
+}) {
+  const story = byTimestamp(incidents, (incident) => incident.timestamp).slice(0, 6);
+  const withDate = spansSeveralDays(story.map((incident) => incident.timestamp));
+  const recent = caseTimeline.slice(-5).reverse();
+  const missing = caseClosure?.missing_items ?? [];
+  const topPlaybook = playbookRecommendations?.recommendations?.[0] ?? null;
+  const severity = caseData.severity_review ?? caseData.severity;
+
+  const facts: EnterpriseFact[] = [
+    {
+      label: "Host",
+      value: caseData.agent ? (
+        <Link
+          href={`/incidents?host=${encodeURIComponent(caseData.agent)}`}
+          className="text-cyan-400 hover:text-cyan-300"
+        >
+          {caseData.agent}
+        </Link>
+      ) : (
+        "unknown"
+      ),
+      mono: true,
+    },
+    {
+      label: "Owner",
+      value: caseData.owner ?? <span className="text-amber-300">Unassigned</span>,
+    },
+    { label: "Assignee", value: caseData.assignee ?? "Unassigned" },
+    {
+      label: "Severity",
+      value: severity ? <EnterpriseSeverityBadge value={severity} size="compact" /> : "-",
+    },
+    {
+      label: "SLA",
+      value: caseData.sla_due_at
+        ? `${humanizeLabel(caseData.sla_status ?? "NOT_SET")} · due ${formatTimestamp(caseData.sla_due_at)}`
+        : "No due date",
+    },
+    { label: "Correlation", value: humanizeLabel(caseData.correlation_type) },
+    { label: "Group key", value: caseData.group_key, mono: true },
+    {
+      label: "Opened",
+      value: `${formatTimestamp(caseData.created_at)}${caseData.created_by ? ` by ${caseData.created_by}` : ""}`,
+    },
+    { label: "Updated", value: formatTimestamp(caseData.updated_at) },
+    {
+      label: "Last review",
+      value: caseData.last_reviewed_by
+        ? `${caseData.last_reviewed_by} · ${formatTimestamp(caseData.last_reviewed_at)}`
+        : "Not reviewed yet",
+    },
+    ...(caseData.status_reason ? [{ label: "Status reason", value: caseData.status_reason }] : []),
+  ];
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 space-y-5">
+        <EnterpriseSection title="What happened" description="Linked incidents in time order.">
+          {story.length === 0 ? (
+            <p className="text-sm text-slate-500">No incidents are linked to this case.</p>
+          ) : (
+            <ol className="divide-y divide-slate-800">
+              {story.map((incident) => (
+                <li
+                  key={incident.id}
+                  className="grid grid-cols-[auto_3.5rem_minmax(0,1fr)_auto] items-center gap-3 py-2 first:pt-0 last:pb-0"
+                >
+                  <time
+                    className="font-mono text-xs tabular-nums text-slate-500"
+                    dateTime={incident.timestamp ?? undefined}
+                  >
+                    {shortTime(incident.timestamp, withDate)}
+                  </time>
+                  <Link
+                    href={`/incidents/${incident.id}`}
+                    className={cx(
+                      "rounded-sm font-mono text-sm text-cyan-400 hover:text-cyan-300",
+                      SOC_CONTROL_CLASSES.focus
+                    )}
+                  >
+                    #{incident.id}
+                  </Link>
+                  <span className="truncate text-sm text-slate-200" title={incident.rule ?? undefined}>
+                    {incident.rule ?? "-"}
+                  </span>
+                  <IncidentRiskScore score={incident.risk_score} />
+                </li>
+              ))}
+            </ol>
+          )}
+          {incidents.length > 0 && (
+            <div className="mt-4">
+              <EnterpriseTextButton onClick={() => onSelectTab("incidents")}>
+                {incidents.length > story.length
+                  ? `Show all ${incidents.length} linked incidents`
+                  : "Open linked incidents"}
+              </EnterpriseTextButton>
+            </div>
+          )}
+        </EnterpriseSection>
+
+        <EnterpriseSection title="Recent activity">
+          {recent.length === 0 ? (
+            <p className="text-sm text-slate-500">No activity recorded yet.</p>
+          ) : (
+            <CaseTimelineList items={recent} compact />
+          )}
+          <div className="mt-4">
+            <EnterpriseTextButton onClick={() => onSelectTab("activity")}>
+              Open the full timeline
+            </EnterpriseTextButton>
+          </div>
+        </EnterpriseSection>
+      </div>
+
+      <div className="min-w-0 space-y-5">
+        <EnterpriseSection
+          title="Case facts"
+          actions={
+            canOperate ? (
+              <EnterpriseButton tone="ghost" size="xs" onClick={onEditWorkflow}>
+                Edit
+              </EnterpriseButton>
+            ) : null
+          }
+        >
+          <EnterpriseFactList facts={facts} />
+        </EnterpriseSection>
+
+        <EnterpriseSection title="Closure readiness">
+          {!caseClosure ? (
+            <p className="text-sm text-slate-500">Closure status is unavailable.</p>
+          ) : caseClosure.ready_to_close ? (
+            <p className="flex items-start gap-2 text-sm text-emerald-300">
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              Ready to close.
+            </p>
+          ) : (
+            <>
+              <p className="flex items-start gap-2 text-sm text-amber-300">
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                {missing.length
+                  ? `${missing.length} requirement${missing.length === 1 ? "" : "s"} missing before closure.`
+                  : "Not ready to close yet."}
+              </p>
+              {missing.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-600">
+                  {missing.slice(0, 4).map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                  {missing.length > 4 && (
+                    <li className="list-none text-slate-500">and {missing.length - 4} more</li>
+                  )}
+                </ul>
+              )}
+            </>
+          )}
+          <p className="mt-3 text-sm text-slate-400">
+            Actions: {openActionCount} open of {actionCount}
+          </p>
+          <div className="mt-3">
+            <EnterpriseTextButton onClick={() => onSelectTab("closure")}>
+              Review closure
+            </EnterpriseTextButton>
+          </div>
+        </EnterpriseSection>
+
+        {canOperate && (
+          <EnterpriseSection title="Recommended playbook">
+            {playbookRecommendationsLoading ? (
+              <div
+                className="h-12 animate-pulse rounded-md bg-slate-800/60"
+                aria-label="Loading playbooks"
+              />
+            ) : topPlaybook ? (
+              <div>
+                <div className="text-sm font-medium text-slate-100">
+                  {topPlaybook.title || topPlaybook.source}
+                </div>
+                <p className="mt-1 line-clamp-3 text-sm leading-6 text-slate-400">
+                  {topPlaybook.operational_use ||
+                    topPlaybook.why_suggested?.[0] ||
+                    topPlaybook.excerpt}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No playbook has been matched yet.</p>
+            )}
+            <div className="mt-3">
+              <EnterpriseTextButton onClick={() => onSelectTab("response")}>
+                {topPlaybook ? "Review in Response" : "Find playbooks in Response"}
+              </EnterpriseTextButton>
+            </div>
+          </EnterpriseSection>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CaseAiTab({
+  caseData,
+  caseAnalysis,
+  generatingAnalysis,
+  canOperate,
+  currentUser,
+  onGenerate,
+}: {
+  caseData: IncidentCase;
+  caseAnalysis: CaseAIAnalysis | null;
+  generatingAnalysis: boolean;
+  canOperate: boolean;
+  currentUser: AuthUser | null;
+  onGenerate: () => void;
+}) {
+  const analysis = (caseAnalysis?.analysis ?? "").trim();
+  const sections = analysis ? caseAiSections(analysis) : [];
+  const cut = analysis ? caseAnalysisLooksCut(analysis, sections) : false;
+  const statedStatus = analysis ? statedRecommendation(analysis, "status") : null;
+  const statedSeverity = analysis ? statedRecommendation(analysis, "severity") : null;
+  const provenance: EnterpriseFact[] = caseAnalysis
+    ? [
+        { label: "Model", value: caseAnalysis.model || "unknown", mono: true },
+        { label: "Generated by", value: displayCaseGeneratedBy(caseAnalysis.created_by) },
+        { label: "Generated", value: formatTimestamp(caseAnalysis.created_at) },
+        {
+          label: "Suggested status",
+          value: statedStatus ? humanizeLabel(statedStatus) : "Not stated",
+        },
+        {
+          label: "Suggested severity",
+          value: statedSeverity ? humanizeLabel(statedSeverity) : "Not stated",
+        },
+      ]
+    : [];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-5">
+          <EnterpriseSection
+            title="Case analysis"
+            description="Written by the AI model from the linked incidents. Advisory only: verify it against the evidence."
+          >
+            {cut && (
+              <p
+                className="mb-4 rounded-lg border border-amber-800/70 bg-amber-950/25 px-3 py-2 text-sm leading-6 text-amber-100"
+                role="status"
+              >
+                The answer stops mid-sentence, before the operational recommendation. It was
+                probably cut off by the model&apos;s output limit.
+                {canOperate ? " Generate it again to get the full analysis." : ""}
+              </p>
+            )}
+            {sections.length > 0 ? (
+              <CaseAiAnalysisBoundary
+                resetKey={caseAnalysis?.id ?? null}
+                fallback={<CaseAiAnalysisFallback analysis={analysis} />}
+              >
+                <AiSectionList sections={sections} />
+              </CaseAiAnalysisBoundary>
+            ) : (
+              <p className="text-sm text-slate-500">
+                No AI analysis has been generated for this case yet.
+              </p>
+            )}
+          </EnterpriseSection>
+
+          {analysis && (
+            <EnterpriseDisclosure
+              title="Original AI output"
+              description="The model's answer exactly as it was stored."
+            >
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-300">
+                {analysis}
+              </pre>
+            </EnterpriseDisclosure>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <EnterpriseSection
+            title="About this analysis"
+            description="A person must approve every status, severity or closure change."
+          >
+            {generatingAnalysis && (
+              <p className="mb-3 text-sm text-slate-400" role="status">
+                Generating in the background...
+              </p>
+            )}
+            {provenance.length > 0 ? (
+              <EnterpriseFactList facts={provenance} />
+            ) : (
+              <p className="text-sm text-slate-500">Not generated yet.</p>
+            )}
+            {canOperate && (
+              <div className="mt-4">
+                <EnterpriseButton
+                  tone="secondary"
+                  size="xs"
+                  disabled={generatingAnalysis}
+                  onClick={onGenerate}
+                  icon={
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 ${generatingAnalysis ? "animate-spin" : ""}`}
+                    />
+                  }
+                >
+                  {caseAnalysis ? "Regenerate AI analysis" : "Generate AI analysis"}
+                </EnterpriseButton>
+              </div>
+            )}
+          </EnterpriseSection>
+        </div>
+      </div>
+
+      <div id={CASE_ASSISTANT_ANCHOR} className="scroll-mt-6">
+        <ContextualAssistantPanel
+          scope="case"
+          targetId={caseData.id}
+          targetLabel={`Case #${caseData.id}`}
+          userRole={currentUser?.role}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -1683,7 +2329,6 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [auditTrailExpanded, setAuditTrailExpanded] = useState(false);
   const [relatedIncidentsExpanded, setRelatedIncidentsExpanded] = useState(false);
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [closureForm, setClosureForm] = useState<ClosureForm>({
     root_cause: "",
     evidence_reviewed: "",
@@ -1726,10 +2371,12 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quickActionRunning, setQuickActionRunning] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [workflowEditorOpen, setWorkflowEditorOpen] = useState(false);
+  const [tab, setTab] = useState<CaseTabId>("overview");
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const canOperate =
     currentUser?.role === "ADMIN" || currentUser?.role === "ANALYST";
-  const isViewer = currentUser?.role === "VIEWER";
 
   function assertCanOperate() {
     if (canOperate) return true;
@@ -1830,6 +2477,69 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
     }
   }, [caseId]);
 
+  async function refreshCaseActivity() {
+    const [auditResponse, timelineResponse, closureResponse] = await Promise.all([
+      fetchCaseAudit(caseId),
+      fetchCaseTimeline(caseId),
+      fetchCaseClosure(caseId),
+    ]);
+
+    setAuditTrail(auditResponse);
+    setCaseTimeline(timelineResponse.items || []);
+    setCaseClosure(closureResponse);
+  }
+
+  async function refreshCase() {
+    setRefreshing(true);
+    try {
+      await loadCase();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const selectTab = useCallback((next: string) => {
+    if (!isCaseTab(next)) return;
+    setTab(next);
+    const url = `${window.location.pathname}${window.location.search}${
+      next === "overview" ? "" : `#${next}`
+    }`;
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  const askAssistant = useCallback(() => {
+    selectTab("ai");
+    window.setTimeout(() => {
+      const anchor = document.getElementById(CASE_ASSISTANT_ANCHOR);
+      anchor?.scrollIntoView({ behavior: "smooth", block: "start" });
+      anchor?.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
+    }, 50);
+  }, [selectTab]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const fromHash = window.location.hash.replace("#", "");
+      if (isCaseTab(fromHash)) setTab(fromHash);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function openWorkflowEditor() {
+    if (caseData) setWorkflowForm(workflowFormFromCase(caseData));
+    setError(null);
+    setWorkflowEditorOpen(true);
+  }
+
+  function closeWorkflowEditor() {
+    if (caseData) setWorkflowForm(workflowFormFromCase(caseData));
+    setWorkflowEditorOpen(false);
+  }
+
+  async function saveWorkflowFromEditor() {
+    if (await handleSaveWorkflow()) setWorkflowEditorOpen(false);
+  }
+
   async function runCaseActionSuggestionGeneration() {
     try {
       setGeneratingSuggestions(true);
@@ -1880,7 +2590,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
       );
 
       setCaseActions(await fetchCaseActions(caseId));
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -1922,7 +2632,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
       });
 
       setCaseActions(await fetchCaseActions(caseId));
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -1946,7 +2656,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
         current.map((action) => (action.id === updated.id ? updated : action))
       );
 
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -1970,7 +2680,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
         current.map((action) => (action.id === updated.id ? updated : action))
       );
 
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -1995,7 +2705,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
       setCaseClosure(response);
       setClosureForm(closureFormFromResponse(response));
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
       if (canOperate) {
         void refreshClosureSemanticContext();
       }
@@ -2006,8 +2716,8 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
     }
   }
 
-  async function handleSaveWorkflow() {
-    if (!assertCanOperate()) return;
+  async function handleSaveWorkflow(): Promise<boolean> {
+    if (!assertCanOperate()) return false;
 
     try {
       setSavingWorkflow(true);
@@ -2027,9 +2737,11 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
       setCaseData(updatedCase);
       setWorkflowForm(workflowFormFromCase(updatedCase));
-      setAuditTrail(await fetchCaseAudit(caseId));
+      await refreshCaseActivity();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
+      return false;
     } finally {
       setSavingWorkflow(false);
     }
@@ -2042,6 +2754,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
       const result = await generateCaseAnalysis(caseId);
       setCaseAnalysis(result);
+      void refreshCaseActivity().catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -2055,65 +2768,14 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
     await runCaseAnalysisGeneration();
   }
 
-  function scrollToCaseSection(sectionId: string) {
-    window.setTimeout(() => {
-      document.getElementById(sectionId)?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 50);
-  }
-
-  function setCaseSectionOpen(sectionId: string, open: boolean) {
-    setOpenSections((current) => ({
-      ...current,
-      [sectionId]: open,
-    }));
-  }
-
-  function openAndScrollToCaseSection(sectionId: string) {
-    setCaseSectionOpen(sectionId, true);
-    scrollToCaseSection(sectionId);
-  }
-
-  async function handleCaseQuickAction(
-    action:
-      | "ASSIGN_TO_ME"
-      | "START_INVESTIGATION"
-      | "ESCALATE_CASE"
-      | "GENERATE_AI_ANALYSIS"
-      | "GENERATE_AI_ACTION_PLAN"
-      | "PREPARE_CLOSURE"
-      | "CLOSE_CASE"
-  ) {
-    if (!caseData) {
-      return;
-    }
-
-    if (action !== "PREPARE_CLOSURE" && !assertCanOperate()) {
+  async function handleCaseQuickAction(action: CaseQuickAction) {
+    if (!caseData || !assertCanOperate()) {
       return;
     }
 
     try {
       setQuickActionRunning(action);
       setError(null);
-
-      if (action === "GENERATE_AI_ANALYSIS") {
-        await runCaseAnalysisGeneration();
-        scrollToCaseSection("case-ai-analysis");
-        return;
-      }
-
-      if (action === "GENERATE_AI_ACTION_PLAN") {
-        await runCaseActionSuggestionGeneration();
-        openAndScrollToCaseSection("case-action-plan");
-        return;
-      }
-
-      if (action === "PREPARE_CLOSURE") {
-        openAndScrollToCaseSection("case-closure-checklist");
-        return;
-      }
 
       const nextWorkflow = {
         owner: workflowForm.owner,
@@ -2160,20 +2822,7 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
       setCaseData(updatedCase);
       setWorkflowForm(workflowFormFromCase(updatedCase));
-      setAuditTrail(await fetchCaseAudit(caseId));
-      setCaseTimeline((await fetchCaseTimeline(caseId)).items || []);
-
-      if (
-        action === "ASSIGN_TO_ME" ||
-        action === "START_INVESTIGATION" ||
-        action === "ESCALATE_CASE"
-      ) {
-        openAndScrollToCaseSection("case-workflow");
-      }
-
-      if (action === "CLOSE_CASE") {
-        openAndScrollToCaseSection("case-workflow");
-      }
+      await refreshCaseActivity();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -2194,53 +2843,6 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
 
     return () => window.clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    if (!isViewer) return;
-
-    const styleId = "ai-soc-case-viewer-readonly-style";
-    document.getElementById(styleId)?.remove();
-
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `
-      #case-workflow [data-case-section-body] input,
-      #case-workflow [data-case-section-body] select,
-      #case-workflow [data-case-section-body] textarea,
-      #case-workflow [data-case-section-body] button,
-      #case-action-plan [data-case-section-body] input,
-      #case-action-plan [data-case-section-body] select,
-      #case-action-plan [data-case-section-body] textarea,
-      #case-action-plan [data-case-section-body] button,
-      #case-closure-checklist [data-case-section-body] input,
-      #case-closure-checklist [data-case-section-body] select,
-      #case-closure-checklist [data-case-section-body] textarea,
-      #case-closure-checklist [data-case-section-body] button {
-        display: none !important;
-      }
-
-      #case-workflow [data-case-section-body]::before,
-      #case-action-plan [data-case-section-body]::before,
-      #case-closure-checklist [data-case-section-body]::before {
-        content: "Read-only access: your role can review this section but cannot modify it.";
-        display: block;
-        margin-bottom: 0.75rem;
-        border: 1px solid rgb(30 41 59);
-        border-radius: 0.5rem;
-        background: rgb(2 6 23);
-        padding: 0.5rem 0.75rem;
-        color: rgb(100 116 139);
-        font-size: 0.75rem;
-        line-height: 1rem;
-      }
-    `;
-
-    document.head.appendChild(style);
-
-    return () => {
-      style.remove();
-    };
-  }, [isViewer]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -2413,22 +3015,6 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
   }, [caseActions]);
 
   const closureReady = Boolean(caseClosure?.ready_to_close);
-  const hasAIAnalysis = Boolean(caseAnalysis);
-  const caseAnalysisAction = canOperate ? (
-    <EnterpriseButton
-      onClick={handleGenerateAnalysis}
-      disabled={generatingAnalysis}
-      tone="primary"
-      size="xs"
-      icon={
-        generatingAnalysis ? (
-          <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-        ) : undefined
-      }
-    >
-      {generatingAnalysis ? "Generating..." : caseAnalysis ? "Regenerate AI analysis" : "Generate AI analysis"}
-    </EnterpriseButton>
-  ) : null;
   const governedRecommendations: GovernedRemediationRecommendation[] = [
     ...aiActionSuggestions.map((suggestion) => ({
       title: suggestion.title,
@@ -2448,1915 +3034,985 @@ function CaseDetailPageContent({ caseId }: { caseId: string }) {
       : []),
   ].filter((item) => item.title);
 
+  const caseStatus = caseData?.status ?? "OPEN";
+  const isTerminal = caseStatus === "CLOSED" || caseStatus === "FALSE_POSITIVE";
+  const primaryStep: { label: string; onClick: () => void } | null =
+    !caseData || isTerminal
+      ? null
+      : !caseData.owner
+        ? { label: "Assign to me", onClick: () => void handleCaseQuickAction("ASSIGN_TO_ME") }
+        : caseStatus === "OPEN" || caseStatus === "TRIAGED"
+          ? {
+              label: "Start investigation",
+              onClick: () => void handleCaseQuickAction("START_INVESTIGATION"),
+            }
+          : closureReady
+            ? { label: "Close case", onClick: () => void handleCaseQuickAction("CLOSE_CASE") }
+            : { label: "Review closure", onClick: () => selectTab("closure") };
+
+  const workflowMenuItems: EnterpriseMenuItem[] = [
+    {
+      label: "Edit workflow",
+      hint: "Owner, assignee, status, severity and SLA",
+      onSelect: openWorkflowEditor,
+    },
+    {
+      label: "Assign to me",
+      onSelect: () => void handleCaseQuickAction("ASSIGN_TO_ME"),
+      disabled: isTerminal || caseData?.owner === currentUsername,
+    },
+    {
+      label: "Start investigation",
+      onSelect: () => void handleCaseQuickAction("START_INVESTIGATION"),
+      disabled: isTerminal || caseStatus === "INVESTIGATING",
+    },
+    {
+      label: "Escalate case",
+      hint: "Move the case to senior review",
+      onSelect: () => void handleCaseQuickAction("ESCALATE_CASE"),
+      disabled: isTerminal || caseStatus === "ESCALATED",
+    },
+    {
+      label: "Close case",
+      hint: closureReady
+        ? "All closure requirements are met"
+        : "Complete the closure checklist first",
+      onSelect: () => void handleCaseQuickAction("CLOSE_CASE"),
+      disabled: isTerminal || !closureReady,
+    },
+  ];
+
+  function downloadReport(href: string, filename: string) {
+    downloadBackendFile(href, filename).catch((reportError) => alert(reportError.message));
+  }
+
+  const exportMenuItems: EnterpriseMenuItem[] = [
+    {
+      label: "Executive PDF",
+      hint: "Summary, risk, actions and closure readiness",
+      onSelect: () =>
+        downloadReport(
+          `/reports/cases/${caseId}/executive-pdf`,
+          `case-${caseReportId}-executive-ai-soc-report.pdf`
+        ),
+    },
+    {
+      label: "Analyst evidence pack",
+      hint: "Markdown: alerts, actions, audit trail and closure evidence",
+      onSelect: () =>
+        downloadReport(
+          `/reports/cases/${caseId}/evidence-pack?format=markdown`,
+          `case-${caseReportId}-evidence-pack.md`
+        ),
+    },
+    {
+      label: "Case report",
+      hint: "Markdown, for review, notes and ticketing",
+      onSelect: () =>
+        downloadReport(
+          `/reports/cases/${caseId}?format=markdown`,
+          `case-${caseReportId}-enterprise-report.md`
+        ),
+    },
+    {
+      label: "Case data",
+      hint: "JSON, for automation and integrations",
+      onSelect: () =>
+        downloadReport(
+          `/reports/cases/${caseId}?format=json`,
+          `case-${caseReportId}-enterprise-report.json`
+        ),
+    },
+  ];
+
+  const tabs: EnterpriseTabItem[] = [
+    { id: "overview", label: "Overview" },
+    { id: "ai", label: "AI analysis" },
+    { id: "incidents", label: "Incidents", count: incidents.length },
+    { id: "graph", label: "Graph" },
+    { id: "actions", label: "Actions", count: openActionCount },
+    { id: "response", label: "Response" },
+    { id: "closure", label: "Closure" },
+    { id: "activity", label: "Activity", count: caseTimeline.length },
+  ];
+
   return (
-    <AppShell>
+    <AppShell padding="compact">
       <EnterprisePageHeader
         breadcrumbs={
           <EnterpriseBreadcrumbs
             items={[
-              { label: "Dashboard", href: "/" },
               { label: "Cases", href: "/cases" },
               { label: `Case #${caseId}` },
             ]}
           />
         }
-        eyebrow="Investigation case"
-        title={caseData ? `Case #${caseId}: ${caseData.title}` : `Case #${caseId}`}
-        description={
-          caseData?.summary ||
-          "Case investigation detail, workflow, evidence, actions and closure readiness."
-        }
-        icon={<Briefcase aria-hidden="true" className="h-3.5 w-3.5" />}
-        status={
-          caseData ? (
-            <EnterpriseStatusBadge value={caseData.status ?? "OPEN"} size="compact" />
-          ) : null
-        }
+        title={caseData?.title?.trim() || `Case #${caseId}`}
+        density="compact"
         metadata={
           caseData ? (
-            <>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <CaseSeverityRisk
                 severity={caseData.severity_review ?? caseData.severity}
                 score={caseData.risk_score}
               />
-              <EnterpriseBadge tone="neutral" size="compact">
-                Host {caseData.agent ?? "unknown"}
-              </EnterpriseBadge>
-              <EnterpriseBadge tone="neutral" size="compact">
-                Correlation {caseData.correlation_type ?? "unknown"}
-              </EnterpriseBadge>
-              <EnterpriseBadge tone="neutral" size="compact">
-                Opened {formatTimestamp(caseData.created_at)}
-              </EnterpriseBadge>
-            </>
+              <EnterpriseStatusBadge value={caseStatus} size="compact">
+                {humanizeLabel(caseStatus)}
+              </EnterpriseStatusBadge>
+              {caseData.sla_status && caseData.sla_status !== "NOT_SET" && (
+                <EnterpriseBadge tone={slaTone(caseData.sla_status)} size="compact">
+                  SLA {humanizeLabel(caseData.sla_status).toLowerCase()}
+                </EnterpriseBadge>
+              )}
+              {caseData.agent && (
+                <Link
+                  href={`/incidents?host=${encodeURIComponent(caseData.agent)}`}
+                  title="Show incidents for this host"
+                  className={cx(
+                    "inline-flex h-6 items-center gap-1 rounded-md border border-slate-700 px-2 font-mono text-xs text-slate-300 hover:border-slate-500 hover:text-slate-100",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  <Server aria-hidden="true" className="h-3 w-3" />
+                  {caseData.agent}
+                </Link>
+              )}
+              <span
+                className={cx(
+                  "inline-flex h-6 items-center gap-1 rounded-md border px-2 text-xs",
+                  caseData.owner
+                    ? "border-slate-700 text-slate-300"
+                    : "border-amber-700/60 text-amber-300"
+                )}
+              >
+                <UserRound aria-hidden="true" className="h-3 w-3" />
+                {caseData.owner ?? "Unassigned"}
+              </span>
+              <span className="text-slate-500">
+                #{caseData.id} · {caseData.incident_count} incident
+                {caseData.incident_count === 1 ? "" : "s"} · opened{" "}
+                {formatTimestamp(caseData.created_at)}
+                {relativeTime(caseData.created_at) ? ` · ${relativeTime(caseData.created_at)}` : ""}
+              </span>
+            </div>
           ) : null
         }
-        density="compact"
         secondaryActions={
-          <EnterpriseButton href="/cases" tone="secondary" size="xs">
-            Queue view
-          </EnterpriseButton>
+          <>
+            <EnterpriseIconButton
+              icon={
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                />
+              }
+              label="Refresh case"
+              onClick={() => void refreshCase()}
+              disabled={refreshing}
+            />
+            <EnterpriseMenu
+              label="Export"
+              icon={<FileDown aria-hidden="true" className="h-3.5 w-3.5" />}
+              items={exportMenuItems}
+            />
+          </>
+        }
+        primaryAction={
+          canOperate && caseData ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <EnterpriseMenu
+                label="Workflow"
+                items={workflowMenuItems}
+                disabled={quickActionRunning !== null}
+              />
+              {primaryStep && (
+                <EnterpriseButton
+                  tone="primary"
+                  size="xs"
+                  onClick={primaryStep.onClick}
+                  disabled={quickActionRunning !== null}
+                  icon={
+                    quickActionRunning ? (
+                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                    ) : undefined
+                  }
+                >
+                  {primaryStep.label}
+                </EnterpriseButton>
+              )}
+            </div>
+          ) : null
         }
       />
 
-      {loading && (
-        <EnterprisePanel className="mb-3">
-          <EnterpriseSkeleton label="Loading case" rows={6} />
-        </EnterprisePanel>
-      )}
+      <div className="space-y-3">
+        {loading && (
+          <EnterprisePanel>
+            <EnterpriseSkeleton label="Loading case" rows={6} />
+          </EnterprisePanel>
+        )}
 
-      {error && (
-        <EnterpriseErrorState
-          title="Case operation failed"
-          message={error}
-          onRetry={loadCase}
-          className="mb-3 whitespace-pre-wrap"
-        />
-      )}
+        {error && (
+          <EnterpriseErrorState
+            title="Case operation failed"
+            message={error}
+            onRetry={loadCase}
+            className="whitespace-pre-wrap"
+          />
+        )}
 
         {caseData && (
-          <div className="space-y-3" data-case-focus="ALL">
-            <style>{`
-              [data-case-focus] section {
-                padding: 0.75rem !important;
-                border-radius: 0.75rem !important;
-              }
-
-              [data-case-focus] section > div:first-child {
-                margin-bottom: 0.75rem !important;
-              }
-
-              [data-case-focus] h2 {
-                font-size: 0.875rem !important;
-                line-height: 1.25rem !important;
-                font-weight: 600 !important;
-              }
-
-              [data-case-focus] h3,
-              [data-case-focus] h4 {
-                font-size: 0.8125rem !important;
-                line-height: 1.15rem !important;
-                font-weight: 600 !important;
-              }
-
-              [data-case-focus] p,
-              [data-case-focus] .text-sm {
-                font-size: 0.75rem !important;
-                line-height: 1.15rem !important;
-              }
-
-              [data-case-focus] label span,
-              [data-case-focus] .uppercase {
-                font-size: 0.625rem !important;
-                letter-spacing: 0.04em !important;
-              }
-
-              [data-case-focus] input,
-              [data-case-focus] select {
-                min-height: 2rem !important;
-                height: 2rem !important;
-                padding: 0.25rem 0.5rem !important;
-                border-radius: 0.5rem !important;
-                font-size: 0.75rem !important;
-              }
-
-              [data-case-focus] textarea {
-                min-height: 4.5rem !important;
-                padding: 0.375rem 0.5rem !important;
-                border-radius: 0.5rem !important;
-                font-size: 0.75rem !important;
-                line-height: 1.15rem !important;
-              }
-
-              [data-case-focus] button,
-              [data-case-focus] a[download],
-              [data-case-focus] a[href^="#"] {
-                min-height: 2rem !important;
-                padding: 0.375rem 0.625rem !important;
-                border-radius: 0.5rem !important;
-                font-size: 0.75rem !important;
-                line-height: 1rem !important;
-              }
-
-              [data-case-focus] pre {
-                font-size: 0.75rem !important;
-                line-height: 1.15rem !important;
-                padding: 0.75rem !important;
-                border-radius: 0.5rem !important;
-              }
-
-              [data-case-focus] table {
-                font-size: 0.75rem !important;
-              }
-
-              [data-case-focus] th,
-              [data-case-focus] td {
-                padding-top: 0.375rem !important;
-                padding-bottom: 0.375rem !important;
-                padding-right: 0.625rem !important;
-              }
-
-              [data-case-focus] .rounded-lg {
-                border-radius: 0.75rem !important;
-              }
-
-              [data-case-focus] .rounded-md {
-                border-radius: 0.625rem !important;
-              }
-
-              [data-case-focus] .p-6,
-              [data-case-focus] .p-5,
-              [data-case-focus] .p-4 {
-                padding: 0.75rem !important;
-              }
-
-              [data-case-focus] .px-4 {
-                padding-left: 0.625rem !important;
-                padding-right: 0.625rem !important;
-              }
-
-              [data-case-focus] .py-2 {
-                padding-top: 0.375rem !important;
-                padding-bottom: 0.375rem !important;
-              }
-
-              [data-case-focus] .gap-6,
-              [data-case-focus] .gap-5,
-              [data-case-focus] .gap-4 {
-                gap: 0.75rem !important;
-              }
-
-              [data-case-focus] .gap-3 {
-                gap: 0.5rem !important;
-              }
-
-              [data-case-focus] .mt-3,
-              [data-case-focus] .mt-2 {
-                margin-top: 0.75rem !important;
-              }
-
-              [data-case-focus] .mb-3,
-              [data-case-focus] .mb-2 {
-                margin-bottom: 0.75rem !important;
-              }
-
-              [data-case-focus] .space-y-3 > :not([hidden]) ~ :not([hidden]) {
-                margin-top: 0.75rem !important;
-              }
-
-              [data-case-focus] .text-xl,
-              [data-case-focus] .text-lg {
-                font-size: 1.125rem !important;
-                line-height: 1.5rem !important;
-              }
-
-              [data-case-focus] .text-base {
-                font-size: 0.875rem !important;
-                line-height: 1.25rem !important;
-              }
-
-              [data-case-focus] [class*="px-3"][class*="py-1"] {
-                padding: 0.125rem 0.5rem !important;
-                font-size: 0.6875rem !important;
-                border-radius: 0.375rem !important;
-              }
-
-              [data-case-focus] .max-h-96 {
-                max-height: 14rem !important;
-              }
-
-              [data-case-focus] .max-h-72 {
-                max-height: 12rem !important;
-              }
-
-              [data-case-focus] .max-h-48 {
-                max-height: 8rem !important;
-              }
-            `}</style>
-            <EnterpriseMetricStrip className="lg:grid-cols-3 2xl:grid-cols-6">
-              <EnterpriseMetricCard
-                title="Host"
-                value={caseData.agent ?? "unknown"}
-                subtitle="Primary case entity"
-                tone="neutral"
-              />
-              <EnterpriseMetricCard
-                title="Linked incidents"
-                value={
-                  <button
-                    type="button"
-                    onClick={() => openAndScrollToCaseSection("related-incidents")}
-                    className="rounded-sm text-cyan-300 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                    aria-label={`Open ${caseData.incident_count} linked incidents`}
-                  >
-                    {caseData.incident_count}
-                  </button>
-                }
-                subtitle="Investigation signals"
-                tone="primary"
-              />
-              <EnterpriseMetricCard
-                title="Owner"
-                value={caseData.owner ?? "unassigned"}
-                subtitle={`Assignee: ${caseData.assignee ?? "unassigned"}`}
-                tone={caseData.owner ? "neutral" : "warning"}
-              />
-              <EnterpriseMetricCard
-                title="SLA"
-                value={slaLabel(caseData.sla_status)}
-                subtitle={
-                  caseData.sla_due_at
-                    ? `Due ${formatTimestamp(caseData.sla_due_at)}`
-                    : "No due date"
-                }
-                tone={slaTone(caseData.sla_status)}
-              />
-              <EnterpriseMetricCard
-                title="Closure readiness"
-                value={closureReady ? "Ready" : "Blocked"}
-                subtitle={
-                  closureReady
-                    ? "Requirements complete"
-                    : `${caseClosure?.missing_items.length ?? 0} requirement(s) missing`
-                }
-                tone={closureReady ? "success" : "warning"}
-              />
-              <EnterpriseMetricCard
-                title="Updated"
-                value={formatTimestamp(caseData.updated_at)}
-                subtitle={`Created by ${caseData.created_by ?? "unknown"}`}
-                tone="neutral"
-              />
-            </EnterpriseMetricStrip>
-
-            <EnterprisePanel
-              title="Case context"
-              description="Authoritative case metadata and analyst workflow context."
-            >
-              <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
-                <CaseMetadataRow label="Group key" value={caseData.group_key} />
-                <CaseMetadataRow
-                  label="Correlation type"
-                  value={caseData.correlation_type ?? "unknown"}
-                />
-                <CaseMetadataRow
-                  label="Last reviewed by"
-                  value={caseData.last_reviewed_by ?? "-"}
-                />
-                <CaseMetadataRow
-                  label="Last reviewed"
-                  value={formatTimestamp(caseData.last_reviewed_at)}
-                />
-                <CaseMetadataRow
-                  label="Status reason"
-                  value={caseData.status_reason ?? "No analyst status reason recorded."}
-                  className="sm:col-span-2 xl:col-span-4"
-                />
-              </dl>
-            </EnterprisePanel>
-            <CaseCommandCenter
-              caseData={caseData}
-              actionCount={caseActions.length}
-              openActionCount={openActionCount}
-              completedActionCount={completedActionCount}
-              closureReady={closureReady}
-              hasAIAnalysis={hasAIAnalysis}
-            />
-
-            <CaseQuickActions
-              caseData={caseData}
-              canOperate={canOperate}
-              actionCount={caseActions.length}
-              openActionCount={openActionCount}
-              closureReady={closureReady}
-              hasAIAnalysis={hasAIAnalysis}
-              quickActionRunning={quickActionRunning}
+          <div className="space-y-6">
+            <CaseAiAssessment
+              caseAnalysis={caseAnalysis}
               generatingAnalysis={generatingAnalysis}
-              generatingSuggestions={generatingSuggestions}
-              onAction={handleCaseQuickAction}
+              canOperate={canOperate}
+              onGenerate={() => void handleGenerateAnalysis()}
+              onOpenAnalysis={() => selectTab("ai")}
+              onAskAssistant={askAssistant}
             />
 
-            <section id="case-ai-analysis">
-              {!caseAnalysis ? (
-                <div className="flex flex-col gap-3 rounded-md border border-slate-800 bg-slate-950 p-3 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <div className="text-xs text-slate-500">
-                      No AI analysis available yet for this case.
-                    </div>
-                    {generatingAnalysis && (
-                      <div className="mt-2 inline-flex items-center gap-2 rounded-md border border-cyan-900/60 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-100">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        AI analysis generation is running in background.
-                      </div>
-                    )}
-                  </div>
-                  {caseAnalysisAction}
-                </div>
-              ) : (
-                <CaseAiAnalysisBoundary
-                  resetKey={caseAnalysis.id}
-                  fallback={<CaseAiAnalysisFallback analysis={caseAnalysis.analysis} />}
-                >
-                  <EnterpriseCaseAiAnalysis
-                    caseAnalysis={caseAnalysis}
-                    action={caseAnalysisAction}
-                  />
-                </CaseAiAnalysisBoundary>
-              )}
-            </section>
-
-            <ContextualAssistantPanel
-              scope="case"
-              targetId={caseData.id}
-              targetLabel={`Case #${caseData.id}`}
-              userRole={currentUser?.role}
-            />
-
-            <CaseCollapsibleSection
-              id="case-workflow"
-              title="Case workflow"
-              description="Assign ownership, review severity and track SLA for the investigation."
-              icon={<Briefcase className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-workflow"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-workflow", open)}
-            >
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Owner
-                  </span>
-                  <input
-                    value={workflowForm.owner}
-                    onChange={(event) =>
-                      setWorkflowForm((current) => ({
-                        ...current,
-                        owner: event.target.value,
-                      }))
-                    }
-                    placeholder={currentUsername}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Assignee
-                  </span>
-                  <input
-                    value={workflowForm.assignee}
-                    onChange={(event) =>
-                      setWorkflowForm((current) => ({
-                        ...current,
-                        assignee: event.target.value,
-                      }))
-                    }
-                    placeholder={currentUsername}
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    SLA due date
-                  </span>
-                  <input
-                    type="datetime-local"
-                    value={workflowForm.sla_due_at}
-                    onChange={(event) =>
-                      setWorkflowForm((current) => ({
-                        ...current,
-                        sla_due_at: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Status
-                  </span>
-                  <select
-                    value={workflowForm.status}
-                    onChange={(event) =>
-                      setWorkflowForm((current) => ({
-                        ...current,
-                        status: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  >
-                    <option value="OPEN">OPEN</option>
-                    <option value="TRIAGED">TRIAGED</option>
-                    <option value="INVESTIGATING">INVESTIGATING</option>
-                    <option value="ESCALATED">ESCALATED</option>
-                    <option value="CLOSED">CLOSED</option>
-                    <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
-                  </select>
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Severity review
-                  </span>
-                  <select
-                    value={workflowForm.severity}
-                    onChange={(event) =>
-                      setWorkflowForm((current) => ({
-                        ...current,
-                        severity: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  >
-                    <option value="LOW">LOW</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="HIGH">HIGH</option>
-                    <option value="CRITICAL">CRITICAL</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="mt-2 block">
-                <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                  Status reason / analyst comment
-                </span>
-                <textarea
-                  value={workflowForm.status_reason}
-                  onChange={(event) =>
-                    setWorkflowForm((current) => ({
-                      ...current,
-                      status_reason: event.target.value,
-                    }))
-                  }
-                  rows={3}
-                  placeholder="Why is this case in the selected state?"
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                />
-              </label>
-
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-500">
-                  Last reviewed by {caseData.last_reviewed_by ?? "-"} ·{" "}
-                  {formatTimestamp(caseData.last_reviewed_at)}
-                </div>
-
-                <EnterpriseButton
-                  onClick={handleSaveWorkflow}
-                  disabled={savingWorkflow}
-                  tone="primary"
-                  size="xs"
-                >
-                  {savingWorkflow ? "Saving..." : "Save workflow"}
-                </EnterpriseButton>
-              </div>
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="case-action-plan"
-              title="Case action plan"
-              description="Track concrete analyst tasks required to investigate, contain, escalate or close the case."
-              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-action-plan"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-action-plan", open)}
-            >
-
-              <div className="mb-3 rounded-md border border-cyan-900/60 bg-cyan-950/20 p-4">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <h3 className="text-sm font-medium text-cyan-200">
-                      AI-suggested action plan
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Generate recommended analyst tasks from the current case evidence.
-                      Suggestions are not saved until you explicitly create them.
-                    </p>
-                  </div>
-
-                  <EnterpriseButton
-                    onClick={handleGenerateActionSuggestions}
-                    disabled={generatingSuggestions}
-                    tone="primary"
-                    size="xs"
-                    icon={
-                      generatingSuggestions ? (
-                        <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-                      ) : undefined
-                    }
-                  >
-                    {generatingSuggestions ? "Generating..." : "Generate AI action plan"}
-                  </EnterpriseButton>
-                </div>
-
-                {generatingSuggestions && (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-cyan-900/60 bg-slate-950 px-3 py-2 text-xs text-cyan-100">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    AI action plan generation is running in background.
-                  </div>
-                )}
-
-                {suggestionError && (
-                  <div className="mt-2 rounded-md border border-red-800 bg-red-950/60 p-3 text-sm text-red-200">
-                    {suggestionError}
-                  </div>
-                )}
-
-                {aiActionSuggestions.length > 0 && (
-                  <div className="mt-3 space-y-3">
-                    {aiActionSuggestions.map((suggestion, index) => (
-                      <div
-                        key={`${suggestion.title}-${index}`}
-                        className="rounded-md border border-slate-800 bg-slate-950 p-4"
-                      >
-                        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                          <div>
-                            <div className="mb-2 flex flex-wrap items-center gap-2">
-                              <EnterpriseBadge
-                                tone={severityTone(suggestion.priority)}
-                                size="compact"
-                                aria-label={`Priority: ${suggestion.priority || "MEDIUM"}`}
-                              >
-                                {suggestion.priority || "MEDIUM"}
-                              </EnterpriseBadge>
-
-                              <EnterpriseBadge tone="neutral" size="compact">
-                                {suggestion.category || "INVESTIGATION"}
-                              </EnterpriseBadge>
-                            </div>
-
-                            <h4 className="text-sm font-semibold text-slate-100">
-                              {suggestion.title}
-                            </h4>
-
-                            <p className="mt-2 text-sm leading-6 text-slate-400">
-                              {suggestion.description || "No description provided."}
-                            </p>
-
-                            <div className="mt-3 text-xs text-slate-500">
-                              Suggested due date:{" "}
-                              {formatTimestamp(suggestion.suggested_due_at)}
-                            </div>
-                          </div>
-
-                          <EnterpriseButton
-                            onClick={() =>
-                              handleCreateActionFromSuggestion(suggestion, index)
-                            }
-                            disabled={creatingSuggestionIndex === index}
-                            tone="success"
-                            size="xs"
-                          >
-                            {creatingSuggestionIndex === index
-                              ? "Creating..."
-                              : "Create action"}
-                          </EnterpriseButton>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="mb-3 rounded-md border border-slate-800 bg-slate-950 p-4">
-                <h3 className="mb-3 text-sm font-medium text-slate-200">
-                  Add action
-                </h3>
-
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                      Title
-                    </span>
-                    <input
-                      value={actionForm.title}
-                      onChange={(event) =>
-                        setActionForm((current) => ({
-                          ...current,
-                          title: event.target.value,
-                        }))
-                      }
-                      placeholder="Review correlated incidents"
-                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                      Due date
-                    </span>
-                    <input
-                      type="datetime-local"
-                      value={actionForm.due_at}
-                      onChange={(event) =>
-                        setActionForm((current) => ({
-                          ...current,
-                          due_at: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                      Category
-                    </span>
-                    <select
-                      value={actionForm.category}
-                      onChange={(event) =>
-                        setActionForm((current) => ({
-                          ...current,
-                          category: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                    >
-                      <option value="INVESTIGATION">INVESTIGATION</option>
-                      <option value="CONTAINMENT">CONTAINMENT</option>
-                      <option value="EVIDENCE_REVIEW">EVIDENCE_REVIEW</option>
-                      <option value="ESCALATION">ESCALATION</option>
-                      <option value="CLOSURE">CLOSURE</option>
-                      <option value="OTHER">OTHER</option>
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                      Priority
-                    </span>
-                    <select
-                      value={actionForm.priority}
-                      onChange={(event) =>
-                        setActionForm((current) => ({
-                          ...current,
-                          priority: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                    >
-                      <option value="LOW">LOW</option>
-                      <option value="MEDIUM">MEDIUM</option>
-                      <option value="HIGH">HIGH</option>
-                      <option value="CRITICAL">CRITICAL</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="mt-2 block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Description
-                  </span>
-                  <textarea
-                    value={actionForm.description}
-                    onChange={(event) =>
-                      setActionForm((current) => ({
-                        ...current,
-                        description: event.target.value,
-                      }))
-                    }
-                    rows={3}
-                    placeholder="Describe what the analyst needs to verify or execute."
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <div className="mt-2 flex justify-end">
-                  <EnterpriseButton
-                    onClick={handleCreateAction}
-                    disabled={creatingAction}
-                    tone="primary"
-                    size="xs"
-                  >
-                    {creatingAction ? "Creating..." : "Add action"}
-                  </EnterpriseButton>
-                </div>
-              </div>
-
-              {caseActions.length === 0 ? (
-                <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-                  No actions available yet. Add the first analyst task for this case.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {caseActions.map((action) => (
-                    <div
-                      key={action.id}
-                      className="rounded-md border border-slate-800 bg-slate-950 p-4"
-                    >
-                      <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div>
-                          <div className="mb-2 flex flex-wrap items-center gap-2">
-                            <EnterpriseStatusBadge value={action.status} size="compact" />
-                            <EnterpriseBadge
-                              tone={severityTone(action.priority)}
-                              size="compact"
-                              aria-label={`Priority: ${action.priority}`}
-                            >
-                              {action.priority}
-                            </EnterpriseBadge>
-                            <EnterpriseBadge tone="neutral" size="compact">
-                              {action.category}
-                            </EnterpriseBadge>
-                          </div>
-
-                          <h3 className="text-sm font-semibold text-slate-100">
-                            {action.title}
-                          </h3>
-
-                          {action.description && (
-                            <p className="mt-2 text-sm leading-6 text-slate-400">
-                              {action.description}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col gap-2 md:min-w-48">
-                          <select
-                            value={action.status}
-                            disabled={updatingActionId === action.id}
-                            onChange={(event) =>
-                              handleUpdateActionStatus(action.id, event.target.value)
-                            }
-                            className="rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                          >
-                            <option value="OPEN">OPEN</option>
-                            <option value="IN_PROGRESS">IN_PROGRESS</option>
-                            <option value="DONE">DONE</option>
-                            <option value="CANCELLED">CANCELLED</option>
-                          </select>
-
-                          <select
-                            value={action.priority}
-                            disabled={updatingActionId === action.id}
-                            onChange={(event) =>
-                              handleUpdateActionPriority(action.id, event.target.value)
-                            }
-                            className="rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                          >
-                            <option value="LOW">LOW</option>
-                            <option value="MEDIUM">MEDIUM</option>
-                            <option value="HIGH">HIGH</option>
-                            <option value="CRITICAL">CRITICAL</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-3 text-xs text-slate-500 md:grid-cols-4">
-                        <div>Created by {action.created_by ?? "-"}</div>
-                        <div>Created {formatTimestamp(action.created_at)}</div>
-                        <div>Due {formatTimestamp(action.due_at)}</div>
-                        <div>
-                          Completed {formatTimestamp(action.completed_at)}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="case-timeline"
-              title="Case timeline"
-              description="Chronological view of incidents, AI analysis, actions, workflow updates and closure events."
-              icon={<CircleDashed className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-timeline"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-timeline", open)}
-            >
-
-              {caseTimeline.length > 0 && (
-                <div>
-                  <div className="mb-2 flex flex-col gap-3 rounded-md border border-slate-800 bg-slate-950 p-3 md:flex-row md:items-center md:justify-between">
-                    <div className="text-xs text-slate-300">
-                      {timelineExpanded ? (
-                        <>Showing all {caseTimeline.length} events.</>
-                      ) : (
-                        <>
-                          Showing latest {visibleTimeline.length} of {caseTimeline.length} events.
-                          {hiddenTimelineEvents > 0 && (
-                            <> {hiddenTimelineEvents} older events are hidden.</>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    {caseTimeline.length > 12 && (
-                      <EnterpriseButton
-                        onClick={() => setTimelineExpanded((current) => !current)}
-                        tone="secondary"
-                        size="xs"
-                        ariaPressed={timelineExpanded}
-                      >
-                        {timelineExpanded ? "Show latest only" : "Show all events"}
-                      </EnterpriseButton>
-                    )}
-                  </div>
-
-                  <div className="relative space-y-3 border-l border-slate-700 pl-5">
-                    {visibleTimeline.map((item, index) => (
-                      <div
-                        key={`${item.event_type}-${item.reference_id ?? index}-${index}`}
-                        className="relative"
-                      >
-                        <span
-                          className={`absolute -left-[29px] top-1 h-3 w-3 rounded-full border-2 ${timelineEventClass(
-                            item.event_type
-                          )}`}
-                        />
-
-                        <div className="rounded-md border border-slate-800 bg-slate-950 p-4">
-                          <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                            <div>
-                              <div className="text-sm font-medium text-slate-100">
-                                {item.title}
-                              </div>
-                              <div className="mt-1 text-xs uppercase tracking-wide text-slate-500">
-                                {timelineEventLabel(item.event_type)}
-                              </div>
-                            </div>
-
-                            <div className="text-xs text-slate-500">
-                              {formatTimestamp(item.timestamp)}
-                            </div>
-                          </div>
-
-                          {item.description && (
-                            <p className="mt-3 whitespace-pre-wrap text-xs text-slate-300">
-                              {item.description}
-                            </p>
-                          )}
-
-                          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                            {item.status && (
-                              <EnterpriseStatusBadge value={item.status} size="compact">
-                                Status: {item.status}
-                              </EnterpriseStatusBadge>
-                            )}
-
-                            {item.severity && (
-                              <EnterpriseSeverityBadge value={item.severity} size="compact">
-                                Severity: {item.severity}
-                              </EnterpriseSeverityBadge>
-                            )}
-
-                            {item.actor && (
-                              <EnterpriseBadge tone="neutral" size="compact">
-                                Actor: {item.actor}
-                              </EnterpriseBadge>
-                            )}
-
-                            {item.source && (
-                              <EnterpriseBadge tone="neutral" size="compact">
-                                Source: {item.source}
-                              </EnterpriseBadge>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {caseTimeline.length === 0 && (
-                <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-                  No timeline events available.
-                </div>
-              )}
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="related-incidents"
-              title="Related incidents"
-              description="Linked alerts and detections associated with this investigation case."
-              icon={<ShieldAlert className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["related-incidents"])}
-              onOpenChange={(open) => setCaseSectionOpen("related-incidents", open)}
-            >
-
-              {incidents.length === 0 && (
-                <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-                  No incidents linked to this case.
-                </div>
-              )}
-
-              {incidents.length > 0 && (
-                <div>
-                  <div className="mb-2 flex flex-col gap-3 rounded-md border border-slate-800 bg-slate-950 p-3 md:flex-row md:items-center md:justify-between">
-                    <div className="text-xs text-slate-300">
-                      {relatedIncidentsExpanded ? (
-                        <>Showing all {incidents.length} linked incidents.</>
-                      ) : (
-                        <>
-                          Showing latest {visibleRelatedIncidents.length} of {incidents.length} linked incidents.
-                          {hiddenRelatedIncidents > 0 && (
-                            <> {hiddenRelatedIncidents} older incidents are hidden.</>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    {incidents.length > 15 && (
-                      <EnterpriseButton
-                        onClick={() =>
-                          setRelatedIncidentsExpanded((current) => !current)
-                        }
-                        tone="secondary"
-                        size="xs"
-                        ariaPressed={relatedIncidentsExpanded}
-                      >
-                        {relatedIncidentsExpanded ? "Show latest only" : "Show all incidents"}
-                      </EnterpriseButton>
-                    )}
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b border-slate-800 text-xs uppercase text-slate-500">
-                        <tr>
-                          <th className="py-3 pr-4">ID</th>
-                          <th className="py-3 pr-4">Status</th>
-                          <th className="py-3 pr-4">Time</th>
-                          <th className="py-3 pr-4">Rule</th>
-                          <th className="py-3 pr-4">Level</th>
-                          <th className="py-3 pr-4">Risk</th>
-                          <th className="py-3 pr-4">Priority</th>
-                        </tr>
-                      </thead>
-
-                      <tbody>
-                        {visibleRelatedIncidents.map((incident) => (
-                          <tr
-                            key={incident.id}
-                            className="border-b border-slate-800/70"
-                          >
-                            <td className="py-3 pr-4">
-                              <Link
-                                href={`/incidents/${incident.id}`}
-                                className="text-cyan-300 hover:text-cyan-200"
-                              >
-                                #{incident.id}
-                              </Link>
-                            </td>
-
-                            <td className="py-3 pr-4">
-                              <EnterpriseStatusBadge
-                                value={incident.status ?? "NEW"}
-                                size="compact"
-                              />
-                            </td>
-
-                            <td className="py-3 pr-4 text-slate-400">
-                              {incident.timestamp_local ??
-                                formatTimestamp(incident.timestamp)}
-                            </td>
-
-                            <td className="max-w-xl py-3 pr-4 text-slate-300">
-                              {incident.rule ?? "-"}
-                            </td>
-
-                            <td className="py-3 pr-4">{incident.level ?? 0}</td>
-
-                            <td className="py-3 pr-4">
-                              <IncidentRiskScore score={incident.risk_score} />
-                            </td>
-
-                            <td className="py-3 pr-4 text-slate-400">
-                              {incident.recommended_priority ?? "-"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </CaseCollapsibleSection>
-            {canOperate && (
-              <CaseCollapsibleSection
-                id="case-recommended-playbooks"
-                title="Recommended Playbooks"
-                description="Read-only Qdrant knowledge-base guidance for this case context."
-                icon={<BookOpen className="h-3.5 w-3.5" />}
-                open={Boolean(openSections["case-recommended-playbooks"])}
-                onOpenChange={(open) => setCaseSectionOpen("case-recommended-playbooks", open)}
-              >
-                <RecommendedPlaybooksPanel
-                  response={playbookRecommendations}
-                  loading={loadingPlaybookRecommendations}
-                  error={playbookRecommendationsError}
-                  generationStatus={playbookGenerationStatus}
-                  onGenerate={() => void generatePlaybookRecommendations()}
-                />
-              </CaseCollapsibleSection>
-            )}
-            <CaseCollapsibleSection
-              id="case-investigation-graph"
-              title="Investigation Graph"
-              description="Read-only relationship view across linked incidents, alerts, entities, timeline and AI context."
-              icon={<Network className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-investigation-graph"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-investigation-graph", open)}
-            >
-              <InvestigationGraph scope="case" scopeId={caseData.id} />
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="case-governed-remediation"
-              title="Governed Remediation"
-              description="Create, review, approve and convert remediation proposals linked to this case."
-              icon={<ShieldCheck className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-governed-remediation"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-governed-remediation", open)}
-            >
-              <GovernedRemediationPanel
-                scope="case"
-                caseId={caseData.id}
-                currentUser={currentUser}
-                canOperate={canOperate}
-                aiRecommendations={governedRecommendations}
-                onChanged={loadCase}
+            <div>
+              <EnterpriseTabs
+                items={tabs}
+                value={tab}
+                onChange={selectTab}
+                label="Case views"
+                idPrefix={CASE_TABS_ID_PREFIX}
               />
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="case-closure-checklist"
-              title="Case closure checklist"
-              description="Document the minimum evidence required before closing or marking the case as false positive."
-              icon={<ShieldCheck className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-closure-checklist"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-closure-checklist", open)}
-            >
 
-              {caseClosure && !caseClosure.ready_to_close && (
-                <div className="mb-3 rounded-md border border-orange-800 bg-orange-950/50 p-4">
-                  <div className="text-sm font-medium text-orange-200">
-                    This case cannot be closed yet.
-                  </div>
+              <EnterpriseTabPanel idPrefix={CASE_TABS_ID_PREFIX} id={tab} className="pt-5">
+                {tab === "overview" && (
+                  <CaseOverviewTab
+                    caseData={caseData}
+                    incidents={incidents}
+                    caseTimeline={caseTimeline}
+                    caseClosure={caseClosure}
+                    actionCount={caseActions.length}
+                    openActionCount={openActionCount}
+                    canOperate={canOperate}
+                    playbookRecommendations={playbookRecommendations}
+                    playbookRecommendationsLoading={loadingPlaybookRecommendations}
+                    onSelectTab={selectTab}
+                    onEditWorkflow={openWorkflowEditor}
+                  />
+                )}
 
-                  <div className="mt-2 text-xs text-slate-300">
-                    Open actions: {caseClosure.open_action_count}
-                  </div>
+                {tab === "ai" && (
+                  <CaseAiTab
+                    caseData={caseData}
+                    caseAnalysis={caseAnalysis}
+                    generatingAnalysis={generatingAnalysis}
+                    canOperate={canOperate}
+                    currentUser={currentUser}
+                    onGenerate={() => void handleGenerateAnalysis()}
+                  />
+                )}
 
-                  {caseClosure.missing_items.length > 0 && (
-                    <div className="mt-3">
-                      <div className="mb-2 text-xs uppercase tracking-wide text-orange-300">
-                        What still needs to be fixed
-                      </div>
-                      <ul className="list-inside list-disc space-y-1 text-xs text-slate-300">
-                        {caseClosure.missing_items.map((item) => (
-                          <li key={item}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {caseClosure?.ready_to_close && (
-                <div className="mb-3 rounded-md border border-emerald-800 bg-emerald-950/40 p-3 text-sm text-emerald-200">
-                  Closure checklist is complete, approved and all actions are resolved. The case can now be moved to CLOSED or FALSE_POSITIVE.
-                </div>
-              )}
-
-              {canOperate && (
-                <CaseClosureSemanticContextPanel
-                  context={closureSemanticContext}
-                  loading={loadingClosureSemanticContext}
-                  error={closureSemanticContextError}
-                  onRefresh={() => void refreshClosureSemanticContext()}
-                />
-              )}
-
-              <div className="mb-3 rounded-md border border-slate-800 bg-slate-950 p-3">
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Closure approval
-                    </div>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
-                      Final human approval is required before the case can be closed.
-                    </p>
-                  </div>
-
-                  <span
-                    className={`w-fit rounded-full border px-3 py-1.5 text-xs ${
-                      closureForm.closure_approved
-                        ? "border-emerald-700 bg-emerald-950 text-emerald-200"
-                        : "border-orange-700 bg-orange-950 text-orange-200"
-                    }`}
+                {tab === "incidents" && (
+                  <EnterpriseSection
+                    title="Linked incidents"
+                    description="The alerts grouped into this case."
+                    actions={
+                      incidents.length > 15 ? (
+                        <EnterpriseButton
+                          tone="secondary"
+                          size="xs"
+                          ariaPressed={relatedIncidentsExpanded}
+                          onClick={() => setRelatedIncidentsExpanded((current) => !current)}
+                        >
+                          {relatedIncidentsExpanded ? "Show latest 15" : `Show all ${incidents.length}`}
+                        </EnterpriseButton>
+                      ) : null
+                    }
                   >
-                    {closureForm.closure_approved ? "Approved" : "Not approved"}
-                  </span>
-                </div>
-
-                <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(240px,320px)] md:items-end">
-                  <label className="flex min-h-10 items-start gap-3 rounded-md border border-slate-800 bg-slate-900/70 px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={closureForm.closure_approved}
-                      onChange={(event) =>
-                        setClosureForm((current) => ({
-                          ...current,
-                          closure_approved: event.target.checked,
-                          closure_approved_by: event.target.checked
-                            ? current.closure_approved_by || currentUsername
-                            : "",
-                        }))
-                      }
-                      className="mt-1 h-4 w-4 rounded border-slate-700 bg-slate-950"
-                    />
-                    <span>
-                      <span className="block text-sm font-medium text-slate-200">
-                        I approve this case for closure
-                      </span>
-                      <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                        Use this only after evidence, actions, residual risk and closure decision have been reviewed.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                      Approved by
-                    </span>
-                    <input
-                      value={closureForm.closure_approved_by}
-                      onChange={(event) =>
-                        setClosureForm((current) => ({
-                          ...current,
-                          closure_approved_by: event.target.value,
-                        }))
-                      }
-                      placeholder={currentUsername}
-                      disabled={!closureForm.closure_approved}
-                      className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    />
-                  </label>
-                </div>
-
-                <div className="mt-3 text-xs text-slate-500">
-                  Last approved by {caseClosure?.checklist?.closure_approved_by ?? "-"} ·{" "}
-                  {formatTimestamp(caseClosure?.checklist?.closure_approved_at)}
-                </div>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Closure decision
-                  </span>
-                  <select
-                    value={closureForm.closure_decision}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        closure_decision: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  >
-                    <option value="RESOLVED">RESOLVED</option>
-                    <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
-                    <option value="ACCEPTED_RISK">ACCEPTED_RISK</option>
-                    <option value="DUPLICATE">DUPLICATE</option>
-                    <option value="OTHER">OTHER</option>
-                  </select>
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Final severity
-                  </span>
-                  <select
-                    value={closureForm.final_severity}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        final_severity: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  >
-                    <option value="LOW">LOW</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="HIGH">HIGH</option>
-                    <option value="CRITICAL">CRITICAL</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="mt-2 grid gap-3 md:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Root cause / conclusion
-                  </span>
-                  <textarea
-                    value={closureForm.root_cause}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        root_cause: event.target.value,
-                      }))
-                    }
-                    rows={4}
-                    placeholder="What caused the case or what conclusion was reached?"
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Evidence reviewed
-                  </span>
-                  <textarea
-                    value={closureForm.evidence_reviewed}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        evidence_reviewed: event.target.value,
-                      }))
-                    }
-                    rows={4}
-                    placeholder="Which alerts, logs, correlations, AI analysis or artifacts were reviewed?"
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Actions summary
-                  </span>
-                  <textarea
-                    value={closureForm.actions_summary}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        actions_summary: event.target.value,
-                      }))
-                    }
-                    rows={4}
-                    placeholder="Summarize completed, cancelled or waived actions."
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                    Residual risk
-                  </span>
-                  <textarea
-                    value={closureForm.residual_risk}
-                    onChange={(event) =>
-                      setClosureForm((current) => ({
-                        ...current,
-                        residual_risk: event.target.value,
-                      }))
-                    }
-                    rows={4}
-                    placeholder="What risk remains after closure?"
-                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                  />
-                </label>
-              </div>
-
-              <label className="mt-2 block">
-                <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-                  Closure reason
-                </span>
-                <textarea
-                  value={closureForm.closure_reason}
-                  onChange={(event) =>
-                    setClosureForm((current) => ({
-                      ...current,
-                      closure_reason: event.target.value,
-                    }))
-                  }
-                  rows={3}
-                  placeholder="Why is this case ready to be closed?"
-                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500"
-                />
-              </label>
-
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-500">
-                  Last reviewed by {caseClosure?.checklist?.reviewed_by ?? "-"} ·{" "}
-                  {formatTimestamp(caseClosure?.checklist?.reviewed_at)}
-                </div>
-
-                <EnterpriseButton
-                  onClick={handleSaveClosureChecklist}
-                  disabled={savingClosureChecklist}
-                  tone="primary"
-                  size="xs"
-                >
-                  {savingClosureChecklist ? "Saving..." : "Save closure checklist"}
-                </EnterpriseButton>
-              </div>
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="case-audit"
-              title="Case workflow audit"
-              description="Chronological audit events for workflow updates, actions and closure checklist changes."
-              icon={<ShieldAlert className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["case-audit"])}
-              onOpenChange={(open) => setCaseSectionOpen("case-audit", open)}
-            >
-
-              {auditTrail.length === 0 && (
-                <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-                  No audit events available for this case.
-                </div>
-              )}
-
-              {auditTrail.length > 0 && (
-                <div>
-                  <div className="mb-2 flex flex-col gap-3 rounded-md border border-slate-800 bg-slate-950 p-3 md:flex-row md:items-center md:justify-between">
-                    <div className="text-xs text-slate-300">
-                      {auditTrailExpanded ? (
-                        <>Showing all {auditTrail.length} audit events.</>
-                      ) : (
-                        <>
-                          Showing latest {visibleAuditTrail.length} of {auditTrail.length} audit events.
-                          {hiddenAuditEvents > 0 && (
-                            <> {hiddenAuditEvents} older audit events are hidden.</>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    {auditTrail.length > 10 && (
-                      <EnterpriseButton
-                        onClick={() => setAuditTrailExpanded((current) => !current)}
-                        tone="secondary"
-                        size="xs"
-                        ariaPressed={auditTrailExpanded}
-                      >
-                        {auditTrailExpanded ? "Show latest only" : "Show all audit events"}
-                      </EnterpriseButton>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    {visibleAuditTrail.map((event) => (
-                      <div
-                        key={event.id}
-                        className="rounded-md border border-slate-800 bg-slate-950 p-4"
-                      >
-                        <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                          <div>
-                            <div className="text-sm font-medium text-slate-100">
-                              {event.event_type}
-                            </div>
-                            <div className="mt-1 text-xs text-slate-500">
-                              Created by {event.created_by ?? "-"}
-                            </div>
-                          </div>
-
-                          <div className="text-xs text-slate-500">
-                            {formatTimestamp(event.created_at)}
-                          </div>
-                        </div>
-
-                        {event.comment && (
-                          <p className="mt-3 whitespace-pre-wrap text-xs text-slate-300">
-                            {event.comment}
+                    {incidents.length === 0 ? (
+                      <p className="text-sm text-slate-500">No incidents are linked to this case.</p>
+                    ) : (
+                      <>
+                        {hiddenRelatedIncidents > 0 && (
+                          <p className="mb-3 text-sm text-slate-500">
+                            Showing the latest {visibleRelatedIncidents.length} of {incidents.length}{" "}
+                            incidents.
                           </p>
                         )}
+                        <CaseIncidentTable incidents={visibleRelatedIncidents} />
+                      </>
+                    )}
+                  </EnterpriseSection>
+                )}
 
-                        {(event.old_value || event.new_value) && (
-                          <div className="mt-3 grid gap-3 md:grid-cols-2">
-                            <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-                              <div className="mb-1 text-xs uppercase tracking-wide text-slate-500">
-                                Old value
-                              </div>
-                              <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-slate-400">
-                                {event.old_value ?? "-"}
-                              </pre>
+                {tab === "graph" && (
+                  <EnterpriseSection
+                    title="Investigation graph"
+                    description="Read-only relationships between linked incidents, alerts, entities, timeline and AI context."
+                  >
+                    <InvestigationGraph scope="case" scopeId={caseData.id} />
+                  </EnterpriseSection>
+                )}
+
+                {tab === "actions" && (
+                  <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+                    <EnterpriseSection
+                      title="Action plan"
+                      description={
+                        caseActions.length
+                          ? `${openActionCount} open, ${completedActionCount} done, ${caseActions.length} in total. Open and in-progress actions block closure.`
+                          : "Analyst tasks to investigate, contain, escalate or close the case."
+                      }
+                    >
+                      {caseActions.length === 0 ? (
+                        <p className="text-sm text-slate-500">
+                          No actions yet.
+                          {canOperate ? " Add one, or ask the AI to suggest a plan." : ""}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-slate-800">
+                          {caseActions.map((action) => (
+                            <CaseActionRow
+                              key={action.id}
+                              action={action}
+                              canOperate={canOperate}
+                              updating={updatingActionId === action.id}
+                              onStatusChange={(value) =>
+                                void handleUpdateActionStatus(action.id, value)
+                              }
+                              onPriorityChange={(value) =>
+                                void handleUpdateActionPriority(action.id, value)
+                              }
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </EnterpriseSection>
+
+                    <div className="min-w-0 space-y-5">
+                      {(canOperate || aiActionSuggestions.length > 0) && (
+                        <EnterpriseSection
+                          title="Suggested by AI"
+                          description="Tasks proposed from the case evidence. Nothing is saved until you create it."
+                        >
+                          {canOperate && (
+                            <EnterpriseButton
+                              tone="secondary"
+                              size="xs"
+                              disabled={generatingSuggestions}
+                              onClick={() => void handleGenerateActionSuggestions()}
+                              icon={
+                                generatingSuggestions ? (
+                                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                                )
+                              }
+                            >
+                              {generatingSuggestions
+                                ? "Generating..."
+                                : aiActionSuggestions.length
+                                  ? "Suggest again"
+                                  : "Suggest actions"}
+                            </EnterpriseButton>
+                          )}
+
+                          {generatingSuggestions && (
+                            <p className="mt-3 text-sm text-slate-400" role="status">
+                              The AI is preparing suggestions in the background.
+                            </p>
+                          )}
+
+                          {suggestionError && (
+                            <p className="mt-3 text-sm text-red-300" role="alert">
+                              {suggestionError}
+                            </p>
+                          )}
+
+                          {aiActionSuggestions.length > 0 && (
+                            <ul className="mt-4 space-y-3">
+                              {aiActionSuggestions.map((suggestion, index) => (
+                                <li
+                                  key={`${suggestion.title}-${index}`}
+                                  className={cx(SOC_CONTROL_CLASSES.panel, "p-3")}
+                                >
+                                  <div className="text-sm font-medium text-slate-100">
+                                    {suggestion.title}
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    <EnterpriseBadge
+                                      tone={severityTone(suggestion.priority)}
+                                      size="compact"
+                                      aria-label={`Priority: ${suggestion.priority || "MEDIUM"}`}
+                                    >
+                                      {humanizeLabel(suggestion.priority || "MEDIUM")}
+                                    </EnterpriseBadge>
+                                    <EnterpriseBadge tone="neutral" size="compact">
+                                      {humanizeLabel(suggestion.category || "INVESTIGATION")}
+                                    </EnterpriseBadge>
+                                  </div>
+                                  {suggestion.description && (
+                                    <p className="mt-2 text-sm leading-6 text-slate-300">
+                                      {suggestion.description}
+                                    </p>
+                                  )}
+                                  {suggestion.suggested_due_at && (
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      Suggested due {formatTimestamp(suggestion.suggested_due_at)}
+                                    </p>
+                                  )}
+                                  {canOperate && (
+                                    <div className="mt-3">
+                                      <EnterpriseButton
+                                        tone="secondary"
+                                        size="xs"
+                                        disabled={creatingSuggestionIndex === index}
+                                        onClick={() =>
+                                          void handleCreateActionFromSuggestion(suggestion, index)
+                                        }
+                                      >
+                                        {creatingSuggestionIndex === index
+                                          ? "Creating..."
+                                          : "Create action"}
+                                      </EnterpriseButton>
+                                    </div>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </EnterpriseSection>
+                      )}
+
+                      {canOperate && (
+                        <EnterpriseSection title="Add action">
+                          <div className="space-y-3">
+                            <EnterpriseField label="Title">
+                              <input
+                                value={actionForm.title}
+                                onChange={(event) =>
+                                  setActionForm((current) => ({
+                                    ...current,
+                                    title: event.target.value,
+                                  }))
+                                }
+                                placeholder="Review correlated incidents"
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <EnterpriseField label="Category">
+                                <select
+                                  value={actionForm.category}
+                                  onChange={(event) =>
+                                    setActionForm((current) => ({
+                                      ...current,
+                                      category: event.target.value,
+                                    }))
+                                  }
+                                  className={ENTERPRISE_FIELD_CLASS}
+                                >
+                                  {ACTION_CATEGORIES.map((value) => (
+                                    <option key={value} value={value}>
+                                      {humanizeLabel(value)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </EnterpriseField>
+                              <EnterpriseField label="Priority">
+                                <select
+                                  value={actionForm.priority}
+                                  onChange={(event) =>
+                                    setActionForm((current) => ({
+                                      ...current,
+                                      priority: event.target.value,
+                                    }))
+                                  }
+                                  className={ENTERPRISE_FIELD_CLASS}
+                                >
+                                  {SEVERITY_VALUES.map((value) => (
+                                    <option key={value} value={value}>
+                                      {humanizeLabel(value)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </EnterpriseField>
                             </div>
-
-                            <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-                              <div className="mb-1 text-xs uppercase tracking-wide text-slate-500">
-                                New value
-                              </div>
-                              <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-slate-400">
-                                {event.new_value ?? "-"}
-                              </pre>
+                            <EnterpriseField label="Due date">
+                              <input
+                                type="datetime-local"
+                                value={actionForm.due_at}
+                                onChange={(event) =>
+                                  setActionForm((current) => ({
+                                    ...current,
+                                    due_at: event.target.value,
+                                  }))
+                                }
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <EnterpriseField label="Description">
+                              <textarea
+                                value={actionForm.description}
+                                onChange={(event) =>
+                                  setActionForm((current) => ({
+                                    ...current,
+                                    description: event.target.value,
+                                  }))
+                                }
+                                rows={3}
+                                placeholder="What the analyst needs to verify or do."
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <div className="flex justify-end">
+                              <EnterpriseButton
+                                tone="primary"
+                                size="xs"
+                                disabled={creatingAction}
+                                onClick={() => void handleCreateAction()}
+                              >
+                                {creatingAction ? "Adding..." : "Add action"}
+                              </EnterpriseButton>
                             </div>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                        </EnterpriseSection>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </CaseCollapsibleSection>
-            <CaseCollapsibleSection
-              id="reports-center"
-              title="Reports Center"
-              description="Export executive, analyst and machine-readable reports for this case."
-              icon={<FileText className="h-3.5 w-3.5" />}
-              open={Boolean(openSections["reports-center"])}
-              onOpenChange={(open) => setCaseSectionOpen("reports-center", open)}
-            >
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-                <ReportDownloadCard
-                  title="Executive PDF"
-                  description="Board-ready PDF with summary, risk, actions and closure readiness."
-                  href={`/reports/cases/${caseId}/executive-pdf`}
-                  fallbackFilename={`case-${caseReportId}-executive-ai-soc-report.pdf`}
-                  format="PDF"
-                  tone="executive"
-                />
+                )}
 
-                <ReportDownloadCard
-                  title="Analyst Evidence Pack"
-                  description="Evidence package with alerts, actions, audit trail and closure evidence."
-                  href={`/reports/cases/${caseId}/evidence-pack?format=markdown`}
-                  fallbackFilename={`case-${caseReportId}-evidence-pack.md`}
-                  format="MD"
-                  tone="evidence"
-                />
+                {tab === "response" && (
+                  <div className="space-y-5">
+                    <EnterpriseSection
+                      title="Governed remediation"
+                    >
+                      <GovernedRemediationPanel
+                        scope="case"
+                        caseId={caseData.id}
+                        currentUser={currentUser}
+                        canOperate={canOperate}
+                        aiRecommendations={governedRecommendations}
+                        onChanged={loadCase}
+                      />
+                    </EnterpriseSection>
 
-                <ReportDownloadCard
-                  title="Markdown Case Report"
-                  description="Readable case report for review, notes, ticketing and documentation."
-                  href={`/reports/cases/${caseId}?format=markdown`}
-                  fallbackFilename={`case-${caseReportId}-enterprise-report.md`}
-                  format="MD"
-                  tone="standard"
-                />
+                    {canOperate && (
+                      <EnterpriseSection
+                        title="Recommended playbooks"
+                      >
+                        <RecommendedPlaybooksPanel
+                          response={playbookRecommendations}
+                          loading={loadingPlaybookRecommendations}
+                          error={playbookRecommendationsError}
+                          generationStatus={playbookGenerationStatus}
+                          onGenerate={() => void generatePlaybookRecommendations()}
+                        />
+                      </EnterpriseSection>
+                    )}
+                  </div>
+                )}
 
-                <ReportDownloadCard
-                  title="JSON Case Payload"
-                  description="Structured export for automation, integrations and downstream processing."
-                  href={`/reports/cases/${caseId}?format=json`}
-                  fallbackFilename={`case-${caseReportId}-enterprise-report.json`}
-                  format="JSON"
-                  tone="json"
-                />
-              </div>
-            </CaseCollapsibleSection>
+                {tab === "closure" && (
+                  <div className="space-y-5">
+                    <CaseClosureReadiness
+                      caseClosure={caseClosure}
+                      onOpenActions={() => selectTab("actions")}
+                    />
 
+                    <EnterpriseSection
+                      title="Closure checklist"
+                      description="The evidence needed before the case can be closed or marked as a false positive."
+                    >
+                      {canOperate ? (
+                        <div className="space-y-4">
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <EnterpriseField label="Closure decision">
+                              <select
+                                value={closureForm.closure_decision}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    closure_decision: event.target.value,
+                                  }))
+                                }
+                                className={ENTERPRISE_FIELD_CLASS}
+                              >
+                                {CLOSURE_DECISIONS.map((value) => (
+                                  <option key={value} value={value}>
+                                    {humanizeLabel(value)}
+                                  </option>
+                                ))}
+                              </select>
+                            </EnterpriseField>
+                            <EnterpriseField label="Final severity">
+                              <select
+                                value={closureForm.final_severity}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    final_severity: event.target.value,
+                                  }))
+                                }
+                                className={ENTERPRISE_FIELD_CLASS}
+                              >
+                                {SEVERITY_VALUES.map((value) => (
+                                  <option key={value} value={value}>
+                                    {humanizeLabel(value)}
+                                  </option>
+                                ))}
+                              </select>
+                            </EnterpriseField>
+                            <EnterpriseField label="Root cause or conclusion">
+                              <textarea
+                                value={closureForm.root_cause}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    root_cause: event.target.value,
+                                  }))
+                                }
+                                rows={4}
+                                placeholder="What caused the case, or what conclusion was reached?"
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <EnterpriseField label="Evidence reviewed">
+                              <textarea
+                                value={closureForm.evidence_reviewed}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    evidence_reviewed: event.target.value,
+                                  }))
+                                }
+                                rows={4}
+                                placeholder="Which alerts, logs, correlations or AI analysis were reviewed?"
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <EnterpriseField label="Actions summary">
+                              <textarea
+                                value={closureForm.actions_summary}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    actions_summary: event.target.value,
+                                  }))
+                                }
+                                rows={4}
+                                placeholder="Completed, cancelled or waived actions."
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                            <EnterpriseField label="Residual risk">
+                              <textarea
+                                value={closureForm.residual_risk}
+                                onChange={(event) =>
+                                  setClosureForm((current) => ({
+                                    ...current,
+                                    residual_risk: event.target.value,
+                                  }))
+                                }
+                                rows={4}
+                                placeholder="What risk remains after closure?"
+                                className={ENTERPRISE_FIELD_CLASS}
+                              />
+                            </EnterpriseField>
+                          </div>
+
+                          <EnterpriseField label="Closure reason">
+                            <textarea
+                              value={closureForm.closure_reason}
+                              onChange={(event) =>
+                                setClosureForm((current) => ({
+                                  ...current,
+                                  closure_reason: event.target.value,
+                                }))
+                              }
+                              rows={3}
+                              placeholder="Why is this case ready to be closed?"
+                              className={ENTERPRISE_FIELD_CLASS}
+                            />
+                          </EnterpriseField>
+
+                          <div className={cx(SOC_CONTROL_CLASSES.panel, "p-4")}>
+                            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)] md:items-end">
+                              <label className="flex items-start gap-3">
+                                <input
+                                  type="checkbox"
+                                  checked={closureForm.closure_approved}
+                                  onChange={(event) =>
+                                    setClosureForm((current) => ({
+                                      ...current,
+                                      closure_approved: event.target.checked,
+                                      closure_approved_by: event.target.checked
+                                        ? current.closure_approved_by || currentUsername
+                                        : "",
+                                    }))
+                                  }
+                                  className="mt-1 h-4 w-4 accent-cyan-500"
+                                />
+                                <span>
+                                  <span className="block text-sm font-medium text-slate-100">
+                                    I approve this case for closure
+                                  </span>
+                                  <span className="mt-0.5 block text-sm leading-5 text-slate-400">
+                                    Only after the evidence, actions, residual risk and decision
+                                    have been reviewed.
+                                  </span>
+                                </span>
+                              </label>
+                              <EnterpriseField label="Approved by">
+                                <input
+                                  value={closureForm.closure_approved_by}
+                                  onChange={(event) =>
+                                    setClosureForm((current) => ({
+                                      ...current,
+                                      closure_approved_by: event.target.value,
+                                    }))
+                                  }
+                                  placeholder={currentUsername}
+                                  disabled={!closureForm.closure_approved}
+                                  className={ENTERPRISE_FIELD_CLASS}
+                                />
+                              </EnterpriseField>
+                            </div>
+                            {caseClosure?.checklist?.closure_approved_by && (
+                              <p className="mt-3 text-xs text-slate-500">
+                                Last approved by {caseClosure.checklist.closure_approved_by} ·{" "}
+                                {formatTimestamp(caseClosure.checklist.closure_approved_at)}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-xs text-slate-500">
+                              {caseClosure?.checklist?.reviewed_by
+                                ? `Last saved by ${caseClosure.checklist.reviewed_by}${
+                                    caseClosure.checklist.reviewed_at
+                                      ? ` · ${formatTimestamp(caseClosure.checklist.reviewed_at)}`
+                                      : ""
+                                  }`
+                                : "Not saved yet."}
+                            </p>
+                            <EnterpriseButton
+                              tone="primary"
+                              size="xs"
+                              disabled={savingClosureChecklist}
+                              onClick={() => void handleSaveClosureChecklist()}
+                            >
+                              {savingClosureChecklist ? "Saving..." : "Save closure checklist"}
+                            </EnterpriseButton>
+                          </div>
+                        </div>
+                      ) : (
+                        <CaseClosureSummary checklist={caseClosure?.checklist ?? null} />
+                      )}
+                    </EnterpriseSection>
+
+                    {canOperate && (
+                      <EnterpriseDisclosure
+                        title="Similar closures and context"
+                        description="Advisory results from semantic memory. They support the review but do not decide it."
+                      >
+                        <CaseClosureSemanticContextPanel
+                          context={closureSemanticContext}
+                          loading={loadingClosureSemanticContext}
+                          error={closureSemanticContextError}
+                          onRefresh={() => void refreshClosureSemanticContext()}
+                        />
+                      </EnterpriseDisclosure>
+                    )}
+                  </div>
+                )}
+
+                {tab === "activity" && (
+                  <div className="space-y-5">
+                    <EnterpriseSection
+                      title="Timeline"
+                      description="Incidents, AI analysis, actions, workflow and closure events in time order."
+                      actions={
+                        caseTimeline.length > 12 ? (
+                          <EnterpriseButton
+                            tone="secondary"
+                            size="xs"
+                            ariaPressed={timelineExpanded}
+                            onClick={() => setTimelineExpanded((current) => !current)}
+                          >
+                            {timelineExpanded ? "Show latest 12" : `Show all ${caseTimeline.length}`}
+                          </EnterpriseButton>
+                        ) : null
+                      }
+                    >
+                      {caseTimeline.length === 0 ? (
+                        <p className="text-sm text-slate-500">No timeline events yet.</p>
+                      ) : (
+                        <>
+                          {hiddenTimelineEvents > 0 && (
+                            <p className="mb-4 text-sm text-slate-500">
+                              {hiddenTimelineEvents} older event
+                              {hiddenTimelineEvents === 1 ? " is" : "s are"} hidden.
+                            </p>
+                          )}
+                          <CaseTimelineList items={visibleTimeline} />
+                        </>
+                      )}
+                    </EnterpriseSection>
+
+                    <EnterpriseSection
+                      title="Audit log"
+                      description="Who changed the workflow, the actions and the closure checklist. Newest first."
+                      actions={
+                        auditTrail.length > 10 ? (
+                          <EnterpriseButton
+                            tone="secondary"
+                            size="xs"
+                            ariaPressed={auditTrailExpanded}
+                            onClick={() => setAuditTrailExpanded((current) => !current)}
+                          >
+                            {auditTrailExpanded ? "Show latest 10" : `Show all ${auditTrail.length}`}
+                          </EnterpriseButton>
+                        ) : null
+                      }
+                    >
+                      {auditTrail.length === 0 ? (
+                        <p className="text-sm text-slate-500">No audit events yet.</p>
+                      ) : (
+                        <>
+                          {hiddenAuditEvents > 0 && (
+                            <p className="mb-4 text-sm text-slate-500">
+                              {hiddenAuditEvents} older event
+                              {hiddenAuditEvents === 1 ? " is" : "s are"} hidden.
+                            </p>
+                          )}
+                          <CaseAuditList events={[...visibleAuditTrail].reverse()} />
+                        </>
+                      )}
+                    </EnterpriseSection>
+                  </div>
+                )}
+              </EnterpriseTabPanel>
+            </div>
           </div>
         )}
-    </AppShell>
-  );
-}
-
-
-
-
-
-function CaseQuickActions({
-  caseData,
-  canOperate,
-  actionCount,
-  openActionCount,
-  closureReady,
-  hasAIAnalysis,
-  quickActionRunning,
-  generatingAnalysis,
-  generatingSuggestions,
-  onAction,
-}: {
-  caseData: IncidentCase;
-  canOperate: boolean;
-  actionCount: number;
-  openActionCount: number;
-  closureReady: boolean;
-  hasAIAnalysis: boolean;
-  quickActionRunning: string | null;
-  generatingAnalysis: boolean;
-  generatingSuggestions: boolean;
-  onAction: (
-    action:
-      | "ASSIGN_TO_ME"
-      | "START_INVESTIGATION"
-      | "ESCALATE_CASE"
-      | "GENERATE_AI_ANALYSIS"
-      | "GENERATE_AI_ACTION_PLAN"
-      | "PREPARE_CLOSURE"
-      | "CLOSE_CASE"
-  ) => void;
-}) {
-  const status = caseData.status ?? "OPEN";
-  const isTerminal = status === "CLOSED" || status === "FALSE_POSITIVE";
-
-  return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900 p-3 shadow-lg">
-      <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold">Case Quick Actions</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Execute common analyst actions without scrolling through the full case page.
-          </p>
-        </div>
-
-        <EnterpriseStatusBadge value={status}>Status {status}</EnterpriseStatusBadge>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
-        <QuickActionButton
-          title="Assign to me"
-          description="Take ownership as the signed-in user."
-          action="ASSIGN_TO_ME"
-          running={quickActionRunning}
-          disabled={!canOperate || isTerminal}
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title="Start investigation"
-          description="Set status to INVESTIGATING and assign owner if missing."
-          action="START_INVESTIGATION"
-          running={quickActionRunning}
-          disabled={!canOperate || isTerminal}
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title="Escalate case"
-          description="Move the case to ESCALATED for senior review."
-          action="ESCALATE_CASE"
-          running={quickActionRunning}
-          disabled={!canOperate || isTerminal}
-          danger
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title={hasAIAnalysis ? "Regenerate AI analysis" : "Generate AI analysis"}
-          description={
-            hasAIAnalysis
-              ? "Refresh the AI assessment with current case evidence."
-              : "Create the first AI assessment for this case."
+      {canOperate && caseData && (
+        <EnterpriseModal
+          open={workflowEditorOpen}
+          title="Edit case workflow"
+          description="Ownership, status, severity review and SLA. Every change is recorded in the audit log."
+          onClose={closeWorkflowEditor}
+          closeDisabled={savingWorkflow}
+          className="w-[min(40rem,calc(100vw-2rem))]"
+          actions={
+            <>
+              <EnterpriseButton
+                tone="secondary"
+                size="xs"
+                disabled={savingWorkflow}
+                onClick={closeWorkflowEditor}
+              >
+                Cancel
+              </EnterpriseButton>
+              <EnterpriseButton
+                tone="primary"
+                size="xs"
+                disabled={savingWorkflow}
+                onClick={() => void saveWorkflowFromEditor()}
+              >
+                {savingWorkflow ? "Saving..." : "Save workflow"}
+              </EnterpriseButton>
+            </>
           }
-          action="GENERATE_AI_ANALYSIS"
-          running={quickActionRunning ?? (generatingAnalysis ? "GENERATE_AI_ANALYSIS" : null)}
-          disabled={!canOperate}
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title="Generate AI action plan"
-          description="Suggest analyst tasks from the current case evidence."
-          action="GENERATE_AI_ACTION_PLAN"
-          running={quickActionRunning ?? (generatingSuggestions ? "GENERATE_AI_ACTION_PLAN" : null)}
-          disabled={!canOperate || isTerminal}
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title="Prepare closure review"
-          description="Jump to the closure checklist and readiness controls."
-          action="PREPARE_CLOSURE"
-          running={quickActionRunning}
-          disabled={false}
-          onAction={onAction}
-        />
-
-        <QuickActionButton
-          title="Close case"
-          description={
-            closureReady
-              ? "Move the case to CLOSED."
-              : "Backend will block closure until requirements are complete."
-          }
-          action="CLOSE_CASE"
-          running={quickActionRunning}
-          disabled={!canOperate || isTerminal}
-          success={closureReady}
-          danger={!closureReady}
-          onAction={onAction}
-        />
-
-        <div className="flex min-h-20 flex-col justify-between rounded-md border border-slate-800 bg-slate-950 p-2.5">
-          <div className="truncate text-xs font-semibold text-slate-200">Current blockers</div>
-          <div className="mt-1 space-y-0.5 text-[11px] leading-4 text-slate-500">
-            <div className="truncate">Actions: {actionCount} total · {openActionCount} open</div>
-            <div className="truncate">AI: {hasAIAnalysis ? "available" : "missing"}</div>
-            <div className="truncate">Closure: {closureReady ? "ready" : "blocked"}</div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function QuickActionButton({
-  title,
-  description,
-  action,
-  running,
-  disabled,
-  danger = false,
-  success = false,
-  onAction,
-}: {
-  title: string;
-  description: string;
-  action:
-    | "ASSIGN_TO_ME"
-    | "START_INVESTIGATION"
-    | "ESCALATE_CASE"
-    | "GENERATE_AI_ANALYSIS"
-    | "GENERATE_AI_ACTION_PLAN"
-    | "PREPARE_CLOSURE"
-    | "CLOSE_CASE";
-  running: string | null;
-  disabled: boolean;
-  danger?: boolean;
-  success?: boolean;
-  onAction: (
-    action:
-      | "ASSIGN_TO_ME"
-      | "START_INVESTIGATION"
-      | "ESCALATE_CASE"
-      | "GENERATE_AI_ANALYSIS"
-      | "GENERATE_AI_ACTION_PLAN"
-      | "PREPARE_CLOSURE"
-      | "CLOSE_CASE"
-  ) => void;
-}) {
-  const isRunning = running === action;
-  const isAnyRunning = running !== null;
-
-  const className = success
-    ? "border-emerald-700 bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-    : danger
-      ? "border-red-800 bg-red-950/50 text-red-200 hover:bg-red-950"
-      : "border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-700 hover:bg-slate-900";
-
-  return (
-    <button
-      type="button"
-      onClick={() => onAction(action)}
-      disabled={disabled || isAnyRunning}
-      className={`flex min-h-20 flex-col justify-between rounded-md border p-2.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
-    >
-      <div className="flex items-center gap-1.5 truncate text-xs font-semibold">
-        {isRunning && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
-        <span className="truncate">{isRunning ? "Working..." : title}</span>
-      </div>
-      <div
-        className={`mt-1 line-clamp-2 text-[11px] leading-4 ${
-          success ? "text-slate-800" : danger ? "text-red-300" : "text-slate-500"
-        }`}
-      >
-        {description}
-      </div>
-    </button>
-  );
-}
-
-function CaseCommandCenter({
-  caseData,
-  actionCount,
-  openActionCount,
-  completedActionCount,
-  closureReady,
-  hasAIAnalysis,
-}: {
-  caseData: IncidentCase;
-  actionCount: number;
-  openActionCount: number;
-  completedActionCount: number;
-  closureReady: boolean;
-  hasAIAnalysis: boolean;
-}) {
-  const effectiveSeverity = caseData.severity_review ?? caseData.severity;
-
-  return (
-    <section className="rounded-lg border border-cyan-900/60 bg-cyan-950/10 p-3 shadow-lg">
-      <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold">Case Command Center</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Operational summary and shortcuts for the current investigation.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <EnterpriseStatusBadge value={caseData.status ?? "OPEN"} size="compact" />
-          <CaseSeverityRisk
-            severity={effectiveSeverity}
-            score={caseData.risk_score}
-          />
-          <EnterpriseStatusBadge value={caseData.sla_status ?? "NOT_SET"} size="compact">
-            SLA {slaLabel(caseData.sla_status)}
-          </EnterpriseStatusBadge>
-        </div>
-      </div>
-
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-        <CommandMetric
-          title="Owner"
-          value={caseData.owner ?? "unassigned"}
-          description={caseData.owner ? "Case ownership assigned." : "Ownership missing."}
-          tone={caseData.owner ? "neutral" : "warning"}
-        />
-
-        <CommandMetric
-          title="AI analysis"
-          value={hasAIAnalysis ? "Available" : "Missing"}
-          description={hasAIAnalysis ? "AI case assessment is available." : "Generate AI analysis before closure review."}
-          tone={hasAIAnalysis ? "success" : "warning"}
-          icon={hasAIAnalysis ? "bot" : "warning"}
-        />
-
-        <CommandMetric
-          title="Action progress"
-          value={`${completedActionCount}/${actionCount} done`}
-          description={
-            openActionCount > 0
-              ? `${openActionCount} open or in-progress action(s).`
-              : "No open actions blocking the case."
-          }
-          tone={openActionCount > 0 ? "warning" : "success"}
-          icon={openActionCount > 0 ? "progress" : "check"}
-        />
-
-        <CommandMetric
-          title="Closure readiness"
-          value={closureReady ? "Ready" : "Blocked"}
-          description={
-            closureReady
-              ? "Checklist complete and actions resolved."
-              : "Closure requirements are not fully met."
-          }
-          tone={closureReady ? "success" : "warning"}
-          icon={closureReady ? "check" : "progress"}
-        />
-      </div>
-
-    </section>
-  );
-}
-
-function CommandMetric({
-  title,
-  value,
-  description,
-  tone,
-  icon = "none",
-}: {
-  title: string;
-  value: string;
-  description: string;
-  tone: "success" | "warning" | "neutral";
-  icon?: "check" | "warning" | "progress" | "bot" | "none";
-}) {
-  const toneClass =
-    tone === "success"
-      ? "border-emerald-900/80 bg-emerald-950/20"
-      : tone === "warning"
-        ? "border-orange-900/80 bg-orange-950/20"
-        : "border-slate-800 bg-slate-950/70";
-
-  const iconClass =
-    tone === "success"
-      ? "text-emerald-300"
-      : tone === "warning"
-        ? "text-orange-300"
-        : "text-slate-400";
-
-  return (
-    <div className={`flex h-14 min-w-0 items-center justify-between gap-3 rounded-md border px-2.5 py-2 ${toneClass}`}>
-      <div className="min-w-0">
-        <div className="truncate text-[10px] uppercase tracking-wide text-slate-500">{title}</div>
-        <div className="truncate text-sm font-semibold text-slate-100">
-          {value}
-        </div>
-        <div className="truncate text-[10px] leading-3 text-slate-500">
-          {description}
-        </div>
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        {icon === "check" && <CheckCircle2 className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />}
-        {icon === "warning" && <AlertTriangle className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />}
-        {icon === "progress" && <CircleDashed className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />}
-        {icon === "bot" && <Bot className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />}
-      </div>
-    </div>
-  );
-}
-
-function ReportDownloadCard({
-  title,
-  description,
-  href,
-  fallbackFilename,
-  format,
-  tone,
-}: {
-  title: string;
-  description: string;
-  href: string;
-  fallbackFilename: string;
-  format: string;
-  tone: "executive" | "evidence" | "standard" | "json";
-}) {
-  const toneClass =
-    tone === "executive"
-      ? "border-violet-800 bg-violet-950/30 text-violet-200"
-      : tone === "evidence"
-        ? "border-emerald-800 bg-emerald-950/30 text-emerald-200"
-        : tone === "json"
-          ? "border-slate-700 bg-slate-950 text-slate-300"
-          : "border-cyan-800 bg-cyan-950/30 text-cyan-200";
-
-  const buttonTone =
-    tone === "executive"
-      ? "executive"
-      : tone === "evidence"
-        ? "success"
-        : tone === "json"
-          ? "secondary"
-          : "primary";
-
-  return (
-    <div className={`flex h-full min-h-28 flex-col rounded-md border p-2.5 ${toneClass}`}>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="truncate text-xs font-semibold text-slate-100">{title}</h3>
-          <p className="mt-1 text-[11px] leading-4 text-slate-400">
-            {description}
-          </p>
-        </div>
-
-        <span className="shrink-0 rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-300">
-          {format}
-        </span>
-      </div>
-
-      <div className="mt-auto pt-2">
-        <EnterpriseButton
-          onClick={() =>
-            downloadBackendFile(href, fallbackFilename).catch((error) => alert(error.message))
-          }
-          tone={buttonTone}
-          size="xs"
-          className="h-7 w-full text-[11px]"
         >
-          Download
-        </EnterpriseButton>
-      </div>
-    </div>
-  );
-}
-
-function CaseMetadataRow({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: string | number;
-  className?: string;
-}) {
-  return (
-    <div className={`min-w-0 border-b border-slate-900 pb-2 ${className ?? ""}`}>
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-        {label}
-      </dt>
-      <dd className="mt-0.5 break-words text-xs text-slate-300">{value}</dd>
-    </div>
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <EnterpriseField label="Owner">
+                <input
+                  value={workflowForm.owner}
+                  onChange={(event) =>
+                    setWorkflowForm((current) => ({ ...current, owner: event.target.value }))
+                  }
+                  placeholder="Unassigned"
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Assignee">
+                <input
+                  value={workflowForm.assignee}
+                  onChange={(event) =>
+                    setWorkflowForm((current) => ({ ...current, assignee: event.target.value }))
+                  }
+                  placeholder="Unassigned"
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+              <EnterpriseField label="Status">
+                <select
+                  value={workflowForm.status}
+                  onChange={(event) =>
+                    setWorkflowForm((current) => ({ ...current, status: event.target.value }))
+                  }
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {CASE_STATUS_VALUES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanizeLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              <EnterpriseField label="Severity review">
+                <select
+                  value={workflowForm.severity}
+                  onChange={(event) =>
+                    setWorkflowForm((current) => ({ ...current, severity: event.target.value }))
+                  }
+                  className={ENTERPRISE_FIELD_CLASS}
+                >
+                  {SEVERITY_VALUES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanizeLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </EnterpriseField>
+              <EnterpriseField label="SLA due date" className="sm:col-span-2">
+                <input
+                  type="datetime-local"
+                  value={workflowForm.sla_due_at}
+                  onChange={(event) =>
+                    setWorkflowForm((current) => ({ ...current, sla_due_at: event.target.value }))
+                  }
+                  className={ENTERPRISE_FIELD_CLASS}
+                />
+              </EnterpriseField>
+            </div>
+            <EnterpriseField label="Status reason">
+              <textarea
+                value={workflowForm.status_reason}
+                onChange={(event) =>
+                  setWorkflowForm((current) => ({
+                    ...current,
+                    status_reason: event.target.value,
+                  }))
+                }
+                rows={3}
+                placeholder="Why is the case in this state?"
+                className={ENTERPRISE_FIELD_CLASS}
+              />
+            </EnterpriseField>
+            <p className="text-xs text-slate-500">
+              Last reviewed by {caseData.last_reviewed_by ?? "nobody yet"}
+              {caseData.last_reviewed_at ? ` · ${formatTimestamp(caseData.last_reviewed_at)}` : ""}
+            </p>
+            {error && (
+              <p className="whitespace-pre-wrap text-sm text-red-300" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        </EnterpriseModal>
+      )}
+    </AppShell>
   );
 }

@@ -35,13 +35,13 @@ export default function EnterpriseSearchInput({
       <label
         htmlFor={inputId}
         className={cx(
-          "mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500",
+          "mb-1 block text-[11px] font-medium text-slate-500",
           hideLabel && "sr-only"
         )}
       >
         {label}
       </label>
-      <span className="flex h-9 items-center gap-1.5 rounded-sm border border-slate-700 bg-slate-950 px-2 transition focus-within:border-cyan-500 focus-within:ring-2 focus-within:ring-cyan-400/30">
+      <span className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2 transition focus-within:border-cyan-500 focus-within:ring-2 focus-within:ring-cyan-400/30">
         <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-500" />
         <input
           id={inputId}
@@ -50,7 +50,7 @@ export default function EnterpriseSearchInput({
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           className={cx(
-            "h-full min-w-0 flex-1 appearance-none bg-transparent text-xs text-slate-100 outline-none placeholder:text-slate-600 disabled:cursor-not-allowed disabled:opacity-60",
+            "h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-search-cancel-button]:hidden",
             className
           )}
           {...props}

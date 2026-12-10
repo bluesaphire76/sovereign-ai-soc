@@ -480,7 +480,7 @@ export default function InvestigationGraph({ scope, scopeId }: InvestigationGrap
           <div className="rounded-md border border-slate-800 bg-slate-950 p-3">
             <div className="mb-3 flex flex-col gap-1 md:flex-row md:items-start md:justify-between">
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-300">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
                   <GitBranch className="h-3.5 w-3.5 text-cyan-300" />
                   Relationship map
                 </div>
@@ -488,7 +488,7 @@ export default function InvestigationGraph({ scope, scopeId }: InvestigationGrap
                   Evidence-backed entities grouped by investigation role.
                 </p>
               </div>
-              <span className="w-fit rounded-sm border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
+              <span className="w-fit rounded-sm border border-slate-700 bg-slate-900 px-2 py-1 text-[12px] text-slate-400">
                 {visibleNodes.length} nodes · {visibleEdges.length} relationships
               </span>
             </div>
@@ -557,7 +557,7 @@ function severityRank(value: string | null | undefined) {
 function GraphMetric({ title, value }: { title: string; value: number | undefined }) {
   return (
     <div className="rounded-sm border border-slate-800 bg-slate-950 p-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-semibold text-slate-500">
         {title}
       </div>
       <div className="mt-1 text-lg font-semibold text-slate-100">{metricLabel(value)}</div>
@@ -607,7 +607,7 @@ function GraphToolbar({
   return (
     <div className="rounded-md border border-slate-800 bg-slate-950 p-3">
       <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-300">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
           <Network className="h-3.5 w-3.5 text-cyan-300" />
           Investigation controls
         </div>
@@ -622,7 +622,7 @@ function GraphToolbar({
 
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
         <label className="block">
-          <span className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
             <Search className="h-3 w-3" />
             Search
           </span>
@@ -676,7 +676,7 @@ function GraphSelect({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
         {icon}
         {label}
       </span>
@@ -731,16 +731,16 @@ function GraphLane({
       <div className="mb-2">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-semibold text-slate-200">{lane.title}</h4>
-          <span className="rounded-sm border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-400">
+          <span className="rounded-sm border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-400">
             {lane.nodes.length}
           </span>
         </div>
-        <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{lane.description}</p>
+        <p className="mt-0.5 text-[12px] leading-4 text-slate-500">{lane.description}</p>
       </div>
 
       <div className="max-h-[420px] space-y-2 overflow-auto pr-1">
         {lane.nodes.length === 0 ? (
-          <div className="rounded-sm border border-dashed border-slate-800 bg-slate-950 p-3 text-center text-[11px] text-slate-600">
+          <div className="rounded-sm border border-dashed border-slate-800 bg-slate-950 p-3 text-center text-[12px] text-slate-600">
             No nodes
           </div>
         ) : (
@@ -792,11 +792,11 @@ function NodeCard({
           </div>
           <div className="mt-1 truncate text-xs font-semibold text-slate-100">{node.label}</div>
           {node.subtitle && (
-            <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-400">
+            <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-400">
               {node.subtitle}
             </div>
           )}
-          <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] text-slate-500">
+          <div className="mt-1.5 flex flex-wrap gap-1 text-[11px] text-slate-500">
             <span>{node.confidence}</span>
             <span>source {node.source}</span>
             <span>count {node.count}</span>
@@ -822,7 +822,7 @@ function RelationshipTable({
     <section className="rounded-md border border-slate-800 bg-slate-950 p-3">
       <div className="mb-2 flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-300">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
             <GitBranch className="h-3.5 w-3.5 text-cyan-300" />
             Relationships
           </div>
@@ -830,7 +830,7 @@ function RelationshipTable({
             Evidence-backed edges between visible nodes.
           </p>
         </div>
-        <span className="w-fit rounded-sm border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
+        <span className="w-fit rounded-sm border border-slate-700 bg-slate-900 px-2 py-1 text-[12px] text-slate-400">
           {edges.length} shown
         </span>
       </div>
@@ -842,7 +842,7 @@ function RelationshipTable({
       ) : (
         <div className="max-h-80 overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+            <thead className="sticky top-0 bg-slate-950 text-[11px] text-slate-500">
               <tr>
                 <th className="py-1.5 pr-2">Source</th>
                 <th className="py-1.5 pr-2">Relationship</th>
@@ -866,7 +866,7 @@ function RelationshipTable({
                       {source?.label ?? edge.source}
                     </td>
                     <td className="py-2 pr-2">
-                      <span className={`rounded-sm border px-1.5 py-0.5 text-[10px] ${EDGE_STYLES[edge.type] ?? "border-slate-700 bg-slate-900 text-slate-300"}`}>
+                      <span className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${EDGE_STYLES[edge.type] ?? "border-slate-700 bg-slate-900 text-slate-300"}`}>
                         {edge.label}
                       </span>
                     </td>
@@ -890,7 +890,7 @@ function RelationshipTable({
 function GraphLegend({ nodeTypes, edgeTypes }: { nodeTypes: string[]; edgeTypes: string[] }) {
   return (
     <div className="rounded-md border border-slate-800 bg-slate-950 p-3">
-      <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-slate-500">
         <Shield className="h-3 w-3" />
         Legend
       </div>
@@ -900,7 +900,7 @@ function GraphLegend({ nodeTypes, edgeTypes }: { nodeTypes: string[]; edgeTypes:
           return (
             <span
               key={type}
-              className="inline-flex items-center gap-1.5 rounded-sm border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300"
+              className="inline-flex items-center gap-1.5 rounded-sm border border-slate-800 bg-slate-900 px-2 py-1 text-[12px] text-slate-300"
             >
               <span className={`h-2 w-2 rounded-full ${style.marker}`} />
               {prettyType(type)}
@@ -910,7 +910,7 @@ function GraphLegend({ nodeTypes, edgeTypes }: { nodeTypes: string[]; edgeTypes:
         {edgeTypes.map((type) => (
           <span
             key={type}
-            className={`inline-flex items-center rounded-sm border px-2 py-1 text-[11px] ${
+            className={`inline-flex items-center rounded-sm border px-2 py-1 text-[12px] ${
               EDGE_STYLES[type] ?? "border-slate-700 bg-slate-900 text-slate-300"
             }`}
           >
@@ -949,7 +949,7 @@ function GraphDetailDrawer({
     <aside className="rounded-md border border-slate-800 bg-slate-950 p-3">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             {selectedNode ? prettyType(selectedNode.type) : prettyType(selectedEdge?.type ?? "Relationship")}
           </div>
           <h3 className="mt-1 truncate text-sm font-semibold text-slate-100">
@@ -1049,11 +1049,11 @@ function MetadataBlock({ metadata }: { metadata: Record<string, unknown> }) {
 
   return (
     <div>
-      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div className="mb-1 text-[11px] font-semibold text-slate-500">
         Metadata
       </div>
       <div className="max-h-52 overflow-auto rounded-sm border border-slate-800 bg-slate-900 p-2">
-        <pre className="whitespace-pre-wrap break-words text-[11px] leading-5 text-slate-300">
+        <pre className="whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-300">
           {JSON.stringify(metadata, null, 2)}
         </pre>
       </div>
@@ -1072,7 +1072,7 @@ function EvidenceBlock({ evidenceRefs }: { evidenceRefs: EvidenceRef[] }) {
 
   return (
     <div>
-      <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+      <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
         <Brain className="h-3 w-3" />
         Evidence
       </div>

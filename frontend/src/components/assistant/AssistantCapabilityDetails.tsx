@@ -79,13 +79,13 @@ export default function AssistantCapabilityDetails({
     <details className={cx("border-t border-slate-800 pt-2", className)}>
       <summary
         className={cx(
-          "w-fit cursor-pointer rounded-sm text-[11px] font-medium text-slate-500 hover:text-slate-300",
+          "w-fit cursor-pointer rounded-sm text-[12px] font-medium text-slate-500 hover:text-slate-300",
           SOC_CONTROL_CLASSES.focus,
         )}
       >
         Runtime details
       </summary>
-      <dl className="mt-3 grid gap-x-5 gap-y-2 text-[11px] text-slate-500 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="mt-3 grid gap-x-5 gap-y-2 text-[12px] text-slate-500 sm:grid-cols-2 xl:grid-cols-3">
         {details.map((detail) => (
           <div key={detail.label} className="min-w-0">
             <dt>{detail.label}</dt>

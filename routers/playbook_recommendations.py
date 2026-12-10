@@ -744,28 +744,33 @@ def _extract_recommended_checks(
 
 def _gui_targets(category: str, target_type: str) -> list[str]:
     if target_type == "case":
-        common = ["Related incidents", "Case timeline", "Investigation Graph"]
+        # Case detail tabs: Overview, AI analysis, Incidents, Graph, Actions,
+        # Response, Closure, Activity.
+        common = ["Incidents", "Activity: Timeline", "Graph"]
         if category == "closure":
-            return ["Case closure checklist", "Case workflow audit", *common[:2]]
+            return ["Closure: Checklist", "Activity: Audit log", *common[:2]]
         if category == "remediation":
-            return ["Governed Remediation", "Case action plan", "Case workflow audit", *common[:1]]
-        return [*common, "Case action plan"]
+            return ["Response: Governed remediation", "Actions", "Activity: Audit log", *common[:1]]
+        return [*common, "Actions"]
 
-    common = ["Evidence & Correlation", "Investigation Graph", "Technical Evidence Appendix"]
+    # Incident detail tabs: Overview, AI analysis, Evidence, Graph, Response,
+    # Activity, Raw data. "Network Evidence" and "DNS Evidence" are panels in
+    # the Evidence tab.
+    common = ["Evidence: Correlation", "Graph", "Raw data"]
     if category == "network":
         return ["DNS Evidence", "Network Evidence", *common]
-    if category == "linux_host":
-        return ["Technical Evidence Appendix", "Evidence & Correlation", "Investigation Graph"]
-    if category == "windows_host":
-        return ["Technical Evidence Appendix", "Evidence & Correlation", "Investigation Graph"]
-    if category == "malware":
-        return ["Technical Evidence Appendix", "Evidence & Correlation", "Investigation Graph"]
+    if category in {"linux_host", "windows_host", "malware"}:
+        return ["Raw data", "Evidence: Correlation", "Graph"]
     if category == "data_exfiltration":
-        return ["Network Evidence", "DNS Evidence", "Evidence & Correlation", "Investigation Graph"]
+        return ["Network Evidence", "DNS Evidence", "Evidence: Correlation", "Graph"]
     if category == "governance":
-        return ["Human Review Workspace", "Audit", "Evidence & Correlation"]
+        return ["Activity: Analyst notes", "Activity: Lifecycle audit", "Evidence: Correlation"]
     if category == "remediation":
-        return ["Governed Remediation", "Remediation Governance", "Remediation audit"]
+        return [
+            "Response: Governed remediation",
+            "Response: Governance checks",
+            "Activity: Remediation audit",
+        ]
     return common
 
 

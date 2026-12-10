@@ -513,12 +513,12 @@ function ContextualAssistantPanelContent({
             Grounded analyst support using authoritative platform records and
             optional advisory semantic memory.
           </p>
-          <p className="mt-1 max-w-4xl text-[11px] leading-5 text-slate-500">
+          <p className="mt-1 max-w-4xl text-[12px] leading-5 text-slate-500">
             {capabilities?.decision_boundary ??
               "Platform records remain authoritative. AI output supports human review and cannot perform operational actions."}
           </p>
           {capabilities?.runtime_message ? (
-            <p className="mt-1 max-w-4xl text-[11px] leading-5 text-slate-400">
+            <p className="mt-1 max-w-4xl text-[12px] leading-5 text-slate-400">
               {capabilities.runtime_message}
             </p>
           ) : null}
@@ -675,7 +675,7 @@ function ContextualAssistantPanelContent({
                   SOC_CONTROL_CLASSES.focus,
                 )}
               />
-              <div className="mt-1 flex flex-col gap-1 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-1 flex flex-col gap-1 text-[12px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
                 <span id={`${anchorPrefix}-question-hint`}>
                   Press Ctrl+Enter or Cmd+Enter to submit. Enter adds a new line.
                 </span>
@@ -727,7 +727,7 @@ function ContextualAssistantPanelContent({
                         />
                         <span className="text-xs font-semibold">{option.label}</span>
                       </span>
-                      <span className="mt-0.5 block pl-5 text-[10px] text-slate-500">
+                      <span className="mt-0.5 block pl-5 text-[11px] text-slate-500">
                         {option.description}
                       </span>
                     </label>
@@ -756,7 +756,7 @@ function ContextualAssistantPanelContent({
                     <span className="block text-xs font-medium text-slate-200">
                       Include semantic memory
                     </span>
-                    <span className="mt-0.5 block text-[10px] leading-4 text-slate-500">
+                    <span className="mt-0.5 block text-[11px] leading-4 text-slate-500">
                       Qdrant similarity is advisory. Encoder: {capabilities.semantic_runtime_state ?? "unknown"}.
                     </span>
                   </span>
@@ -765,7 +765,7 @@ function ContextualAssistantPanelContent({
             </div>
 
             <div className="flex flex-col gap-3 border-t border-slate-800 pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="max-w-4xl text-[11px] leading-5 text-slate-500">
+              <p className="max-w-4xl text-[12px] leading-5 text-slate-500">
                 {safetyStatement}
               </p>
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -807,7 +807,7 @@ function ContextualAssistantPanelContent({
             ) : null}
           </div>
 
-          <div className="flex items-start gap-2 border-t border-slate-800 pt-3 text-[11px] leading-5 text-slate-500">
+          <div className="flex items-start gap-2 border-t border-slate-800 pt-3 text-[12px] leading-5 text-slate-500">
             <Database aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
             SQL-backed operational records are authoritative. Semantic-memory
             matches and AI synthesis are advisory; human review remains required.

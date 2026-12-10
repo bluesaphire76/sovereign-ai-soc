@@ -114,6 +114,22 @@ def incident_demo_origin(incident: Incident) -> str | None:
     return None
 
 
+def synthetic_expectation(incident: Incident) -> dict[str, Any] | None:
+    """What a synthetic test incident should show, as written in its scenario."""
+    if not is_legacy_synthetic_incident(incident):
+        return None
+
+    payload = _raw_payload(incident)
+    rule = payload.get("rule") if isinstance(payload.get("rule"), dict) else {}
+    mitre = rule.get("mitre") if isinstance(rule.get("mitre"), dict) else {}
+    techniques = mitre.get("id")
+
+    return {
+        "priority": payload["data"].get("expected_priority"),
+        "mitre": [str(item) for item in techniques] if isinstance(techniques, list) else [],
+    }
+
+
 def is_seed_demo_case(case: IncidentCase) -> bool:
     return (
         case.group_key == DEMO_CASE_GROUP_KEY

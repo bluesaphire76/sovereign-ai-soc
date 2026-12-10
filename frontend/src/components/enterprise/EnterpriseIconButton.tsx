@@ -43,7 +43,7 @@ export default function EnterpriseIconButton({
       aria-label={label}
       title={tooltip}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-sm border shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex shrink-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40",
         SOC_CONTROL_CLASSES.focus,
         ENTERPRISE_BUTTON_TONE_CLASSES[tone],
         sizeClasses[size],

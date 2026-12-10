@@ -2,48 +2,42 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  RefreshCw,
-  ShieldAlert,
-  Trash2,
-} from "lucide-react";
+import { RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import AppShell from "@/components/AppShell";
-import IncidentRiskScore from "@/components/incidents/IncidentRiskScore";
 import {
+  ENTERPRISE_FIELD_CLASS,
   EnterpriseBadge,
-  EnterpriseBreadcrumbs,
   EnterpriseButton,
+  EnterpriseConfirmationDialog,
   EnterpriseEmptyState,
   EnterpriseErrorState,
+  EnterpriseField,
+  EnterpriseFilterBar,
   EnterpriseIconButton,
-  EnterpriseMetricCard,
-  EnterpriseMetricStrip,
+  EnterpriseMenu,
   EnterprisePageHeader,
-  EnterprisePanel,
+  EnterprisePagination,
+  EnterpriseQuickFilters,
   EnterpriseSearchInput,
+  EnterpriseSection,
   EnterpriseSelect,
+  EnterpriseSeverityLabel,
   EnterpriseSkeleton,
   EnterpriseStatusBadge,
 } from "@/components/enterprise";
-import {
-  authFetch,
-  fetchCurrentUser,
-  getStoredUser,
-  type AuthUser,
-} from "../../lib/auth";
+import { authFetch, fetchCurrentUser, getStoredUser, type AuthUser } from "@/lib/auth";
+import { formatDateTime, humanizeLabel, relativeTime } from "@/lib/format";
+import { SOC_TABLE_CLASSES, cx, riskBand } from "@/lib/semantic-styles";
 
 type Incident = {
   id: number;
   timestamp: string | null;
-  timestamp_local?: string | null;
   agent: string | null;
   rule: string | null;
   level: number | null;
   status: string | null;
   risk_score: number | null;
-  recommended_priority?: string | null;
   correlated?: boolean;
-  correlation_score?: number | null;
   correlation_type?: string | null;
   is_demo?: boolean;
   demo_origin?: "seed" | "synthetic_test" | null;
@@ -57,7 +51,47 @@ type IncidentsResponse = {
   total_pages: number;
 };
 
-const STATUS_OPTIONS = [
+type Filters = {
+  status: string;
+  risk: string;
+  search: string;
+  host: string;
+  priority: string;
+  correlated: string;
+  correlationType: string;
+  mitre: string;
+  dateFrom: string;
+  dateTo: string;
+};
+
+type FilterKey = keyof Filters;
+
+const PAGE_SIZE = 20;
+
+const NO_FILTERS: Filters = {
+  status: "ALL",
+  risk: "ALL",
+  search: "",
+  host: "",
+  priority: "ALL",
+  correlated: "ALL",
+  correlationType: "",
+  mitre: "",
+  dateFrom: "",
+  dateTo: "",
+};
+
+const FILTER_KEYS = Object.keys(NO_FILTERS) as FilterKey[];
+const ADVANCED_FILTERS: readonly FilterKey[] = [
+  "priority",
+  "correlated",
+  "correlationType",
+  "mitre",
+  "dateFrom",
+  "dateTo",
+];
+
+const STATUS_VALUES = [
   "ALL",
   "NEW",
   "TRIAGED",
@@ -68,159 +102,84 @@ const STATUS_OPTIONS = [
   "FALSE_POSITIVE",
   "ESCALATED",
 ];
+const LEVEL_VALUES = ["ALL", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-const RISK_OPTIONS = ["ALL", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
-function formatTimestamp(value: string | null | undefined) {
-  if (!value) return "-";
-
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
+function toOptions(values: readonly string[]) {
+  return values.map((value) => ({ value, label: humanizeLabel(value) }));
 }
 
-function isDemoIncident(incident: Incident) {
-  return Boolean(incident.is_demo);
+const STATUS_OPTIONS = toOptions(STATUS_VALUES);
+const LEVEL_OPTIONS = toOptions(LEVEL_VALUES);
+const CORRELATED_OPTIONS = [
+  { label: "All", value: "ALL" },
+  { label: "Yes", value: "true" },
+  { label: "No", value: "false" },
+];
+
+/** Saved views: each one is a status or risk filter with its live count. */
+const VIEWS = [
+  { id: "all", label: "All", status: "ALL", risk: "ALL", alert: false },
+  { id: "new", label: "To triage", status: "NEW", risk: "ALL", alert: false },
+  { id: "investigating", label: "Investigating", status: "INVESTIGATING", risk: "ALL", alert: false },
+  { id: "escalated", label: "Escalated", status: "ESCALATED", risk: "ALL", alert: true },
+  { id: "high", label: "High risk", status: "ALL", risk: "HIGH", alert: true },
+  { id: "critical", label: "Critical risk", status: "ALL", risk: "CRITICAL", alert: true },
+] as const;
+
+type ViewId = (typeof VIEWS)[number]["id"];
+
+function isFilterActive(filters: Filters, key: FilterKey) {
+  return filters[key].trim() !== NO_FILTERS[key];
 }
 
-function Field({
-  label,
-  value,
-}: {
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 border-b border-slate-900 px-3 py-2 last:border-b-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-        {label}
-      </dt>
-      <dd className="min-w-0 text-xs text-slate-300">{value}</dd>
-    </div>
+async function apiError(response: Response) {
+  const body = await response.json().catch(() => null);
+  const detail = body?.detail;
+  return new Error(
+    typeof detail === "string" ? detail : detail?.message ?? `API error ${response.status}`
   );
 }
 
-function decisionLabel(incident: Incident | null) {
-  if (!incident) return "No incident selected";
-  if ((incident.risk_score ?? 0) >= 80) return "Containment review";
-  if ((incident.risk_score ?? 0) >= 60 || incident.correlated) return "Investigation required";
-  if ((incident.level ?? 0) >= 8) return "Manual triage";
-  return "Observation / classify";
-}
+async function fetchViewCounts(demoMode: boolean) {
+  const entries = await Promise.all(
+    VIEWS.map(async (view) => {
+      const params = new URLSearchParams({ page: "1", limit: "1" });
+      if (view.status !== "ALL") params.set("status", view.status);
+      if (view.risk !== "ALL") params.set("risk", view.risk.toLowerCase());
+      if (demoMode) params.set("demo_only", "true");
 
-function riskRationale(incident: Incident | null) {
-  if (!incident) return "No incident selected.";
+      const response = await authFetch(`/incidents?${params.toString()}`);
+      if (!response.ok) throw await apiError(response);
+      return [view.id, ((await response.json()) as IncidentsResponse).total] as const;
+    })
+  );
 
-  const score = incident.risk_score ?? 0;
-  const level = incident.level ?? 0;
-  const correlated = incident.correlated;
-
-  if (score >= 80) {
-    return "Risk is in the critical band. Treat this as a candidate for immediate containment review, especially if the source host is production-relevant.";
-  }
-
-  if (score >= 60) {
-    return correlated
-      ? "Risk is high and the signal is correlated with a pattern. Prioritize investigation and check whether it belongs to an existing case."
-      : "Risk is high even without correlation. Validate evidence before escalation, then decide whether to open or attach a case.";
-  }
-
-  if (correlated) {
-    return "The individual risk score is not high, but correlation is present. Review the pattern before dismissing the alert as noise.";
-  }
-
-  if (level >= 8) {
-    return "The Wazuh level is elevated. The event may still be benign, but it deserves manual triage before classification.";
-  }
-
-  return "Current indicators suggest a low-priority signal. Validate context and classify as observed, benign or false positive if appropriate.";
-}
-
-function investigationQuestions(incident: Incident | null) {
-  if (!incident) return [];
-
-  const questions = [
-    "Is the source host expected to generate this type of event?",
-    "Does the rule represent user activity, service activity, or suspicious behavior?",
-  ];
-
-  if (incident.correlated) {
-    questions.push("Do related alerts indicate a repeated pattern or attack chain?");
-  } else {
-    questions.push("Is this a single isolated alert or the first signal of a repeated pattern?");
-  }
-
-  if ((incident.risk_score ?? 0) >= 60) {
-    questions.push("Is there enough evidence to escalate this into an investigation case?");
-  } else {
-    questions.push("Can this be safely classified as observed, benign or false positive?");
-  }
-
-  return questions;
-}
-
-function paginationWindow(currentPage: number, totalPageCount: number) {
-  const safeTotal = Math.max(1, totalPageCount);
-  const safeCurrent = Math.min(Math.max(1, currentPage), safeTotal);
-  const windowSize = Math.min(5, safeTotal);
-  const start = Math.max(1, Math.min(safeCurrent - 2, safeTotal - windowSize + 1));
-
-  return Array.from({ length: windowSize }, (_, index) => start + index);
+  return Object.fromEntries(entries) as Record<ViewId, number>;
 }
 
 export default function IncidentsPage() {
   const [data, setData] = useState<IncidentsResponse | null>(null);
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [riskFilter, setRiskFilter] = useState("ALL");
-  const [searchFilter, setSearchFilter] = useState("");
-  const [hostFilter, setHostFilter] = useState("");
+  const [viewCounts, setViewCounts] = useState<Record<ViewId, number> | null>(null);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [page, setPage] = useState(1);
-  const [selectedIncidentId, setSelectedIncidentId] = useState<number | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [deletingIncidentId, setDeletingIncidentId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Incident | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const incidents = useMemo(() => data?.items ?? [], [data]);
-  const total = data?.total ?? 0;
-  const totalPages = data?.total_pages ?? 1;
+  const incidents = data?.items ?? [];
   const canManageDemo =
     currentUser?.role === "ADMIN" || currentUser?.role === "ANALYST";
-
-  const selectedIncident = useMemo(() => {
-    if (incidents.length === 0) return null;
-    return incidents.find((incident) => incident.id === selectedIncidentId) ?? incidents[0];
-  }, [incidents, selectedIncidentId]);
-
-  const highRiskCount = useMemo(
-    () => incidents.filter((incident) => (incident.risk_score ?? 0) >= 60).length,
-    [incidents]
-  );
-
-  const activeLifecycleCount = useMemo(
+  const advancedCount = ADVANCED_FILTERS.filter((key) => isFilterActive(filters, key)).length;
+  const filtered = demoMode || FILTER_KEYS.some((key) => isFilterActive(filters, key));
+  const currentView = useMemo(
     () =>
-      incidents.filter((incident) =>
-        ["INVESTIGATING", "CONTAINED", "ESCALATED"].includes(
-          (incident.status ?? "").toUpperCase()
-        )
-      ).length,
-    [incidents]
-  );
-
-  const correlatedCount = useMemo(
-    () => incidents.filter((incident) => incident.correlated).length,
-    [incidents]
-  );
-
-  const demoIncidentCount = useMemo(
-    () => incidents.filter(isDemoIncident).length,
-    [incidents]
+      VIEWS.find((view) => view.status === filters.status && view.risk === filters.risk)?.id ?? null,
+    [filters.risk, filters.status]
   );
 
   const loadIncidents = useCallback(async () => {
@@ -230,31 +189,58 @@ export default function IncidentsPage() {
 
       const params = new URLSearchParams({
         page: String(page),
-        limit: "20",
+        limit: String(PAGE_SIZE),
       });
 
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (riskFilter !== "ALL") params.set("risk", riskFilter.toLowerCase());
-      if (searchFilter.trim()) params.set("search", searchFilter.trim());
-      if (hostFilter.trim()) params.set("host", hostFilter.trim());
+      if (filters.status !== "ALL") params.set("status", filters.status);
+      if (filters.risk !== "ALL") params.set("risk", filters.risk.toLowerCase());
+      if (filters.search.trim()) params.set("search", filters.search.trim());
+      if (filters.host.trim()) params.set("host", filters.host.trim());
+      if (filters.priority !== "ALL") params.set("priority", filters.priority);
+      if (filters.correlated !== "ALL") params.set("correlated", filters.correlated);
+      if (filters.correlationType.trim()) params.set("correlation_type", filters.correlationType.trim());
+      if (filters.mitre.trim()) params.set("mitre", filters.mitre.trim());
+      if (filters.dateFrom) params.set("date_from", filters.dateFrom);
+      if (filters.dateTo) params.set("date_to", filters.dateTo);
       if (demoMode) params.set("demo_only", "true");
 
       const response = await authFetch(`/incidents?${params.toString()}`);
+      if (!response.ok) throw await apiError(response);
 
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.detail ?? `API error ${response.status}`));
-      }
-
-      const payload = (await response.json()) as IncidentsResponse;
-      setData(payload);
+      setData((await response.json()) as IncidentsResponse);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [demoMode, hostFilter, page, riskFilter, searchFilter, statusFilter]);
+  }, [demoMode, filters, page]);
+
+  // The counts only help to choose a view: the list works without them.
+  const loadViewCounts = useCallback(async () => {
+    try {
+      setViewCounts(await fetchViewCounts(demoMode));
+    } catch {
+      setViewCounts(null);
+    }
+  }, [demoMode]);
+
+  // Links such as /incidents?host=srv-01 or ?status=NEW open the list pre-filtered.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const query = new URLSearchParams(window.location.search);
+      const status = query.get("status")?.toUpperCase();
+      const risk = query.get("risk")?.toUpperCase();
+      const fromUrl: Partial<Filters> = {};
+      if (status && STATUS_VALUES.includes(status)) fromUrl.status = status;
+      if (risk && LEVEL_VALUES.includes(risk)) fromUrl.risk = risk;
+      if (query.get("host")) fromUrl.host = query.get("host") ?? "";
+      if (query.get("search")) fromUrl.search = query.get("search") ?? "";
+      if (Object.keys(fromUrl).length > 0) setFilters((current) => ({ ...current, ...fromUrl }));
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     fetchCurrentUser()
@@ -272,573 +258,359 @@ export default function IncidentsPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!selectedIncidentId && incidents.length > 0) {
-        setSelectedIncidentId(incidents[0].id);
-      }
+      void loadViewCounts();
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [incidents, selectedIncidentId]);
+  }, [loadViewCounts]);
+
+  function updateFilters(changes: Partial<Filters>) {
+    setFilters((current) => ({ ...current, ...changes }));
+    setPage(1);
+  }
 
   function resetFilters() {
-    setStatusFilter("ALL");
-    setRiskFilter("ALL");
-    setSearchFilter("");
-    setHostFilter("");
+    setFilters(NO_FILTERS);
     setDemoMode(false);
     setPage(1);
-    setSelectedIncidentId(null);
   }
 
-  function enableDemoMode() {
-    setStatusFilter("ALL");
-    setRiskFilter("ALL");
-    setSearchFilter("");
-    setHostFilter("");
-    setDemoMode(true);
+  function toggleDemoMode() {
+    setFilters(NO_FILTERS);
+    setDemoMode((current) => !current);
     setPage(1);
-    setSelectedIncidentId(null);
   }
 
-  function exitDemoMode() {
-    setDemoMode(false);
-    setSearchFilter("");
-    setPage(1);
-    setSelectedIncidentId(null);
+  async function refresh() {
+    await Promise.all([loadIncidents(), loadViewCounts()]);
   }
 
   async function deleteDemoIncident(incident: Incident) {
     if (!canManageDemo || !incident.demo_origin) return;
 
-    const confirmed = window.confirm(
-      `Delete synthetic incident #${incident.id}? Its demo-only notes, audit entries, remediation proposals and case links will also be removed. Real incidents and telemetry are not deletion targets.`
-    );
-    if (!confirmed) return;
-
     try {
-      setDeletingIncidentId(incident.id);
+      setDeleting(true);
       setError(null);
-      const response = await authFetch(
-        `/demo-management/incidents/${incident.id}`,
-        { method: "DELETE" }
-      );
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        const detail = body?.detail;
-        const message =
-          typeof detail === "string"
-            ? detail
-            : detail?.message ?? `API error ${response.status}`;
-        throw new Error(message);
-      }
-      setSelectedIncidentId(null);
-      await loadIncidents();
+      const response = await authFetch(`/demo-management/incidents/${incident.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) throw await apiError(response);
+      await refresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to delete demo incident"
-      );
+      setError(err instanceof Error ? err.message : "Unable to delete demo incident");
     } finally {
-      setDeletingIncidentId(null);
+      setDeleting(false);
     }
   }
 
   return (
-    <AppShell width="dense">
+    <AppShell>
       <EnterprisePageHeader
-        breadcrumbs={
-          <EnterpriseBreadcrumbs
-            items={[
-              { label: "Dashboard", href: "/" },
-              { label: "Incidents" },
-            ]}
-          />
-        }
-        eyebrow="Investigation"
         title="Incidents"
-        description="Dense incident queue for triage, correlation review and response handoff."
-        icon={<ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />}
-        status={demoMode ? <EnterpriseBadge tone="primary">Demo view</EnterpriseBadge> : null}
-        density="compact"
+        description="Alerts that need a decision, newest first. Open one for the AI assessment, the evidence and the response."
+        status={demoMode ? <EnterpriseBadge tone="primary">Demo data only</EnterpriseBadge> : null}
         secondaryActions={
           <>
-            <EnterpriseButton
-              onClick={demoMode ? exitDemoMode : enableDemoMode}
-              tone={demoMode ? "primary" : "secondary"}
-              size="xs"
-            >
-              {demoMode ? "Exit current demo" : "Current demo"}
-            </EnterpriseButton>
-            <EnterpriseButton
-              onClick={loadIncidents}
+            <EnterpriseIconButton
+              icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
+              label="Refresh incidents"
+              onClick={() => void refresh()}
               disabled={refreshing}
-              tone="secondary"
-              size="xs"
-              icon={
-                <RefreshCw
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-                />
-              }
-            >
-              Refresh
-            </EnterpriseButton>
+            />
+            <EnterpriseMenu
+              label="View"
+              items={[
+                demoMode
+                  ? { label: "Show all incidents", onSelect: toggleDemoMode }
+                  : {
+                      label: "Show demo data only",
+                      hint: "Seeded and synthetic incidents, without the real ones.",
+                      onSelect: toggleDemoMode,
+                    },
+              ]}
+            />
           </>
         }
       />
 
-      <div className="space-y-3">
-        <EnterpriseMetricStrip className="lg:grid-cols-5">
-          <EnterpriseMetricCard
-            title="Visible incidents"
-            value={total}
-            subtitle="Matching current filters"
-            tone="primary"
-          />
-          <EnterpriseMetricCard
-            title="High attention"
-            value={highRiskCount}
-            subtitle="Risk score 60+ on this page"
-            tone={highRiskCount > 0 ? "warning" : "success"}
-          />
-          <EnterpriseMetricCard
-            title="Active lifecycle"
-            value={activeLifecycleCount}
-            subtitle="Investigating, contained or escalated"
-            tone={activeLifecycleCount > 0 ? "warning" : "success"}
-          />
-          <EnterpriseMetricCard
-            title="Correlated"
-            value={correlatedCount}
-            subtitle="Linked to patterns"
-            tone="primary"
-          />
-          <EnterpriseMetricCard
-            title="Demo scenarios"
-            value={demoIncidentCount}
-            subtitle={demoMode ? "Stable seed only" : "Visible on this page"}
-            tone={demoMode ? "primary" : "neutral"}
-          />
-        </EnterpriseMetricStrip>
+      <div className="space-y-4">
+        <EnterpriseQuickFilters
+          label="Incident views"
+          items={VIEWS.map((view) => ({
+            id: view.id,
+            label: view.label,
+            alert: view.alert,
+            count: viewCounts?.[view.id] ?? null,
+          }))}
+          value={currentView}
+          onChange={(id) => {
+            const view = VIEWS.find((item) => item.id === id);
+            if (view) updateFilters({ status: view.status, risk: view.risk });
+          }}
+        />
 
-        <EnterprisePanel
-          title="Filters"
-          description="Narrow the queue without changing the underlying incident records."
-          actions={
-            <EnterpriseButton onClick={resetFilters} tone="ghost" size="xs">
+        <EnterpriseFilterBar label="Filter incidents">
+          <EnterpriseSearchInput
+            label="Search incidents"
+            hideLabel
+            value={filters.search}
+            onChange={(search) => updateFilters({ search })}
+            onClear={() => updateFilters({ search: "" })}
+            placeholder="Search by rule name"
+            containerClassName="min-w-[14rem] flex-1"
+          />
+          <EnterpriseSearchInput
+            label="Filter by host"
+            hideLabel
+            value={filters.host}
+            onChange={(host) => updateFilters({ host })}
+            onClear={() => updateFilters({ host: "" })}
+            placeholder="Host"
+            containerClassName="w-44"
+          />
+          <EnterpriseSelect
+            variant="inline"
+            label="Status"
+            value={filters.status}
+            options={STATUS_OPTIONS}
+            onChange={(status) => updateFilters({ status })}
+          />
+          <EnterpriseSelect
+            variant="inline"
+            label="Risk"
+            value={filters.risk}
+            options={LEVEL_OPTIONS}
+            onChange={(risk) => updateFilters({ risk })}
+          />
+          <EnterpriseButton
+            onClick={() => setShowMoreFilters((value) => !value)}
+            icon={<SlidersHorizontal aria-hidden="true" className="h-4 w-4" />}
+            aria-expanded={showMoreFilters}
+            aria-controls="incident-advanced-filters"
+          >
+            {advancedCount > 0 ? `More filters (${advancedCount})` : "More filters"}
+          </EnterpriseButton>
+          {filtered && (
+            <EnterpriseButton onClick={resetFilters} tone="ghost">
               Reset
             </EnterpriseButton>
-          }
-        >
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[150px_150px_180px_minmax(320px,1fr)] xl:items-end">
-            <EnterpriseSelect
-              label="Status"
-              value={statusFilter}
-              options={STATUS_OPTIONS.map((item) => ({ label: item, value: item }))}
-              onChange={(value) => {
-                setStatusFilter(value);
-                setPage(1);
-              }}
-            />
-            <EnterpriseSelect
-              label="Risk"
-              value={riskFilter}
-              options={RISK_OPTIONS.map((item) => ({ label: item, value: item }))}
-              onChange={(value) => {
-                setRiskFilter(value);
-                setPage(1);
-              }}
-            />
-            <label className="block">
-              <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                Host
-              </span>
+          )}
+        </EnterpriseFilterBar>
+
+        {showMoreFilters && (
+          <div
+            id="incident-advanced-filters"
+            className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+          >
+            <EnterpriseField label="Priority">
+              <select
+                value={filters.priority}
+                onChange={(event) => updateFilters({ priority: event.target.value })}
+                className={ENTERPRISE_FIELD_CLASS}
+              >
+                {LEVEL_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </EnterpriseField>
+            <EnterpriseField label="Part of a pattern">
+              <select
+                value={filters.correlated}
+                onChange={(event) => updateFilters({ correlated: event.target.value })}
+                className={ENTERPRISE_FIELD_CLASS}
+              >
+                {CORRELATED_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </EnterpriseField>
+            <EnterpriseField label="Pattern type">
               <input
-                value={hostFilter}
-                onChange={(event) => {
-                  setHostFilter(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Filter by host"
-                className="h-8 w-full rounded-sm border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100 outline-none focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/30"
+                value={filters.correlationType}
+                onChange={(event) => updateFilters({ correlationType: event.target.value })}
+                placeholder="brute_force"
+                className={ENTERPRISE_FIELD_CLASS}
               />
-            </label>
-            <EnterpriseSearchInput
-              label="Search incidents"
-              value={searchFilter}
-              onChange={(value) => {
-                setSearchFilter(value);
-                setPage(1);
-              }}
-              onClear={() => {
-                setSearchFilter("");
-                setPage(1);
-              }}
-              placeholder="Search rule, AI text, MITRE, raw alert..."
-            />
+            </EnterpriseField>
+            <EnterpriseField label="MITRE technique">
+              <input
+                value={filters.mitre}
+                onChange={(event) => updateFilters({ mitre: event.target.value })}
+                placeholder="T1110"
+                className={ENTERPRISE_FIELD_CLASS}
+              />
+            </EnterpriseField>
+            <EnterpriseField label="From">
+              <input
+                type="date"
+                value={filters.dateFrom}
+                onChange={(event) => updateFilters({ dateFrom: event.target.value })}
+                className={ENTERPRISE_FIELD_CLASS}
+              />
+            </EnterpriseField>
+            <EnterpriseField label="To">
+              <input
+                type="date"
+                value={filters.dateTo}
+                onChange={(event) => updateFilters({ dateTo: event.target.value })}
+                className={ENTERPRISE_FIELD_CLASS}
+              />
+            </EnterpriseField>
           </div>
-        </EnterprisePanel>
+        )}
 
         {error && (
           <EnterpriseErrorState
-            title="Unable to load incidents"
+            title="The incident list could not be updated"
             message={error}
-            onRetry={loadIncidents}
+            onRetry={refresh}
           />
         )}
 
-        <section className="grid min-h-[660px] overflow-hidden rounded-sm border border-slate-800 bg-slate-950 xl:grid-cols-[minmax(0,1fr)_420px]">
-            <div className="min-w-0 border-r border-slate-800">
-              <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-3 py-2">
-                <div>
-                  <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                    Incident grid
-                  </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Select a row to inspect the summary pane. Open detail for the full workflow.
-                  </p>
-                </div>
-
-                <span className="text-[11px] text-slate-500">
-                  {data?.limit ?? 20} rows per page
-                </span>
-              </div>
-
-              {loading ? (
-                <div className="p-4">
-                  <EnterpriseSkeleton label="Loading incidents" rows={8} />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1080px] table-fixed border-collapse text-left text-[12px]">
-                    <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                      <tr>
-                        <th className="w-[48px] px-2 py-2 text-center font-semibold">Select</th>
-                        <th className="w-[150px] px-2 py-2 font-semibold">Severity / risk</th>
-                        <th className="w-[330px] px-2 py-2 font-semibold">Signal</th>
-                        <th className="w-[112px] px-2 py-2 font-semibold">Status</th>
-                        <th className="w-[130px] px-2 py-2 font-semibold">Host</th>
-                        <th className="w-[92px] px-2 py-2 font-semibold">Pattern</th>
-                        <th className="w-[130px] px-2 py-2 font-semibold">Created</th>
-                        <th className="w-[76px] px-2 py-2 font-semibold">ID</th>
-                        <th className="w-[48px] px-2 py-2 text-right font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-slate-900">
-                      {incidents.map((incident) => {
-                        const selected = selectedIncident?.id === incident.id;
-
-                        return (
-                          <tr
-                            key={incident.id}
-                            onClick={() => setSelectedIncidentId(incident.id)}
-                            className={`cursor-pointer ${
-                              selected
-                                ? "bg-cyan-950/20"
-                                : isDemoIncident(incident)
-                                  ? "bg-cyan-950/5 hover:bg-cyan-950/10"
-                                  : "hover:bg-slate-900/70"
-                            }`}
-                          >
-                            <td className="px-2 py-1.5 text-center align-middle">
-                              <input
-                                type="radio"
-                                name="selected-incident"
-                                checked={selected}
-                                onChange={() => setSelectedIncidentId(incident.id)}
-                                aria-label={`Select incident ${incident.id}`}
-                                className="h-3.5 w-3.5 accent-cyan-500"
-                              />
-                            </td>
-
-                            <td className="px-2 py-1.5 align-top">
-                              <IncidentRiskScore score={incident.risk_score} />
-                            </td>
-
-                            <td className="w-[330px] px-2 py-1.5 align-top">
-                              <div className="flex min-w-0 items-start gap-2">
-                                <div className="min-w-0">
-                                  <Link
-                                    href={`/incidents/${incident.id}`}
-                                    onClick={(event) => event.stopPropagation()}
-                                    className="line-clamp-1 max-w-[310px] text-[12px] font-medium leading-5 text-cyan-200 hover:text-cyan-100"
-                                  >
-                                    {incident.rule ?? "-"}
-                                  </Link>
-                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                    <span className="font-mono text-[10px] uppercase tracking-wide text-slate-600">
-                                      Level {incident.level ?? 0}
-                                    </span>
-                                    {isDemoIncident(incident) && (
-                                      <EnterpriseBadge tone="primary" size="compact">
-                                        Demo
-                                      </EnterpriseBadge>
-                                    )}
-                                    {incident.correlated && (
-                                      <EnterpriseBadge tone="executive" size="compact">
-                                        Correlated
-                                      </EnterpriseBadge>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="px-2 py-1.5 align-top">
-                              <EnterpriseStatusBadge
-                                value={incident.status ?? "NEW"}
-                                size="compact"
-                              />
-                            </td>
-
-                            <td className="px-2 py-1.5 align-top font-mono text-[11px] text-slate-300">
-                              {incident.agent ?? "unknown"}
-                            </td>
-
-                            <td className="px-2 py-1.5 align-top">
-                              <span className="font-mono text-[11px] text-slate-300">
-                                {incident.correlated ? "multi" : "single"}
-                              </span>
-                            </td>
-
-                            <td className="whitespace-nowrap px-2 py-1.5 align-top font-mono text-[10px] text-slate-500">
-                              {incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
-                            </td>
-
-                            <td className="px-2 py-1.5 align-top font-mono text-[11px] font-semibold tabular-nums text-slate-300">
-                              #{incident.id}
-                            </td>
-
-                            <td className="px-2 py-1.5 align-middle text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                {incident.demo_origin && canManageDemo && (
-                                  <EnterpriseIconButton
-                                    icon={<Trash2 aria-hidden="true" className="h-3 w-3" />}
-                                    label={`Delete demo incident ${incident.id}`}
-                                    tooltip="Delete this synthetic incident and its demo-owned workflow data"
-                                    tone="danger"
-                                    size="xs"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      void deleteDemoIncident(incident);
-                                    }}
-                                    disabled={deletingIncidentId === incident.id}
-                                  />
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-
-                      {incidents.length === 0 && (
-                        <tr>
-                          <td colSpan={9} className="px-3 py-4">
-                            <EnterpriseEmptyState
-                              title="No incidents found"
-                              description="No incidents match the current filters."
-                              action={
-                                <EnterpriseButton onClick={resetFilters} tone="ghost" size="xs">
-                                  Reset filters
-                                </EnterpriseButton>
-                              }
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="flex flex-col gap-2 border-t border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-500 md:flex-row md:items-center md:justify-between">
-                <div>
-                  {total} incident(s) · Page {data?.page ?? page} of {totalPages}
-                </div>
-
-                <nav className="flex items-center gap-1" aria-label="Incident pagination">
-                  <EnterpriseButton
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
-                    disabled={page <= 1}
-                    tone="ghost"
-                    size="xs"
-                  >
-                    Previous
+        <EnterpriseSection className="overflow-hidden !p-0">
+          {loading ? (
+            <EnterpriseSkeleton label="Loading incidents" rows={8} className="p-5" />
+          ) : incidents.length === 0 ? (
+            <EnterpriseEmptyState
+              title={filtered ? "No incidents match these filters" : "No incidents yet"}
+              description={
+                filtered
+                  ? undefined
+                  : "Incidents appear here when the worker finds an alert that needs a decision."
+              }
+              action={
+                filtered ? (
+                  <EnterpriseButton onClick={resetFilters} size="xs">
+                    Reset filters
                   </EnterpriseButton>
-
-                  <div className="flex items-center gap-1 px-1">
-                    {paginationWindow(data?.page ?? page, totalPages).map((pageNumber) => {
-                      const active = pageNumber === (data?.page ?? page);
-
-                      return (
-                        <button
-                          key={pageNumber}
-                          onClick={() => setPage(pageNumber)}
-                          aria-current={active ? "page" : undefined}
-                          className={`h-7 min-w-7 border px-2 font-mono text-[11px] font-semibold tabular-nums ${
-                            active
-                              ? "border-cyan-600 bg-cyan-950 text-cyan-100"
-                              : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:bg-slate-900 hover:text-slate-200"
-                          }`}
-                        >
-                          {pageNumber}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <EnterpriseButton
-                    onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                    disabled={page >= totalPages}
-                    tone="ghost"
-                    size="xs"
-                  >
-                    Next
-                  </EnterpriseButton>
-                </nav>
-              </div>
+                ) : undefined
+              }
+              className="py-14"
+            />
+          ) : (
+            <div className="relative overflow-x-auto">
+              <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[820px]")}>
+                <colgroup>
+                  <col className="w-[8.5rem]" />
+                  <col />
+                  <col className="w-[11.5rem]" />
+                  <col className="w-[9rem]" />
+                  <col className="w-[11rem]" />
+                </colgroup>
+                <thead className={SOC_TABLE_CLASSES.head}>
+                  <tr>
+                    <th className={cx(SOC_TABLE_CLASSES.headCell, "pl-5")}>Risk</th>
+                    <th className={SOC_TABLE_CLASSES.headCell}>Incident</th>
+                    <th className={SOC_TABLE_CLASSES.headCell}>Host</th>
+                    <th className={SOC_TABLE_CLASSES.headCell}>Status</th>
+                    <th className={cx(SOC_TABLE_CLASSES.headCell, "pr-5")}>Detected</th>
+                  </tr>
+                </thead>
+                <tbody className={SOC_TABLE_CLASSES.body}>
+                  {incidents.map((incident) => (
+                    <IncidentRow
+                      key={incident.id}
+                      incident={incident}
+                      onDelete={
+                        incident.demo_origin && canManageDemo
+                          ? () => setPendingDelete(incident)
+                          : undefined
+                      }
+                    />
+                  ))}
+                </tbody>
+              </table>
             </div>
+          )}
 
-            <section aria-label="Incident inspection" className="min-w-0 bg-slate-950">
-              <div className="border-b border-slate-800 px-3 py-2">
-                <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-300">
-                  Analyst decision support
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Triage guidance generated from the selected incident context.
-                </p>
-              </div>
+          {!loading && incidents.length > 0 && (
+            <EnterprisePagination
+              page={data?.page ?? page}
+              totalPages={data?.total_pages ?? 1}
+              total={data?.total ?? 0}
+              noun="incident"
+              onChange={setPage}
+              disabled={refreshing}
+            />
+          )}
+        </EnterpriseSection>
+      </div>
 
-              {selectedIncident ? (
-                <div>
-                  <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <IncidentRiskScore score={selectedIncident.risk_score} />
-                          <EnterpriseStatusBadge
-                            value={selectedIncident.status ?? "NEW"}
-                            size="compact"
-                          />
-                        </div>
-
-                        <div className="mt-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                          Recommended decision
-                        </div>
-
-                        <div className="mt-1 text-base font-semibold leading-6 text-slate-100">
-                          {decisionLabel(selectedIncident)}
-                        </div>
-                      </div>
-
-                      <EnterpriseButton
-                        href={`/incidents/${selectedIncident.id}`}
-                        tone="primary"
-                        size="xs"
-                      >
-                        Open detail
-                      </EnterpriseButton>
-                    </div>
-                    {selectedIncident.demo_origin && canManageDemo && (
-                      <EnterpriseButton
-                        onClick={() => void deleteDemoIncident(selectedIncident)}
-                        disabled={deletingIncidentId === selectedIncident.id}
-                        tone="danger"
-                        size="xs"
-                        className="mt-3"
-                        icon={<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
-                      >
-                        {deletingIncidentId === selectedIncident.id
-                          ? "Deleting..."
-                          : "Delete demo incident"}
-                      </EnterpriseButton>
-                    )}
-                  </div>
-
-                  <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Why this matters
-                    </div>
-                    <p className="mt-2 text-xs leading-5 text-slate-300">
-                      {riskRationale(selectedIncident)}
-                    </p>
-                  </div>
-
-                  <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      What to validate next
-                    </div>
-                    <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-slate-400 marker:text-slate-500">
-                      {investigationQuestions(selectedIncident).map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <dl className="border-b border-slate-800">
-                    <Field
-                      label="Case action"
-                      value={
-                        (selectedIncident.risk_score ?? 0) >= 60 || selectedIncident.correlated
-                          ? "Review for case creation or case attachment"
-                          : "Classify before opening a case"
-                      }
-                    />
-                    <Field
-                      label="Pattern"
-                      value={selectedIncident.correlated ? selectedIncident.correlation_type ?? "correlated" : "No pattern detected"}
-                    />
-                    <Field
-                      label="Evidence"
-                      value={
-                        <span>
-                          Host <span className="font-mono text-slate-200">{selectedIncident.agent ?? "unknown"}</span>, Wazuh level{" "}
-                          <span className="font-mono text-slate-200">{selectedIncident.level ?? 0}</span>
-                        </span>
-                      }
-                    />
-                    <Field
-                      label="Created"
-                      value={
-                        <span className="font-mono">
-                          {selectedIncident.timestamp_local ?? formatTimestamp(selectedIncident.timestamp)}
-                        </span>
-                      }
-                    />
-                  </dl>
-
-                  <div className="border-b border-slate-800 px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Signal summary
-                    </div>
-                    <p className="mt-2 line-clamp-4 text-xs leading-5 text-slate-300">
-                      {selectedIncident.rule ?? "-"}
-                    </p>
-                  </div>
-
-                  <div className="px-3 py-3">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Workflow reminder
-                    </div>
-                    <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-5 text-slate-400 marker:text-slate-500">
-                      <li>Validate the signal and host context.</li>
-                      <li>Check whether correlation changes the priority.</li>
-                      <li>Decide whether to escalate, classify or attach to a case.</li>
-                      <li>Document the analyst decision in the full incident detail.</li>
-                    </ul>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4">
-                  <EnterpriseEmptyState
-                    title="No incident selected"
-                    description="Select an incident from the grid to review its triage summary."
-                  />
-                </div>
-              )}
-            </section>
-          </section>
-        </div>
+      <EnterpriseConfirmationDialog
+        open={pendingDelete !== null}
+        title={
+          pendingDelete
+            ? `Delete synthetic incident #${pendingDelete.id}?`
+            : "Delete synthetic incident?"
+        }
+        description="Its demo-only notes, audit entries, remediation proposals and case links are removed too. Real incidents and telemetry are never deleted."
+        confirmLabel="Delete incident"
+        busy={deleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await deleteDemoIncident(pendingDelete);
+          setPendingDelete(null);
+        }}
+      />
     </AppShell>
+  );
+}
+
+function IncidentRow({ incident, onDelete }: { incident: Incident; onDelete?: () => void }) {
+  const hasScore = typeof incident.risk_score === "number";
+
+  return (
+    <tr className={cx(SOC_TABLE_CLASSES.row, "relative")}>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "pl-5")}>
+        <EnterpriseSeverityLabel
+          severity={hasScore ? riskBand(incident.risk_score) : null}
+          score={incident.risk_score}
+        />
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <Link href={`/incidents/${incident.id}`} className={SOC_TABLE_CLASSES.rowLink}>
+          {incident.rule ?? `Incident #${incident.id}`}
+        </Link>
+        <span className={SOC_TABLE_CLASSES.secondary}>
+          #{incident.id} · Wazuh level {incident.level ?? 0}
+          {incident.correlated && ` · ${humanizeLabel(incident.correlation_type, "Part of a pattern")}`}
+          {incident.is_demo && " · Demo"}
+        </span>
+      </td>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "break-words font-mono text-[13px]")}>
+        {incident.agent ?? "unknown"}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <EnterpriseStatusBadge value={incident.status ?? "NEW"} size="compact">
+          {humanizeLabel(incident.status ?? "NEW")}
+        </EnterpriseStatusBadge>
+      </td>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "pr-5")}>
+        <div className="flex items-start justify-between gap-2">
+          <span>
+            {relativeTime(incident.timestamp) || "-"}
+            <span className={SOC_TABLE_CLASSES.secondary}>{formatDateTime(incident.timestamp)}</span>
+          </span>
+          {onDelete && (
+            <span className="relative z-10">
+              <EnterpriseIconButton
+                icon={<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
+                label={`Delete demo incident ${incident.id}`}
+                title={`Delete demo incident ${incident.id}`}
+                tooltip=""
+                tone="ghost"
+                size="xs"
+                onClick={onDelete}
+              />
+            </span>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }

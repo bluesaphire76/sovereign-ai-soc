@@ -18,10 +18,20 @@ REDACTION_MODES = {
     REDACTION_BLOCK_EXTERNAL,
 }
 
-TOKEN_RE = re.compile(
-    r"(?i)\b(bearer\s+[a-z0-9._\-+/=]+|api[_-]?key\s*[:=]\s*[^\s,;]+|token\s*[:=]\s*[^\s,;]+)"
+# The value after "name:" or "name=": also when the name or the value is quoted,
+# as in JSON, and when that JSON is itself inside a JSON text (\"name\": \"x\").
+# Every character can match in one way only, so long texts stay fast.
+_SECRET_VALUE = (
+    r"""\\{0,8}["']?\s{0,8}[:=]\s{0,8}"""
+    r"""(?:\\{1,8}(?P<inner>["'])(?:(?!\\{1,8}(?P=inner)).)*\\{1,8}(?P=inner)"""
+    r"""|(?P<quote>["'])(?:\\.|(?!(?P=quote))[^\\])*(?P=quote)"""
+    r"""|(?:(?:basic|bearer)\s{1,8})?[^\s,;]+)"""
 )
-PASSWORD_RE = re.compile(r"(?i)\b(password|passwd|pwd|secret)\s*[:=]\s*[^\s,;]+")
+TOKEN_RE = re.compile(
+    r"(?is)(?:(?:api[_-]?key|token|authorization)" + _SECRET_VALUE
+    + r"|bearer\s+[a-z0-9._\-+/=]+|basic\s+[a-z0-9+/=]{12,})"
+)
+PASSWORD_RE = re.compile(r"(?is)(?:password|passwd|pwd|secret)" + _SECRET_VALUE)
 PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
     re.DOTALL,
@@ -29,7 +39,7 @@ PRIVATE_KEY_RE = re.compile(
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6_RE = re.compile(r"\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{1,4}\b")
-URL_CREDENTIAL_RE = re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^@\s/]+)@", re.IGNORECASE)
+URL_CREDENTIAL_RE = re.compile(r"([a-z][a-z0-9+.-]{0,30}://)([^/\s:@]+):([^@\s/]+)@", re.IGNORECASE)
 FILE_PATH_RE = re.compile(r"(?<![\w.-])(?:/[A-Za-z0-9._@%+\-]+){2,}")
 HOSTNAME_RE = re.compile(
     r"\b(?=.{1,253}\b)(?![0-9.]+\b)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[A-Za-z]{2,}\b"

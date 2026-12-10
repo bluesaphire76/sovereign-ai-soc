@@ -7,6 +7,7 @@ from database import SessionLocal
 from demo_data_management import (
     demo_incident_filter,
     incident_demo_origin,
+    synthetic_expectation,
 )
 from models import (
     CaseClosureChecklist,
@@ -151,6 +152,7 @@ def list_incidents(
                     "recommended_priority": item.recommended_priority,
                     "is_demo": incident_demo_origin(item) is not None,
                     "demo_origin": incident_demo_origin(item),
+                    "synthetic_expectation": synthetic_expectation(item),
                 }
                 for item in incidents
             ],

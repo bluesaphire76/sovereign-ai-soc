@@ -10,6 +10,8 @@ from sqlalchemy import func, or_
 
 from detection_config_versioning import (
     affected_services_for_domain,
+    effect_message,
+    enforcement_for_domain,
     apply_config_payload,
     current_config_payload,
     diff_config_payload,
@@ -624,7 +626,8 @@ def serialize_lifecycle_item(row: DetectionRuleLifecycleItem) -> dict[str, Any]:
         "hit_count": row.hit_count,
         "source_system": row.source_system,
         "config_domain": domain,
-        "restart_recommended": bool(affected_services),
+        "restart_recommended": False,
+        "enforcement": enforcement_for_domain(domain),
         "affected_services": affected_services,
         "allowed_transitions": sorted(ALLOWED_TRANSITIONS.get(row.state, set())),
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -1268,11 +1271,7 @@ def apply_lifecycle_item(
         "related_config_version_number": version["version_number"],
         "restart_recommended": applied["requires_restart"],
         "affected_services": applied["affected_services"],
-        "message": (
-            "Rule activated. Restart of affected services is recommended to load the updated configuration."
-            if applied["requires_restart"]
-            else "Rule activated."
-        ),
+        "message": f"Rule activated. {effect_message(domain)}",
     }
 
 
@@ -1357,11 +1356,7 @@ def disable_lifecycle_item(
         "related_config_version_number": version["version_number"],
         "restart_recommended": applied["requires_restart"],
         "affected_services": applied["affected_services"],
-        "message": (
-            "Rule disabled. Restart of affected services is recommended to load the updated configuration."
-            if applied["requires_restart"]
-            else "Rule disabled."
-        ),
+        "message": f"Rule disabled. {effect_message(domain)}",
     }
 
 

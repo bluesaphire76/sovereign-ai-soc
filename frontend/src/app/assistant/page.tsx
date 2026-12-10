@@ -3,7 +3,7 @@ import GlobalAssistantWorkspace from "@/components/assistant/GlobalAssistantWork
 
 export default function GlobalAssistantPage() {
   return (
-    <AppShell width="dense">
+    <AppShell>
       <GlobalAssistantWorkspace />
     </AppShell>
   );

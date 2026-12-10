@@ -11,7 +11,7 @@ export default function EnterpriseMetricStrip({
   className,
 }: EnterpriseMetricStripProps) {
   return (
-    <div className={cx("grid min-w-0 gap-1.5 sm:grid-cols-2 lg:grid-cols-4", className)}>
+    <div className={cx("grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4", className)}>
       {children}
     </div>
   );

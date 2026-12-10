@@ -4,139 +4,168 @@ export type NavigationIcon =
   | "activity"
   | "bot"
   | "briefcase"
-  | "chart"
-  | "columns"
-  | "cpu"
-  | "database"
   | "dashboard"
-  | "globe"
   | "health"
-  | "history"
-  | "network"
-  | "shield"
-  | "shield-alert"
-  | "shield-check"
-  | "users";
+  | "radar"
+  | "settings"
+  | "shield-alert";
 
 export type NavigationItem = {
   href: string;
   label: string;
-  icon: NavigationIcon;
   match: NavigationMatch;
   external?: boolean;
   roles?: readonly string[];
   requiresAuthentication?: boolean;
+  /** Extra words the command palette matches on. */
+  keywords?: string;
 };
 
-export type NavigationGroup = {
+export type NavigationSection = {
+  id: string;
   label: string;
+  icon: NavigationIcon;
+  area: "primary" | "system";
   items: readonly NavigationItem[];
 };
+
+export const OBSERVABILITY_HREF = "__OBSERVABILITY__";
 
 const ALL_STANDARD_ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
 const OPERATOR_ROLES = ["ADMIN", "ANALYST"] as const;
 
-const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
+/*
+ * Five primary sections plus two system sections. Pages that used to be
+ * separate menu entries are reachable as tabs inside their section
+ * (see SectionTabs) and from the command palette.
+ */
+const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
   {
+    id: "overview",
     label: "Overview",
+    icon: "dashboard",
+    area: "primary",
     items: [
-      { href: "/", label: "Dashboard", icon: "dashboard", match: "exact" },
-      { href: "/executive", label: "Executive", icon: "chart", match: "prefix" },
+      { href: "/", label: "Operations", match: "exact", keywords: "dashboard home" },
+      { href: "/executive", label: "Executive", match: "prefix", keywords: "management posture" },
     ],
   },
   {
-    label: "Investigation",
+    id: "incidents",
+    label: "Incidents",
+    icon: "shield-alert",
+    area: "primary",
     items: [
-      { href: "/incidents", label: "Incidents", icon: "shield-alert", match: "prefix" },
-      { href: "/cases", label: "Cases", icon: "briefcase", match: "cases" },
-      { href: "/cases/kanban", label: "Case Kanban", icon: "columns", match: "prefix" },
+      { href: "/incidents", label: "Incidents", match: "prefix", keywords: "alerts wazuh" },
+      { href: "/network-events", label: "Network events", match: "prefix", keywords: "telemetry suricata" },
+      { href: "/dns-telemetry", label: "DNS telemetry", match: "exact", keywords: "domains queries" },
     ],
   },
   {
+    id: "cases",
+    label: "Cases",
+    icon: "briefcase",
+    area: "primary",
+    items: [
+      { href: "/cases", label: "List", match: "cases", keywords: "cases queue" },
+      { href: "/cases/kanban", label: "Board", match: "prefix", keywords: "kanban" },
+    ],
+  },
+  {
+    id: "detection",
     label: "Detection",
+    icon: "radar",
+    area: "primary",
     items: [
-      { href: "/detection-quality", label: "Detection Quality", icon: "shield", match: "prefix" },
+      { href: "/detection-quality", label: "Quality", match: "prefix", keywords: "synthetic tests coverage" },
       {
         href: "/settings/detection-control",
-        label: "Detection Control Plane",
-        icon: "shield-check",
+        label: "Control",
         match: "prefix",
         roles: ALL_STANDARD_ROLES,
+        keywords: "control plane rules suppressions exceptions inventory versions restart",
       },
     ],
   },
   {
-    label: "Operations / Telemetry",
-    items: [
-      { href: "/health", label: "Health", icon: "health", match: "prefix" },
-      { href: "/network-events", label: "Network Events", icon: "network", match: "prefix" },
-      { href: "/dns-telemetry", label: "DNS Telemetry", icon: "globe", match: "exact" },
-      {
-        href: "/system-information/operation-history",
-        label: "Operation History",
-        icon: "history",
-        match: "prefix",
-        roles: ALL_STANDARD_ROLES,
-      },
-      {
-        href: "__OBSERVABILITY__",
-        label: "Observability",
-        icon: "activity",
-        match: "exact",
-        external: true,
-        roles: OPERATOR_ROLES,
-      },
-    ],
-  },
-  {
-    label: "Governance",
-    items: [
-      {
-        href: "/admin/users",
-        label: "Users",
-        icon: "users",
-        match: "prefix",
-        requiresAuthentication: true,
-      },
-      {
-        href: "/system-information/security-audit",
-        label: "Security Audit",
-        icon: "shield-check",
-        match: "prefix",
-        roles: ["ADMIN"],
-      },
-      {
-        href: "/settings/ai-providers",
-        label: "AI Providers",
-        icon: "cpu",
-        match: "prefix",
-        roles: ALL_STANDARD_ROLES,
-      },
-      {
-        href: "/settings/ai-data-control",
-        label: "AI Data Control",
-        icon: "shield",
-        match: "prefix",
-        roles: ALL_STANDARD_ROLES,
-      },
-      {
-        href: "/settings/semantic-memory",
-        label: "Semantic Memory",
-        icon: "database",
-        match: "prefix",
-        roles: OPERATOR_ROLES,
-      },
-    ],
-  },
-  {
-    label: "AI",
+    id: "assistant",
+    label: "Assistant",
+    icon: "bot",
+    area: "primary",
     items: [
       {
         href: "/assistant",
         label: "Assistant",
-        icon: "bot",
         match: "prefix",
         roles: OPERATOR_ROLES,
+        keywords: "ai chat ask",
+      },
+    ],
+  },
+  {
+    id: "health",
+    label: "Health",
+    icon: "health",
+    area: "system",
+    items: [
+      { href: "/health", label: "Platform health", match: "prefix", keywords: "status components worker" },
+      {
+        href: "/system-information/operation-history",
+        label: "Operation history",
+        match: "prefix",
+        roles: ALL_STANDARD_ROLES,
+        keywords: "service restarts",
+      },
+      {
+        href: OBSERVABILITY_HREF,
+        label: "Observability",
+        match: "exact",
+        external: true,
+        roles: OPERATOR_ROLES,
+        keywords: "grafana prometheus metrics",
+      },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: "settings",
+    area: "system",
+    items: [
+      {
+        href: "/admin/users",
+        label: "Users",
+        match: "prefix",
+        requiresAuthentication: true,
+        keywords: "accounts roles",
+      },
+      {
+        href: "/settings/ai-providers",
+        label: "AI providers",
+        match: "prefix",
+        roles: ALL_STANDARD_ROLES,
+        keywords: "llm models deepseek",
+      },
+      {
+        href: "/settings/ai-data-control",
+        label: "AI data control",
+        match: "prefix",
+        roles: ALL_STANDARD_ROLES,
+        keywords: "redaction policy",
+      },
+      {
+        href: "/settings/semantic-memory",
+        label: "Semantic memory",
+        match: "prefix",
+        roles: OPERATOR_ROLES,
+        keywords: "qdrant knowledge playbooks",
+      },
+      {
+        href: "/system-information/security-audit",
+        label: "Security audit",
+        match: "prefix",
+        roles: ["ADMIN"],
+        keywords: "audit log events",
       },
     ],
   },
@@ -154,11 +183,11 @@ function canShowNavigationItem(item: NavigationItem, role: string | null) {
   return true;
 }
 
-export function getNavigationGroups(role: string | null): NavigationGroup[] {
-  return NAVIGATION_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => canShowNavigationItem(item, role)),
-  })).filter((group) => group.items.length > 0);
+export function getNavigationSections(role: string | null): NavigationSection[] {
+  return NAVIGATION_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => canShowNavigationItem(item, role)),
+  })).filter((section) => section.items.length > 0);
 }
 
 export function isNavigationItemActive(pathname: string, item: NavigationItem) {
@@ -173,4 +202,28 @@ export function isNavigationItemActive(pathname: string, item: NavigationItem) {
   }
 
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+export function findActiveSection(
+  sections: readonly NavigationSection[],
+  pathname: string
+): NavigationSection | null {
+  return (
+    sections.find((section) =>
+      section.items.some((item) => isNavigationItemActive(pathname, item))
+    ) ?? null
+  );
+}
+
+/** The page a section opens on: its first internal page. */
+export function sectionHref(section: NavigationSection) {
+  return section.items.find((item) => !item.external)?.href ?? section.items[0].href;
+}
+
+const GRAFANA_URL =
+  process.env.NEXT_PUBLIC_GRAFANA_URL ||
+  "https://grafana.varqon.net/grafana/d/ai-soc-platform-health/ai-soc-platform-health?orgId=1&refresh=30s";
+
+export function resolveNavigationHref(item: NavigationItem) {
+  return item.href === OBSERVABILITY_HREF ? GRAFANA_URL : item.href;
 }

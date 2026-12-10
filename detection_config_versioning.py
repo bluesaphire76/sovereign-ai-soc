@@ -35,6 +35,9 @@ DOMAIN_RULE_TYPES = {
     "source_controls": {"SOURCE_POLICY", "TELEMETRY_SOURCE", "SERVICE_CONTROL"},
 }
 
+# The other domains describe Wazuh and Suricata: no SOC service reads them.
+WORKER_CONFIG_DOMAINS = {"noise_suppression", "exceptions"}
+
 VERSION_STATUS_ACTIVE = "ACTIVE"
 VERSION_STATUS_SUPERSEDED = "SUPERSEDED"
 VERSION_STATUS_FAILED_VALIDATION = "FAILED_VALIDATION"
@@ -233,7 +236,9 @@ def version_to_dict(row: DetectionConfigVersion, *, include_payload: bool = True
         "diff_summary": diff_summary,
         "rollback_of_version_id": row.rollback_of_version_id,
         "source_identifier": row.source_identifier,
-        "requires_restart": row.config_domain in {"noise_suppression", "exceptions", "detection_rules"},
+        # The worker reloads the active versions by itself.
+        "requires_restart": False,
+        "enforcement": enforcement_for_domain(row.config_domain),
         "affected_services": affected_services_for_domain(row.config_domain),
     }
 
@@ -243,16 +248,23 @@ def version_to_dict(row: DetectionConfigVersion, *, include_payload: bool = True
     return result
 
 
-def affected_services_for_domain(config_domain: str) -> list[str]:
+def enforcement_for_domain(config_domain: str) -> str:
+    """"worker": the AI SOC worker applies the entries. "record_only": they
+    document what must be deployed by hand in Wazuh or Suricata."""
     domain = normalize_config_domain(config_domain)
 
-    if domain in {"noise_suppression", "exceptions"}:
-        return ["ai-soc-worker"]
+    return "worker" if domain in WORKER_CONFIG_DOMAINS else "record_only"
 
-    if domain == "detection_rules":
-        return ["detection-source"]
 
-    return []
+def affected_services_for_domain(config_domain: str) -> list[str]:
+    return ["ai-soc-worker"] if enforcement_for_domain(config_domain) == "worker" else []
+
+
+def effect_message(config_domain: str) -> str:
+    if enforcement_for_domain(config_domain) == "worker":
+        return "The worker uses it from its next polling cycle, without a restart."
+
+    return "It is a record: deploy the change in Wazuh or Suricata yourself."
 
 
 def record_detection_config_audit(
@@ -502,7 +514,8 @@ def validate_config_payload(config_domain: str, payload: Mapping[str, Any] | lis
         "messages": messages,
         "warnings": warnings,
         "affected_services": affected_services_for_domain(domain),
-        "requires_restart": bool(affected_services_for_domain(domain)),
+        "enforcement": enforcement_for_domain(domain),
+        "requires_restart": False,
     }
 
 
@@ -590,7 +603,8 @@ def _sync_domain_rules(
             row.updated_by = (current_user or {}).get("username")
 
     for item_id, item in payload_by_id.items():
-        row = rows_by_id.get(item_id)
+        # A rollback can bring back an entry that a later version had removed.
+        row = rows_by_id.get(item_id) or db.get(DetectionControlRule, item_id)
 
         if not row:
             row = DetectionControlRule(
@@ -718,9 +732,7 @@ def apply_config_payload(
         "diff": diff,
         "requires_restart": validation["requires_restart"],
         "affected_services": validation["affected_services"],
-        "message": "Configuration applied. Restart may be required for changes to take effect."
-        if validation["requires_restart"]
-        else "Configuration applied.",
+        "message": f"Configuration applied. {effect_message(domain)}",
     }
 
 
@@ -819,7 +831,5 @@ def rollback_config_version(
         "diff": diff,
         "requires_restart": validation["requires_restart"],
         "affected_services": validation["affected_services"],
-        "message": "Rollback applied. Restart may be required for changes to take effect."
-        if validation["requires_restart"]
-        else "Rollback applied.",
+        "message": f"Rollback applied. {effect_message(domain)}",
     }

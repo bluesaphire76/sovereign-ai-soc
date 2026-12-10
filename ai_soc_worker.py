@@ -5,6 +5,12 @@ import urllib3
 from datetime import datetime, timezone
 from correlation_engine import correlate_incident
 from correlation_precheck import evaluate_correlation_precheck
+from managed_detection_policy import (
+    evaluate_managed_policy,
+    managed_policy_details,
+    record_managed_policy_hit,
+    refresh_managed_policy,
+)
 from noise_suppression import evaluate_noise_suppression
 from worker_backlog_metrics import (
     build_batch_metrics,
@@ -527,6 +533,13 @@ def process_alert(alert):
         aggregation_result=aggregation_result,
     )
 
+    if not noise_decision.get("should_suppress"):
+        managed_decision = evaluate_managed_policy(alert)
+
+        if managed_decision:
+            noise_decision = managed_decision
+            record_managed_policy_hit(managed_decision)
+
     if noise_decision.get("should_suppress"):
         update_security_alert_status(
             event_record_ids.get("security_alert_id"),
@@ -653,11 +666,15 @@ def run_worker():
         query_info = {}
 
         try:
+            # Applied suppressions, exceptions and rollbacks need no restart.
+            refresh_managed_policy()
+
             update_worker_heartbeat(
                 "OK",
                 details={
                     "phase": "polling",
                     "poll_interval_seconds": POLL_INTERVAL_SECONDS,
+                    "managed_policy": managed_policy_details(),
                     **_llm_worker_details(),
                 },
             )
@@ -679,6 +696,7 @@ def run_worker():
                         "current_doc_id": alert.get("_wazuh_doc_id"),
                         "current_timestamp": alert.get("@timestamp"),
                         "poll_interval_seconds": POLL_INTERVAL_SECONDS,
+                        "managed_policy": managed_policy_details(),
                         **_llm_worker_details(),
                         "wazuh_ingest": query_info,
                     },
@@ -739,6 +757,7 @@ def run_worker():
                     "latest_event_lag_seconds": batch_metrics.get("latest_event_lag_seconds"),
                     "latest_event_lag_minutes": batch_metrics.get("latest_event_lag_minutes"),
                     "poll_interval_seconds": POLL_INTERVAL_SECONDS,
+                    "managed_policy": managed_policy_details(),
                     **_llm_worker_details(),
                     "wazuh_ingest": query_info,
                     "batch_metrics": batch_metrics,

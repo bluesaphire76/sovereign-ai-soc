@@ -234,7 +234,9 @@ def test_approved_item_can_apply_and_disable_through_config_versioning():
 
         assert applied["state"] == STATE_ACTIVE
         assert applied["related_config_version_id"] == 1
-        assert applied["restart_recommended"] is True
+        # The worker reloads the active version by itself.
+        assert applied["restart_recommended"] is False
+        assert "without a restart" in applied["message"]
         assert applied["affected_services"] == ["ai-soc-worker"]
 
         rule = db.query(DetectionControlRule).one()
