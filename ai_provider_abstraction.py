@@ -15,9 +15,13 @@ import requests
 from llama_cpp_profiles import (
     LLAMA_CPP_DEFAULT_LOCK_PATH,
     LLAMA_CPP_DEFAULT_ROUTER_BASE_URL,
+    INFERENCE_BACKEND_LLAMA_CPP_ROUTER,
+    INFERENCE_BACKEND_REMOTE_OPENAI,
     llama_cpp_profile_models,
     llama_cpp_profile_model_family,
     normalize_llama_cpp_profile,
+    remote_inference_enabled,
+    remote_inference_settings,
     resolve_llama_cpp_profile,
 )
 from ai_provider_redaction import (
@@ -557,7 +561,17 @@ class LocalLlamaCppProvider:
         self.provider_key = config.key
         self.provider_type = config.provider_type
 
+    def _remote_backend(self) -> bool:
+        return remote_inference_enabled()
+
+    def _backend_name(self) -> str:
+        if self._remote_backend():
+            return INFERENCE_BACKEND_REMOTE_OPENAI
+        return INFERENCE_BACKEND_LLAMA_CPP_ROUTER
+
     def _router_base_url(self) -> str:
+        if self._remote_backend():
+            return remote_inference_settings().base_url
         return str(
             self.config.metadata.get("router_base_url")
             or os.getenv("LLAMA_CPP_BASE_URL")
@@ -565,21 +579,37 @@ class LocalLlamaCppProvider:
         ).rstrip("/")
 
     def _api_base_url(self) -> str:
+        if self._remote_backend():
+            return remote_inference_settings().api_base_url
         return str(self.config.base_url or "").rstrip("/")
 
     def _router_enabled(self) -> bool:
+        if self._remote_backend():
+            # No local router exists: readiness comes from the remote server.
+            return remote_inference_settings().configured
         raw = os.getenv(str(self.config.metadata.get("router_enabled_env") or "LLAMA_CPP_ROUTER_ENABLED"))
         if raw is None:
             return True
         return raw.strip().lower() in {"1", "true", "yes", "on"}
 
     def _auto_profile_switch(self) -> bool:
+        if self._remote_backend():
+            return False
         raw = os.getenv(str(self.config.metadata.get("auto_profile_switch_env") or "LLAMA_CPP_AUTO_PROFILE_SWITCH"))
         if raw is None:
             return True
         return raw.strip().lower() in {"1", "true", "yes", "on"}
 
+    def _upstream_model(self, alias: str) -> str:
+        """Model name sent upstream for a profile alias."""
+
+        if self._remote_backend():
+            return remote_inference_settings().model or alias
+        return alias
+
     def _exclusive_model(self) -> bool:
+        if self._remote_backend():
+            return False
         raw = os.getenv(str(self.config.metadata.get("exclusive_model_env") or "LLAMA_CPP_EXCLUSIVE_MODEL"))
         if raw is None:
             return True
@@ -613,6 +643,8 @@ class LocalLlamaCppProvider:
         return min(remaining, maximum) if maximum else remaining
 
     def _router_health(self, *, timeout: float) -> dict[str, Any]:
+        if self._remote_backend():
+            return self._remote_health(timeout=timeout)
         response = requests.get(
             f"{self._router_base_url()}/health",
             timeout=min(timeout, 5),
@@ -622,6 +654,8 @@ class LocalLlamaCppProvider:
         return payload if isinstance(payload, dict) else {}
 
     def _router_models(self, *, timeout: float) -> list[dict[str, Any]]:
+        if self._remote_backend():
+            return self._remote_models(timeout=timeout)
         response = requests.get(
             f"{self._router_base_url()}/models",
             timeout=min(timeout, 5),
@@ -629,7 +663,67 @@ class LocalLlamaCppProvider:
         response.raise_for_status()
         return llama_cpp_managed_models(response.json())
 
+    def _remote_health(self, *, timeout: float) -> dict[str, Any]:
+        settings = remote_inference_settings()
+        response = requests.get(
+            f"{settings.base_url}{settings.health_path}",
+            headers=self._headers(),
+            timeout=min(timeout, 5),
+        )
+        response.raise_for_status()
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        # SGLang answers /health with an empty 200 body; keep only safe fields.
+        return {
+            "status": "ok",
+            "backend": INFERENCE_BACKEND_REMOTE_OPENAI,
+            "http_status": int(getattr(response, "status_code", 200) or 200),
+            "payload_status": (
+                str(payload.get("status"))
+                if isinstance(payload, dict) and payload.get("status") is not None
+                else None
+            ),
+        }
+
+    def _remote_model_names(self, *, timeout: float) -> list[str]:
+        response = requests.get(
+            f"{remote_inference_settings().api_base_url}/models",
+            headers=self._headers(),
+            timeout=min(timeout, 5),
+        )
+        response.raise_for_status()
+        _, model_names = _openai_compatible_model_names(response.json())
+        return model_names
+
+    def _remote_models(self, *, timeout: float) -> list[dict[str, Any]]:
+        """Expose the remote model under the configured ai-soc-* aliases.
+
+        The remote server is always "loaded" when it lists the configured
+        model; when it does not, no alias is reported and the gateway stays
+        not ready with a non-secret reason.
+        """
+
+        settings = remote_inference_settings()
+        model_names = self._remote_model_names(timeout=timeout)
+        if not _configured_model_available(settings.model, model_names):
+            return []
+        aliases = sorted(set(llama_cpp_profile_models().values()))
+        return [
+            {
+                "id": alias,
+                "status": "loaded",
+                "raw": {"id": alias, "upstream_model": settings.model},
+            }
+            for alias in aliases
+            if alias.startswith("ai-soc-")
+        ]
+
     def _post_router_action(self, action: str, model: str, *, timeout: float) -> None:
+        if self._remote_backend():
+            # The remote cluster owns its model lifecycle; never load/unload.
+            return
         try:
             response = requests.post(
                 f"{self._router_base_url()}/models/{action}",
@@ -1362,7 +1456,7 @@ class LocalLlamaCppProvider:
             diagnostics["effective_profile"] = selected_profile
             chat_messages = messages or [{"role": "user", "content": prompt or ""}]
             payload: dict[str, Any] = {
-                "model": selected_model,
+                "model": self._upstream_model(selected_model),
                 "messages": chat_messages,
                 "temperature": opts.get("temperature", 0.2),
             }
@@ -1524,6 +1618,8 @@ class LocalLlamaCppProvider:
             )
 
     def health_check(self) -> AIProviderHealth:
+        if self._remote_backend():
+            return self._remote_health_check()
         base_details = {
             "router_enabled": self._router_enabled(),
             "router_base_url": self._router_base_url(),
@@ -1586,6 +1682,87 @@ class LocalLlamaCppProvider:
                 model_available=None,
                 latency_ms=int((time.monotonic() - started) * 1000),
                 safe_message="llama.cpp router health check failed safely.",
+                safe_error=type(exc).__name__,
+                details=base_details,
+            )
+
+    def _remote_health_check(self) -> AIProviderHealth:
+        settings = remote_inference_settings()
+        base_details = {
+            "inference_backend": INFERENCE_BACKEND_REMOTE_OPENAI,
+            "remote_label": settings.label,
+            "remote_base_url": settings.base_url,
+            "api_base_url": settings.api_base_url,
+            "remote_model": settings.model,
+            "remote_configured": settings.configured,
+            "api_key_configured": bool(self.config.api_key),
+        }
+        if not self.config.enabled or not settings.configured:
+            return AIProviderHealth(
+                provider_key=self.provider_key,
+                provider_type=self.provider_type,
+                configured_model=settings.model or self.config.model,
+                configured=settings.configured,
+                enabled=self.config.enabled,
+                reachable=None,
+                model_available=None,
+                latency_ms=None,
+                safe_message=(
+                    "Remote inference provider is disabled."
+                    if not self.config.enabled
+                    else "Remote inference server is not configured."
+                ),
+                safe_error=None,
+                details=base_details,
+            )
+
+        started = time.monotonic()
+        try:
+            health_payload = self._remote_health(timeout=self.config.timeout_seconds)
+            model_names = self._remote_model_names(timeout=self.config.timeout_seconds)
+            model_available = _configured_model_available(settings.model, model_names)
+            return AIProviderHealth(
+                provider_key=self.provider_key,
+                provider_type=self.provider_type,
+                configured_model=settings.model,
+                configured=True,
+                enabled=True,
+                reachable=True,
+                model_available=model_available,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                safe_message=(
+                    "Remote inference server is reachable."
+                    if model_available
+                    else "Remote inference server is reachable, but the configured model is not served."
+                ),
+                safe_error=None,
+                details={
+                    **base_details,
+                    "server_health": health_payload,
+                    "profiles": [
+                        {
+                            "profile": profile,
+                            "model": alias,
+                            "upstream_model": settings.model,
+                            "available": model_available,
+                            "active": model_available,
+                            "status": "loaded" if model_available else None,
+                        }
+                        for profile, alias in llama_cpp_profile_models().items()
+                    ],
+                },
+            )
+        except Exception as exc:
+            return AIProviderHealth(
+                provider_key=self.provider_key,
+                provider_type=self.provider_type,
+                configured_model=settings.model,
+                configured=True,
+                enabled=True,
+                reachable=False,
+                model_available=None,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                safe_message="Remote inference server health check failed safely.",
                 safe_error=type(exc).__name__,
                 details=base_details,
             )

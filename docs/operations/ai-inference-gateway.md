@@ -2,8 +2,11 @@
 
 ## Prerequisites
 
-The deployment must provide an operator-managed
-`ai-soc-llama-cpp-router.service` with the `ai-soc-standard` alias. This
+With the default `AI_INFERENCE_BACKEND=llama_cpp_router`, the deployment must
+provide an operator-managed
+`ai-soc-llama-cpp-router.service` with the `ai-soc-standard` alias (see
+[Remote Inference Backend](#remote-inference-backend-no-local-router) for an
+existing LAN GPU server instead). This
 repository does not install or download the router or GGUF model. The gateway,
 API, worker, and frontend templates are parameterized and expect one service
 account with access to the project and `/run/ai-soc`.
@@ -23,6 +26,40 @@ AI_SOC_ASSISTANT_REQUEST_TIMEOUT_SECONDS=45
 
 The Assistant uses its dedicated request deadline for constrained structured
 generation. Other gateway tasks continue to use the global request timeout.
+
+## Remote Inference Backend (No Local Router)
+
+When a GPU inference server already runs elsewhere on the operator network
+(for example an SGLang or vLLM cluster), the gateway can use it directly and
+no llama.cpp router, GGUF file or Ollama instance is installed on the SOC host:
+
+```dotenv
+AI_INFERENCE_BACKEND=remote_openai
+AI_INFERENCE_REMOTE_BASE_URL=http://192.0.2.10:8888
+AI_INFERENCE_REMOTE_MODEL=served-model-name
+AI_INFERENCE_REMOTE_MODEL_FAMILY=deepseek
+AI_INFERENCE_REMOTE_LABEL=GPU cluster (SGLang)
+AI_INFERENCE_REMOTE_API_KEY_FILE=/etc/sovereign-ai-soc/inference-remote.key
+AI_OLLAMA_ENABLED=false
+```
+
+Behavior in this mode:
+
+- The gateway contract is unchanged: it still owns the single generation
+  queue and the `ai-soc-standard` alias. All `ai-soc-*` aliases map to
+  `AI_INFERENCE_REMOTE_MODEL` in the upstream request.
+- Readiness is `GET /v1/models` on the remote server with the bearer key: the
+  gateway is ready only while the configured model is listed. Model load and
+  unload calls are never sent; the remote cluster owns its model lifecycle.
+- The provider remains `local_llama_cpp` internally and non-external, so no
+  external-provider redaction applies. Use this mode only for servers inside
+  the operator's own network.
+- The key is read from the file on each registry load; keep it outside `.env`
+  and git, readable by the service account only (for example `0640 root:ai-soc`).
+- The gateway unit only `Wants=` the router, so it starts without one.
+- Platform Health omits the Ollama component when `AI_OLLAMA_ENABLED=false`.
+- The gateway serializes requests, so a shared cluster receives at most one
+  SOC generation at a time.
 
 ## Render And Review
 

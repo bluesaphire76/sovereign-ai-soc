@@ -20,7 +20,9 @@ def test_systemd_templates_are_generic_and_ordered() -> None:
         assert "/home/lele" not in source
 
     gateway = units["ai-soc-inference-gateway.service"]
-    assert "Requires=ai-soc-llama-cpp-router.service" in gateway
+    # The router is optional: remote_openai backends have no local router.
+    assert "Wants=ai-soc-llama-cpp-router.service" in gateway
+    assert "Requires=ai-soc-llama-cpp-router.service" not in gateway
     assert "RuntimeDirectory=ai-soc" in gateway
     assert "UMask=0007" in gateway
     assert "--uds /run/ai-soc/inference-gateway.sock" in gateway
