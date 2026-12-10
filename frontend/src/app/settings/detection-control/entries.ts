@@ -179,7 +179,7 @@ export const MATCHER_KINDS: Array<{ value: MatcherKind; label: string; hint: str
   {
     value: "REGEX",
     label: "Regular expression",
-    hint: "Tried on each value of the alert. Upper and lower case are the same.",
+    hint: "Tried on each value of the alert. Upper and lower case are the same. An expression that takes too long is skipped.",
   },
   {
     value: "JSON",

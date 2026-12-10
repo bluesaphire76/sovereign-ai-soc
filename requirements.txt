@@ -23,6 +23,9 @@ text2num==3.0.2
 python-dateutil>=2.9,<3
 PyYAML
 
+# Detection matching: regular expressions with a time limit
+regex
+
 # Reporting, enrichment and observability
 reportlab
 geoip2

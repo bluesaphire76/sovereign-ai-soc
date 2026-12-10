@@ -18,7 +18,7 @@ from detection_control_plane import (
     _sanitize_audit_details,
     current_user_role,
 )
-from detection_matching import alert_from_record, entry_matches
+from detection_matching import alert_from_record, entry_matches, regex_paused
 from models import (
     DetectionControlRule,
     DetectionRuleLifecycleEvent,
@@ -862,6 +862,7 @@ def matched_events_for_item(
         "item": item,
         "matches": matches,
         "observed_count": observed_count,
+        "matcher_too_slow": regex_paused(item),
         "scan_limit": max(1, min(scan_limit, 2000)),
         "count_source": "recent_event_scan",
         "generated_at": utc_now().isoformat(),
@@ -933,6 +934,7 @@ def match_preview(
                 content=content,
             ),
             "observed_count": observed_count,
+            "matcher_too_slow": regex_paused(item),
             "scan_limit": max(1, min(scan_limit, 2000)),
             "count_source": "recent_event_scan",
         },

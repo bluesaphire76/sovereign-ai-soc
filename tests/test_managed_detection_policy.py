@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 import pytest
@@ -6,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import ai_soc_worker
+import detection_matching
 import managed_detection_policy as policy_module
 from detection_config_versioning import apply_config_payload, rollback_config_version
 from detection_operations import extend_review, match_preview, utc_now
@@ -203,8 +205,6 @@ def test_lifecycle_change_is_counted_and_stops_when_disabled(sessions):
 
 
 def test_the_preview_shows_what_the_worker_would_do(sessions):
-    import json
-
     with sessions() as db:
         for number, rule_id in enumerate(("60602", "60603")):
             alert = {**ALERT, "id": "60602.1", "rule": {**ALERT["rule"], "id": rule_id}}
@@ -224,6 +224,28 @@ def test_the_preview_shows_what_the_worker_would_do(sessions):
     # The second event carries "60602" only in its id.
     assert preview["preview"]["observed_count"] == 1
     assert preview["matches"][0]["rule_id"] == "60602"
+
+
+def test_a_slow_expression_is_reported_in_the_heartbeat_and_the_preview(sessions, monkeypatch):
+    monkeypatch.setattr(detection_matching, "_paused_regexes", {})
+    slow = item(scope="global", matcher_kind="REGEX", matcher_value="(a|aa)+$")
+    alert = {"rule": {"id": "1", "description": "a" * 3999 + "#"}}
+    apply(sessions, [slow])
+    policy_module.refresh_managed_policy()
+    assert policy_module.managed_policy_details()["too_slow_entries"] == 0
+
+    assert policy_module.evaluate_managed_policy(alert) is None
+    assert policy_module.managed_policy_details()["too_slow_entries"] == 1
+
+    detection_matching._paused_regexes.clear()
+    with sessions() as db:
+        assert match_preview(db, payload=slow, current_user=ADMIN)["preview"]["matcher_too_slow"] is False
+        db.add(RawEvent(source="wazuh", source_event_id="slow", payload_hash="slow", payload_json=json.dumps(alert)))
+        db.commit()
+        preview = match_preview(db, payload=slow, current_user=ADMIN)["preview"]
+
+    assert preview["matcher_too_slow"] is True
+    assert preview["observed_count"] == 0
 
 
 def test_worker_does_not_open_an_incident_for_a_managed_match(sessions, monkeypatch):

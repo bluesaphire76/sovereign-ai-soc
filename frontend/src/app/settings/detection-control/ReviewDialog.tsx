@@ -47,6 +47,7 @@ export type MatchedEventsResponse = {
   item: OperationItem;
   matches: OperationEventMatch[];
   observed_count: number;
+  matcher_too_slow: boolean;
   scan_limit: number;
   count_source: string;
   generated_at: string;
@@ -59,6 +60,7 @@ export type MatchPreviewResponse = {
       reasons: string[];
     };
     observed_count: number;
+    matcher_too_slow: boolean;
     scan_limit: number;
     count_source: string;
   };
@@ -300,6 +302,12 @@ function MatchEvidence({
               ? "No match in the most recent events."
               : `${countLabel(result.observed_count, "match", "matches")} in the most recent events.`}
           </p>
+          {result.matcher_too_slow && (
+            <p className="mt-1 text-sm text-amber-200">
+              The regular expression takes too long, so the count is not complete and the worker would skip the
+              entry. Use a simpler expression or alert fields.
+            </p>
+          )}
           {result.events.length > 0 && (
             <ul className="mt-2 max-h-64 divide-y divide-slate-800 overflow-auto border-t border-slate-800">
               {result.events.map((event) => (

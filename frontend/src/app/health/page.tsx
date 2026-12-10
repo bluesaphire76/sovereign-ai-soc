@@ -600,6 +600,7 @@ function EventProcessing({
   // Suppressions and exceptions from Detection control that the worker is using.
   const managedEntries = readNumber(workerDetails, ["managed_policy", "active_entries"]);
   const managedPolicyError = readString(workerDetails, ["managed_policy", "error"], "");
+  const slowManagedEntries = readNumber(workerDetails, ["managed_policy", "too_slow_entries"]);
   const lastEventAt = readString(
     batchMetrics,
     ["latest_event_timestamp"],
@@ -684,10 +685,12 @@ function EventProcessing({
                 {
                   label: "Own suppressions",
                   value: (
-                    <Toned tone={managedPolicyError ? "warning" : "neutral"}>
+                    <Toned tone={managedPolicyError || slowManagedEntries ? "warning" : "neutral"}>
                       {managedPolicyError
                         ? `${formatNumber(managedEntries)} (not updated: ${managedPolicyError})`
-                        : formatNumber(managedEntries)}
+                        : slowManagedEntries
+                          ? `${formatNumber(managedEntries)} (${formatNumber(slowManagedEntries)} skipped: regular expression too slow)`
+                          : formatNumber(managedEntries)}
                     </Toned>
                   ),
                 },

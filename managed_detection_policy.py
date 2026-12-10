@@ -17,7 +17,7 @@ from typing import Any, Mapping
 from sqlalchemy import func, update
 
 from database import SessionLocal
-from detection_matching import alert_from_record, entry_matches
+from detection_matching import alert_from_record, entry_matches, regex_paused
 from models import (
     DetectionConfigVersion,
     DetectionControlRule,
@@ -183,6 +183,9 @@ def managed_policy_details() -> dict[str, Any]:
         "versions": dict(_policy.versions),
         "active_entries": sum(1 for entry in _policy.entries if not entry.expired(now)),
         "expired_entries": sum(1 for entry in _policy.entries if entry.expired(now)),
+        "too_slow_entries": sum(
+            1 for entry in _policy.entries if not entry.expired(now) and regex_paused(entry.definition)
+        ),
         "loaded_at": _policy.loaded_at.isoformat() if _policy.loaded_at else None,
         "error": _policy.error,
     }

@@ -12,9 +12,15 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import re
+import time
 from typing import Any, Iterable, Mapping
 
+import regex
+
+
+logger = logging.getLogger(__name__)
 
 UNRESTRICTED_SCOPES = {"", "*", "all", "any", "environment", "global", "tenant"}
 # These words say that the match criteria name the target.
@@ -28,6 +34,15 @@ ANY_VALUE = {"*", ".*", "^.*$", "all", "any"}
 
 MIN_CONTAINS_LENGTH = 3
 MAX_VALUE_LENGTH = 4000
+
+# Some expressions take minutes on a single log line and no check finds them all.
+# One that runs out of time does not match and is left out for a while, so that
+# it cannot keep the worker or a preview busy.
+MAX_REGEX_LENGTH = 500
+REGEX_SECONDS_PER_ALERT = 0.25
+SLOW_REGEX_PAUSE_SECONDS = 300
+
+_paused_regexes: dict[str, float] = {}
 
 # Ids and times change with every alert and would match short numbers by chance.
 IGNORED_TOP_LEVEL_KEYS = {
@@ -106,9 +121,6 @@ _LEVEL_LIMITS = {
 
 _SCOPE_FIELDS = ("host", "ip", "agent_id", "source", "rule_id", "rule_group", "decoder", "location", "user")
 
-# "(a+)+" and similar patterns can take minutes on a single log line.
-_NESTED_REPETITION = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)")
-
 
 def _text(value: Any) -> str:
     return str(value if value is not None else "").strip()
@@ -151,9 +163,10 @@ def _field_values(alert: Mapping[str, Any], name: str) -> list[str]:
         values = [item for path in _FIELD_PATHS[field] for item in _scalars(_lookup(alert, path))]
 
         if field == "command":
-            match = re.search(r"\bCOMMAND=(.+)$", _text(alert.get("full_log")))
+            last_line = _text(alert.get("full_log")).rpartition("\n")[2]
+            match = re.search(r"\bCOMMAND=", last_line)
             if match:
-                values.append(match.group(1).strip())
+                values.extend(_scalars(last_line[match.end():]))
 
         return values
 
@@ -167,14 +180,27 @@ def _is_any(value: Any) -> bool:
     return bool(folded) and (folded in ANY_VALUE or not folded.strip("*"))
 
 
+def _wildcard_matches(wanted: str, found: str) -> bool:
+    """An asterisk stands for any text. Each part is searched once, in order."""
+    first, *middle, last = wanted.split("*")
+    position, end = len(first), len(found) - len(last)
+
+    if position > end or not found.startswith(first) or not found.endswith(last):
+        return False
+
+    for part in middle:
+        index = found.find(part, position, end)
+        if index < 0:
+            return False
+        position = index + len(part)
+
+    return True
+
+
 def _value_matches(expected: str, actual: str) -> bool:
     wanted, found = _fold(expected), _fold(actual)
 
-    if "*" in wanted:
-        pattern = ".*".join(re.escape(part) for part in wanted.split("*"))
-        return re.fullmatch(pattern, found, flags=re.DOTALL) is not None
-
-    return wanted == found
+    return _wildcard_matches(wanted, found) if "*" in wanted else wanted == found
 
 
 def _expected_values(value: Any) -> list[str]:
@@ -269,19 +295,97 @@ def _contains(alert: Mapping[str, Any], matcher: str) -> bool:
     return any(wanted in value.lower() for value in _searchable_values(alert))
 
 
+def _repeats_a_repetition(pattern: str) -> bool:
+    """True for "(a+)+" and similar: a repeated group with a repetition inside."""
+    groups = [False]  # for every open group, whether it contains a repetition
+    closed = False  # the previous character closed a group with a repetition
+    in_class = False
+    index = 0
+
+    while index < len(pattern):
+        char = pattern[index]
+        braces = pattern[index:].partition("}")[0] if char == "{" else ""
+        repeats = not in_class and (char in "+*" or "," in braces)
+
+        if repeats and closed:
+            return True
+
+        closed = False
+
+        if char == "\\":
+            index += 1
+        elif in_class:
+            in_class = char != "]"
+        elif char == "[":
+            in_class = True
+        elif char in "+*" or braces.endswith(","):
+            groups[-1] = True
+        elif char == "(":
+            groups.append(False)
+        elif char == ")" and len(groups) > 1:
+            closed = groups.pop()
+            groups[-1] = groups[-1] or closed
+
+        index += 1
+
+    return False
+
+
 def regex_problem(pattern: str) -> str | None:
     """Why the worker refuses a regular expression, or None when it is usable."""
-    try:
-        compiled = re.compile(pattern, flags=re.IGNORECASE)
-    except re.error as exc:
-        return f"Regex matcher does not compile: {exc}"
-
-    if compiled.search(""):
-        return "Regex matcher also matches empty text, so it would match every alert."
-    if _NESTED_REPETITION.search(pattern):
+    if len(pattern) > MAX_REGEX_LENGTH:
+        return f"Regex matcher is longer than {MAX_REGEX_LENGTH} characters."
+    if _repeats_a_repetition(pattern):
         return "Regex matcher repeats a group that already repeats, which can block the worker."
 
+    try:
+        if regex.compile(pattern, flags=regex.IGNORECASE).search("", timeout=REGEX_SECONDS_PER_ALERT):
+            return "Regex matcher also matches empty text, so it would match every alert."
+    except regex.error as exc:
+        return f"Regex matcher does not compile: {exc}"
+    except TimeoutError:
+        return "Regex matcher is too slow."
+
     return None
+
+
+def regex_paused(entry: Mapping[str, Any]) -> bool:
+    """True while an expression is left out because it ran out of time."""
+    return (
+        _text(entry.get("matcher_kind")).upper() == "REGEX"
+        and _paused_regexes.get(_text(entry.get("matcher_value")), 0.0) > time.monotonic()
+    )
+
+
+def _pause_regex(pattern: str) -> None:
+    now = time.monotonic()
+
+    for known, until in list(_paused_regexes.items()):
+        if until <= now:
+            _paused_regexes.pop(known, None)
+
+    _paused_regexes[pattern] = now + SLOW_REGEX_PAUSE_SECONDS
+    logger.warning("detection_regex_too_slow", extra={"matcher_length": len(pattern)})
+
+
+def _regex_matches(alert: Mapping[str, Any], pattern: str) -> bool:
+    if regex_problem(pattern):
+        return False
+
+    compiled = regex.compile(pattern, flags=regex.IGNORECASE)
+    deadline = time.monotonic() + REGEX_SECONDS_PER_ALERT
+
+    try:
+        for value in _searchable_values(alert):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            if compiled.search(value, timeout=remaining):
+                return True
+    except TimeoutError:
+        _pause_regex(pattern)
+
+    return False
 
 
 def _structured_criteria(kind: str, matcher: str, metadata: Mapping[str, Any]) -> Any:
@@ -318,10 +422,7 @@ def _matcher_matches(alert: Mapping[str, Any], entry: Mapping[str, Any]) -> bool
         return any(_fold(matcher) == value.lower() for value in _searchable_values(alert))
 
     if kind == "REGEX":
-        if regex_problem(matcher):
-            return False
-        compiled = re.compile(matcher, flags=re.IGNORECASE)
-        return any(compiled.search(value) for value in _searchable_values(alert))
+        return not regex_paused(entry) and _regex_matches(alert, matcher)
 
     if kind == "CONTAINS":
         return _contains(alert, matcher)
