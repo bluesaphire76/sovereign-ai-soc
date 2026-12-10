@@ -1300,11 +1300,22 @@ def overall_status(components):
     return "OK"
 
 
+def ollama_health_enabled() -> bool:
+    """Ollama is optional: deployments without it set AI_OLLAMA_ENABLED=false."""
+
+    return os.getenv("AI_OLLAMA_ENABLED", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+
 def get_platform_health():
     components = [
         check_api(),
         check_postgres(),
-        check_ollama(),
+        *([check_ollama()] if ollama_health_enabled() else []),
         check_ai_runtime(),
         check_wazuh_indexer(),
         check_wazuh_ingest(),

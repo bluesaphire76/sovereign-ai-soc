@@ -239,8 +239,25 @@ class Doctor:
             ".github/workflows/ci.yml",
         )
 
+        ollama_disabled = os.getenv("AI_OLLAMA_ENABLED", "true").strip().lower() in {
+            "0",
+            "false",
+            "no",
+            "off",
+        }
+        if ollama_disabled:
+            self.add(
+                "ollama",
+                "optional",
+                "OK",
+                "Ollama: disabled by AI_OLLAMA_ENABLED=false (not probed)",
+            )
         for check_id, label, url in (
-            ("ollama", "Ollama", "http://127.0.0.1:11434/api/tags"),
+            *(
+                ()
+                if ollama_disabled
+                else (("ollama", "Ollama", "http://127.0.0.1:11434/api/tags"),)
+            ),
             ("qdrant", "Qdrant", "http://127.0.0.1:6333/healthz"),
             (
                 "grafana",

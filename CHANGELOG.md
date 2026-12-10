@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `AI_INFERENCE_BACKEND=remote_openai`: the inference gateway can use an
+  existing OpenAI-compatible GPU server on the operator network (SGLang, vLLM)
+  instead of a local llama.cpp router, with bearer key file, model alias
+  mapping and readiness from the remote `/v1/models`.
+
+### Changed
+
+- The gateway unit now `Wants=` the llama.cpp router instead of requiring it.
+- Platform Health, `doctor` and `validate-runtime` skip Ollama when
+  `AI_OLLAMA_ENABLED=false`.
+
 ## v0.9.0 - 2026-09-13
 
 Approved for publication on 2026-09-13. Authenticated Cloudflare verification
