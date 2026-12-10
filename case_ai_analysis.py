@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 
 from dotenv import load_dotenv
 
@@ -29,6 +30,13 @@ def _env_int(name: str, default: int) -> int:
 CASE_AI_ANALYSIS_TIMEOUT_SECONDS = _env_int(
     "CASE_AI_ANALYSIS_TIMEOUT_SECONDS",
     _env_int("CASE_AI_GENERATION_TIMEOUT_SECONDS", 180),
+)
+
+# The seven requested sections do not fit in the general
+# AI_INFERENCE_MAX_OUTPUT_TOKENS limit. The inference gateway accepts up to 2048.
+CASE_AI_ANALYSIS_MAX_OUTPUT_TOKENS = _env_int(
+    "CASE_AI_ANALYSIS_MAX_OUTPUT_TOKENS",
+    1536,
 )
 
 
@@ -189,9 +197,10 @@ Respond in English, using a pragmatic and operational SOC style, with the follow
    - Require human validation before any operational change.
 
 7. Operational recommendation
-   - Recommended status, one of: OPEN, TRIAGED, ESCALATED, CLOSED, FALSE_POSITIVE.
-   - Recommended severity, one of: LOW, MEDIUM, HIGH, CRITICAL.
-   - The single most important next step.
+   Write exactly these three lines, each with a single value:
+   - Recommended status: <OPEN, TRIAGED, ESCALATED, CLOSED or FALSE_POSITIVE>
+   - Recommended severity: <LOW, MEDIUM, HIGH or CRITICAL>
+   - Next step: <the single most important next step>
 
 Output constraints:
 - English only.
@@ -205,26 +214,46 @@ Rules:
 - Do not propose offensive activities.
 - Do not perform or suggest automatic remediation without human validation.
 - Be concrete, concise, and useful for a SOC analyst.
+- Keep every section short enough to complete all seven sections.
 """
 
 
-def extract_recommendation(analysis: str):
-    text = analysis.upper()
+def _recommendation_pattern(field: str, values: str) -> re.Pattern[str]:
+    # Matches "Recommended status: X", "**Recommended status:** X" and
+    # "recommended_status": "X".
+    return re.compile(
+        rf"recommended[ \t_]+{field}[\"'*` \t]*(?:[:=]|\bis\b)[\"'*` \t]*({values})\b",
+        re.IGNORECASE,
+    )
 
-    status = None
-    severity = None
 
-    for candidate in ["FALSE_POSITIVE", "ESCALATED", "TRIAGED", "CLOSED", "OPEN"]:
-        if candidate in text:
-            status = candidate
-            break
+RECOMMENDED_STATUS_PATTERN = _recommendation_pattern(
+    "status",
+    "FALSE[_ ]POSITIVE|ESCALATED|TRIAGED|CLOSED|OPEN",
+)
+RECOMMENDED_SEVERITY_PATTERN = _recommendation_pattern(
+    "severity",
+    "CRITICAL|HIGH|MEDIUM|LOW",
+)
 
-    for candidate in ["CRITICAL", "HIGH", "MEDIUM", "LOW"]:
-        if candidate in text:
-            severity = candidate
-            break
 
-    return status, severity
+def _stated_value(pattern: re.Pattern[str], analysis: str) -> str | None:
+    match = pattern.search(analysis)
+    return match.group(1).upper().replace(" ", "_") if match else None
+
+
+def extract_recommendation(analysis: str | None) -> tuple[str | None, str | None]:
+    """Return the status and severity the analysis explicitly recommends.
+
+    Words elsewhere in the text ("not critical", "open ports") are not a
+    recommendation. A value that is not stated stays None.
+    """
+    text = analysis or ""
+
+    return (
+        _stated_value(RECOMMENDED_STATUS_PATTERN, text),
+        _stated_value(RECOMMENDED_SEVERITY_PATTERN, text),
+    )
 
 
 def generate_case_ai_analysis(case_id: int) -> CaseAIAnalysis:
@@ -262,6 +291,7 @@ def generate_case_ai_analysis(case_id: int) -> CaseAIAnalysis:
             requested_mode="standard",
             user_triggered=True,
             timeout_seconds=CASE_AI_ANALYSIS_TIMEOUT_SECONDS,
+            max_visible_tokens=CASE_AI_ANALYSIS_MAX_OUTPUT_TOKENS,
         )
 
         raw_analysis_text = str(llm_result.get("text") or "")
@@ -296,6 +326,7 @@ def generate_case_ai_analysis(case_id: int) -> CaseAIAnalysis:
                 requested_mode="standard",
                 user_triggered=True,
                 timeout_seconds=CASE_AI_ANALYSIS_TIMEOUT_SECONDS,
+                max_visible_tokens=CASE_AI_ANALYSIS_MAX_OUTPUT_TOKENS,
             )
 
             raw_analysis_text = str(llm_result.get("text") or "")

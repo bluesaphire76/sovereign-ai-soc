@@ -363,7 +363,8 @@ def build_remediation_audit_trail(
 
 
 def generate_incident_remediation_audit_trail(incident_id: int) -> RemediationAuditTrailResponse:
-    intelligence = generate_remediation_intelligence(incident_id)
+    # Reads the saved plan: only an explicit POST may call the model.
+    intelligence = generate_remediation_intelligence(incident_id, generate_llm=False)
     plan = build_remediation_plan_from_intelligence(intelligence)
     return build_remediation_audit_trail(
         plan,

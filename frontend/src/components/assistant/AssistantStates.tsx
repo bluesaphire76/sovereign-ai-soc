@@ -50,7 +50,7 @@ export function AssistantFailureState({
             </EnterpriseBadge>
           </div>
           <p className="mt-1 break-words text-amber-100/90">{error.message}</p>
-          <dl className="mt-2 grid gap-x-4 gap-y-1 text-[11px] text-amber-100/70 sm:grid-cols-3">
+          <dl className="mt-2 grid gap-x-4 gap-y-1 text-[12px] text-amber-100/70 sm:grid-cols-3">
             <div>
               <dt className="font-medium text-amber-200">Usable result</dt>
               <dd>None returned</dd>
@@ -64,7 +64,7 @@ export function AssistantFailureState({
               <dd>{retryAvailable ? "Available" : "Not recommended"}</dd>
             </div>
           </dl>
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="mt-2 text-[12px] text-slate-400">
             No {scope} state was changed.
           </p>
           {retryAvailable ? (

@@ -475,7 +475,8 @@ def execute_approved_controlled_soar_action(
             )
         )
 
-        intelligence = generate_remediation_intelligence(incident_id)
+        # The action belongs to the plan the analyst saw, so no new plan here.
+        intelligence = generate_remediation_intelligence(incident_id, generate_llm=False)
         plan = build_remediation_plan_from_intelligence(intelligence)
         action = next((item for item in plan.actions if item.action_id == action_id), None)
         if action is None:

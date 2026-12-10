@@ -202,7 +202,8 @@ def build_rollback_engine_response(
 
 
 def generate_incident_remediation_rollback_readiness(incident_id: int) -> RollbackEngineResponse:
-    intelligence = generate_remediation_intelligence(incident_id)
+    # Reads the saved plan: only an explicit POST may call the model.
+    intelligence = generate_remediation_intelligence(incident_id, generate_llm=False)
     plan = build_remediation_plan_from_intelligence(intelligence)
     return build_rollback_engine_response(
         plan,

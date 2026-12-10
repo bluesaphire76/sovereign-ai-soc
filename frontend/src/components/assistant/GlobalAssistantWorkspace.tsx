@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, RotateCcw, Send, ShieldCheck, Square } from "lucide-react";
+import { Bot, RotateCcw, Send, Square } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -12,9 +12,7 @@ import {
 
 import {
   EnterpriseBadge,
-  EnterpriseBreadcrumbs,
   EnterpriseButton,
-  EnterpriseEmptyState,
   EnterpriseErrorState,
   EnterpriseIconButton,
   EnterprisePageHeader,
@@ -58,7 +56,6 @@ type ConversationTurn =
 const STARTER_QUERIES = [
   "Which hosts generated the most incidents in the last 7 days?",
   "Compare the incident count from the last 7 days with the previous 7 days.",
-  "Which incidents are correlated with incident 5333?",
   "Which cases exceeded their SLA?",
 ];
 
@@ -309,81 +306,47 @@ export default function GlobalAssistantWorkspace() {
 
   const header = (
     <EnterprisePageHeader
-      density="compact"
-      divided
-      breadcrumbs={
-        <EnterpriseBreadcrumbs
-          items={[{ label: "AI" }, { label: "Assistant" }]}
-        />
-      }
-      eyebrow="AI workspace"
-      title="AI SOC Assistant"
-      description="Read-only global analysis across incidents, cases, trends and recorded relationships."
-      icon={<Bot aria-hidden="true" className="h-4 w-4" />}
-      metadata={
-        <>
-          <EnterpriseBadge tone="primary" size="compact">
-            Global context
-          </EnterpriseBadge>
-          <EnterpriseBadge tone="neutral" size="compact">
-            Read only
-          </EnterpriseBadge>
-          <EnterpriseBadge
-            tone="neutral"
-            size="compact"
-            icon={<ShieldCheck aria-hidden="true" className="h-3 w-3" />}
-          >
-            V3.2 proof gate
-          </EnterpriseBadge>
-        </>
-      }
+      title="Assistant"
+      description="Ask about incidents, cases, trends and how they relate. It reads the SOC data and never changes it."
       status={
-        <EnterpriseBadge tone={runtime.tone} size="compact">
-          Runtime: {runtime.label}
-        </EnterpriseBadge>
+        runtime.tone === "success" || runtime.tone === "neutral" ? undefined : (
+          <EnterpriseBadge tone={runtime.tone} size="compact">
+            {runtime.label}
+          </EnterpriseBadge>
+        )
       }
       secondaryActions={
-        <EnterpriseIconButton
-          onClick={resetConversation}
-          icon={<RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />}
-          label="New conversation"
-          size="xs"
-        />
+        turns.length > 0 ? (
+          <EnterpriseButton
+            onClick={resetConversation}
+            icon={<RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />}
+            size="xs"
+          >
+            New conversation
+          </EnterpriseButton>
+        ) : undefined
       }
     />
   );
 
   if (user && !eligible) {
     return (
-      <div className="min-h-[calc(100vh-2rem)] border border-slate-800 bg-slate-950 p-4 sm:p-6">
+      <div>
         {header}
         <EnterpriseErrorState
           title="Assistant access restricted"
-          message="This role is not permitted to use the AI SOC Assistant."
+          message="The assistant is available to analysts and administrators."
         />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-2rem)] min-w-0 flex-col border border-slate-800 bg-slate-950">
-      <div className="px-4 pt-4 sm:px-6">{header}</div>
+    <div className="flex min-h-[calc(100vh-3rem)] min-w-0 flex-col">
+      {header}
 
-      {capabilities?.decision_boundary ? (
-        <p className="px-4 pb-3 text-[11px] leading-5 text-slate-500 sm:px-6">
-          {capabilities.decision_boundary}
-        </p>
-      ) : null}
-      {capabilities ? (
-        <div className="px-4 pb-3 sm:px-6">
-          <AssistantCapabilityDetails capabilities={capabilities} />
-        </div>
-      ) : null}
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div
-          className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-5 sm:px-8"
-        >
+      <div className="min-h-0 flex-1">
+        <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col pb-6">
           {capabilitiesLoading ? (
             <EnterpriseSkeleton label="Checking Assistant availability" rows={3} />
           ) : capabilityError ? (
@@ -394,13 +357,9 @@ export default function GlobalAssistantWorkspace() {
               retryLabel="Retry availability check"
             />
           ) : turns.length === 0 ? (
-            <div className="my-auto py-8">
-              <EnterpriseEmptyState
-                title="Start a global SOC analysis"
-                description="Choose a bounded analytics question or enter a question below."
-                icon={<Bot aria-hidden="true" className="h-5 w-5" />}
-              />
-              <div className="grid gap-px border border-slate-800 bg-slate-800 sm:grid-cols-2">
+            <div className="py-10">
+              <h2 className="mb-3 text-sm font-medium text-slate-400">Try one of these</h2>
+              <div className="grid gap-3 sm:grid-cols-3">
                 {STARTER_QUERIES.map((starter) => (
                   <button
                     key={starter}
@@ -408,7 +367,7 @@ export default function GlobalAssistantWorkspace() {
                     onClick={() => void submit(starter)}
                     disabled={controlsDisabled}
                     className={cx(
-                      "min-h-16 bg-slate-950 px-4 py-3 text-left text-xs leading-5 text-slate-300 transition hover:bg-slate-900 hover:text-cyan-200 disabled:cursor-not-allowed disabled:text-slate-600",
+                      "rounded-xl border border-slate-800 bg-slate-900 p-4 text-left text-sm leading-6 text-slate-200 transition hover:border-slate-600 hover:text-slate-100 disabled:cursor-not-allowed disabled:text-slate-600",
                       SOC_CONTROL_CLASSES.focus,
                     )}
                   >
@@ -427,7 +386,7 @@ export default function GlobalAssistantWorkspace() {
               {turns.map((turn) =>
                 turn.role === "user" ? (
                   <div key={turn.id} className="flex justify-end pl-8 sm:pl-20">
-                    <div className="max-w-3xl rounded-sm border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm leading-6 text-slate-100">
+                    <div className="max-w-3xl rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm leading-6 text-slate-100">
                       <p className="whitespace-pre-wrap break-words">{turn.text}</p>
                     </div>
                   </div>
@@ -436,7 +395,7 @@ export default function GlobalAssistantWorkspace() {
                     key={turn.id}
                     className="grid grid-cols-[24px_minmax(0,1fr)] gap-3"
                   >
-                    <div className="mt-0.5 flex h-6 w-6 items-center justify-center border border-cyan-900 text-cyan-300">
+                    <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-cyan-950 text-cyan-300">
                       <Bot aria-hidden="true" className="h-3.5 w-3.5" />
                     </div>
                     <div className="min-w-0">
@@ -475,9 +434,9 @@ export default function GlobalAssistantWorkspace() {
         </div>
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-800 bg-slate-950 px-4 py-3 sm:px-6">
-        <form onSubmit={handleSubmit} className="mx-auto w-full max-w-5xl">
-          <div className="flex items-end gap-2 border border-slate-700 bg-slate-950 p-2 focus-within:border-cyan-700">
+      <div className="sticky bottom-0 bg-slate-950 pb-4 pt-2">
+        <form onSubmit={handleSubmit} className="mx-auto w-full max-w-4xl">
+          <div className="flex items-end gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2.5 focus-within:border-cyan-500 focus-within:ring-2 focus-within:ring-cyan-400/30">
             <label htmlFor="global-assistant-question" className="sr-only">
               Assistant question
             </label>
@@ -490,8 +449,8 @@ export default function GlobalAssistantWorkspace() {
               rows={2}
               maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
               disabled={controlsDisabled}
-              placeholder="Ask an authoritative SOC analytics question"
-              className="max-h-36 min-h-11 flex-1 resize-y bg-transparent px-1 py-1.5 text-sm leading-5 text-slate-100 outline-none placeholder:text-slate-600 disabled:cursor-not-allowed"
+              placeholder="Ask a question about the SOC"
+              className="max-h-36 min-h-11 flex-1 resize-y bg-transparent px-1 py-1.5 text-sm leading-5 text-slate-100 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed"
             />
             {submitting ? (
               <EnterpriseIconButton
@@ -535,7 +494,10 @@ export default function GlobalAssistantWorkspace() {
                   </EnterpriseButton>
                 ))}
             </div>
-            <label className="inline-flex items-center gap-2 text-[11px] text-slate-500">
+            <label
+              className="inline-flex items-center gap-2 text-xs text-slate-400"
+              title="Also looks for similar incidents and procedures in the semantic memory."
+            >
               <input
                 type="checkbox"
                 checked={semanticDiscovery}
@@ -543,11 +505,20 @@ export default function GlobalAssistantWorkspace() {
                 disabled={!capabilities?.semantic_memory_supported || submitting}
                 className={cx("h-3.5 w-3.5 accent-cyan-500", SOC_CONTROL_CLASSES.focus)}
               />
-              Semantic discovery
+              Search similar cases and procedures
             </label>
           </div>
         </form>
       </div>
+
+      {capabilities ? (
+        <div className="mx-auto w-full max-w-4xl text-xs leading-5 text-slate-500">
+          {capabilities.decision_boundary ? (
+            <p className="mb-2">{capabilities.decision_boundary}</p>
+          ) : null}
+          <AssistantCapabilityDetails capabilities={capabilities} />
+        </div>
+      ) : null}
     </div>
   );
 }

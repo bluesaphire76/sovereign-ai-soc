@@ -8,12 +8,17 @@ from typing import Any, Mapping
 
 from fastapi import HTTPException, Request
 
-from detection_config_versioning import affected_services_for_domain, domain_for_rule_type
+from detection_config_versioning import (
+    affected_services_for_domain,
+    domain_for_rule_type,
+    enforcement_for_domain,
+)
 from detection_control_plane import (
     _request_client_ip,
     _sanitize_audit_details,
     current_user_role,
 )
+from detection_matching import alert_from_record, entry_matches, regex_paused
 from models import (
     DetectionControlRule,
     DetectionRuleLifecycleEvent,
@@ -396,7 +401,8 @@ def _operation_item_from_lifecycle(row: DetectionRuleLifecycleItem) -> dict[str,
         "last_match_at": _iso(row.last_hit_at),
         "config_domain": domain,
         "affected_services": affected_services_for_domain(domain),
-        "restart_recommended": bool(affected_services_for_domain(domain)),
+        "restart_recommended": False,
+        "enforcement": enforcement_for_domain(domain),
         "created_at": _iso(row.created_at),
         "updated_at": _iso(row.updated_at),
         "metadata": {"content_json": content},
@@ -455,7 +461,8 @@ def _operation_item_from_rule(row: DetectionControlRule) -> dict[str, Any]:
         "last_match_at": None,
         "config_domain": domain,
         "affected_services": affected_services_for_domain(domain),
-        "restart_recommended": bool(affected_services_for_domain(domain)),
+        "restart_recommended": False,
+        "enforcement": enforcement_for_domain(domain),
         "created_at": _iso(row.created_at),
         "updated_at": _iso(row.updated_at),
         "metadata": metadata,
@@ -797,92 +804,19 @@ def _event_records(db, *, scan_limit: int) -> list[dict[str, Any]]:
     return records
 
 
-def _record_haystack(record: Mapping[str, Any]) -> str:
-    values = [
-        record.get("source"),
-        record.get("agent"),
-        record.get("rule_id"),
-        record.get("rule_description"),
-        record.get("level"),
-        record.get("severity_bucket"),
-        record.get("risk_score"),
-        _flatten_json(record.get("payload") or {}),
-    ]
-    return " ".join(str(value or "") for value in values).lower()
-
-
-def _scope_tokens(scope: str | None) -> list[str]:
-    normalized = str(scope or "").strip().lower()
-
-    if not normalized or normalized in BROAD_SCOPE_VALUES or normalized in {"specific_host", "specific-user"}:
-        return []
-
-    tokens = re.split(r"[\s,;/]+", normalized)
-    cleaned = []
-
-    for token in tokens:
-        if ":" in token:
-            token = token.split(":", 1)[1]
-        token = token.strip()
-        if len(token) >= 3 and token not in BROAD_SCOPE_VALUES:
-            cleaned.append(token)
-
-    return cleaned[:5]
-
-
-def _criteria_match(criteria: Any, haystack: str) -> bool:
-    values = [value for value in _scalar_values(criteria) if value and value not in WILDCARD_VALUES]
-
-    if not values:
-        return True
-
-    return all(value in haystack for value in values)
-
-
-def _matcher_matches(*, matcher_kind: str, matcher_value: str, content: Mapping[str, Any], haystack: str) -> bool:
-    kind = str(matcher_kind or "CONTAINS").upper()
-    matcher = str(matcher_value or "").strip()
-
-    if kind == "REGEX":
-        try:
-            return bool(re.search(matcher, haystack, flags=re.IGNORECASE))
-        except re.error:
-            return False
-
-    if kind == "EXACT":
-        return matcher.lower() == haystack or matcher.lower() in haystack.split()
-
-    if kind in {"JSON", "YAML"}:
-        criteria = _json_loads(matcher, None)
-
-        if criteria is None:
-            criteria = _match_criteria_from_content(content)
-
-        return _criteria_match(criteria, haystack)
-
-    if not matcher:
-        return False
-
-    return matcher.lower() in haystack
-
-
 def _record_matches_item(record: Mapping[str, Any], item: Mapping[str, Any]) -> bool:
-    haystack = _record_haystack(record)
-    tokens = _scope_tokens(str(item.get("scope") or ""))
-
-    if tokens and not any(token in haystack for token in tokens):
-        return False
-
-    content = item.get("metadata", {}).get("content_json") if isinstance(item.get("metadata"), Mapping) else None
-    if not isinstance(content, Mapping):
-        content = item.get("metadata") if isinstance(item.get("metadata"), Mapping) else {}
-
-    return _matcher_matches(
-        matcher_kind=str(item.get("matcher_kind") or "CONTAINS"),
-        matcher_value=str(item.get("matcher_value") or ""),
-        content=content,
-        haystack=haystack,
+    """The same decision the worker takes, on a stored record."""
+    source = record.get("source")
+    alert = alert_from_record(
+        record.get("payload"),
+        source="wazuh" if source == "incident" else source,
+        agent=record.get("agent"),
+        rule_id=record.get("rule_id"),
+        rule_description=record.get("rule_description"),
+        level=record.get("level"),
     )
+
+    return entry_matches(alert, item)
 
 
 def _event_preview(record: Mapping[str, Any]) -> dict[str, Any]:
@@ -928,6 +862,7 @@ def matched_events_for_item(
         "item": item,
         "matches": matches,
         "observed_count": observed_count,
+        "matcher_too_slow": regex_paused(item),
         "scan_limit": max(1, min(scan_limit, 2000)),
         "count_source": "recent_event_scan",
         "generated_at": utc_now().isoformat(),
@@ -999,6 +934,7 @@ def match_preview(
                 content=content,
             ),
             "observed_count": observed_count,
+            "matcher_too_slow": regex_paused(item),
             "scan_limit": max(1, min(scan_limit, 2000)),
             "count_source": "recent_event_scan",
         },

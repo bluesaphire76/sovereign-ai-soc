@@ -256,7 +256,7 @@ function SummaryCell({
 }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
         {icon}
         {label}
       </div>
@@ -267,7 +267,7 @@ function SummaryCell({
 
 function Chip({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`inline-flex h-5 max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 text-[10px] font-medium leading-none ${className}`}>
+    <span className={`inline-flex h-5 max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 text-[11px] font-medium leading-none ${className}`}>
       {children}
     </span>
   );
@@ -299,7 +299,7 @@ function TimelineEvent({ item }: { item: TimelineItem }) {
               <p className="mt-1 break-words text-xs leading-5 text-slate-400">{item.summary}</p>
             )}
           </div>
-          <div className="shrink-0 text-left text-[11px] leading-5 text-slate-500 md:text-right">
+          <div className="shrink-0 text-left text-[12px] leading-5 text-slate-500 md:text-right">
             <div>{formatTimestamp(item.timestamp)}</div>
             <div>{item.source_system ?? "unknown source"}</div>
           </div>
@@ -335,10 +335,10 @@ function TimelineEvent({ item }: { item: TimelineItem }) {
 
         {detailText && (
           <details className="mt-2 rounded-md border border-slate-800 bg-slate-900/70">
-            <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200">
+            <summary className="cursor-pointer px-2 py-1.5 text-[12px] font-medium text-slate-400 hover:text-slate-200">
               Details
             </summary>
-            <pre className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 text-[11px] leading-5 text-slate-300">
+            <pre className="max-h-56 max-w-full overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 text-[12px] leading-5 text-slate-300">
               {detailText}
             </pre>
           </details>
@@ -348,7 +348,13 @@ function TimelineEvent({ item }: { item: TimelineItem }) {
   );
 }
 
-export default function IncidentTimeline({ incidentId }: { incidentId: number | string }) {
+export default function IncidentTimeline({
+  incidentId,
+  embedded = false,
+}: {
+  incidentId: number | string;
+  embedded?: boolean;
+}) {
   const [activeViewId, setActiveViewId] = useState("ALL");
   const [sort, setSort] = useState("asc");
   const [source, setSource] = useState("");
@@ -423,32 +429,8 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
   const sourceOptions = data?.capabilities.sources ?? [];
   const unavailableCount = data?.capabilities.unavailable_categories.length ?? 0;
 
-  return (
-    <details
-      open={isOpen}
-      onToggle={(event) => setIsOpen(event.currentTarget.open)}
-      className="min-w-0 overflow-hidden rounded-md border border-slate-800 bg-slate-950"
-    >
-      <summary className="cursor-pointer list-none border-b border-slate-800 px-3 py-2 hover:bg-slate-900/60">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <GitBranch className="h-3.5 w-3.5 text-cyan-300" />
-              <h2 className="text-xs font-semibold text-slate-100">
-                Advanced Incident Timeline
-              </h2>
-            </div>
-            <p className="mt-0.5 text-[11px] leading-4 text-slate-500">
-              Unified incident, telemetry, AI, case and analyst activity from linked records.
-            </p>
-          </div>
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
-            {isOpen ? "Close" : "Open"}
-          </span>
-        </div>
-      </summary>
-
-      <div className="space-y-3 p-3">
+  const body = (
+      <div className={embedded ? "space-y-3" : "space-y-3 p-3"}>
         <div className="flex justify-end">
           <button
             type="button"
@@ -550,7 +532,7 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
         )}
 
         {data && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
             <span>
               Showing {data.returned_count} of {data.filtered_count} matching events
             </span>
@@ -563,10 +545,10 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
 
         {data?.capabilities.unavailable_categories.length ? (
           <details className="rounded-md border border-slate-800 bg-slate-900/60">
-            <summary className="cursor-pointer px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200">
+            <summary className="cursor-pointer px-2 py-1.5 text-[12px] font-medium text-slate-400 hover:text-slate-200">
               Capability notes
             </summary>
-            <div className="grid gap-1 border-t border-slate-800 p-2 text-[11px] leading-4 text-slate-500 md:grid-cols-2">
+            <div className="grid gap-1 border-t border-slate-800 p-2 text-[12px] leading-4 text-slate-500 md:grid-cols-2">
               {data.capabilities.unavailable_categories.slice(0, 8).map((item) => (
                 <div key={item.category}>
                   <span className="font-medium text-slate-300">{categoryLabel(item.category)}:</span> {item.reason}
@@ -596,6 +578,175 @@ export default function IncidentTimeline({ incidentId }: { incidentId: number | 
           </ol>
         )}
       </div>
+  );
+
+  if (embedded) {
+    return <div className="min-w-0">{body}</div>;
+  }
+
+  return (
+    <details
+      open={isOpen}
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+      className="min-w-0 overflow-hidden rounded-md border border-slate-800 bg-slate-950"
+    >
+      <summary className="cursor-pointer list-none border-b border-slate-800 px-3 py-2 hover:bg-slate-900/60">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <GitBranch className="h-3.5 w-3.5 text-cyan-300" />
+              <h2 className="text-xs font-semibold text-slate-100">
+                Advanced Incident Timeline
+              </h2>
+            </div>
+            <p className="mt-0.5 text-[12px] leading-4 text-slate-500">
+              Unified incident, telemetry, AI, case and analyst activity from linked records.
+            </p>
+          </div>
+          <span className="shrink-0 text-[11px] text-cyan-300">
+            {isOpen ? "Close" : "Open"}
+          </span>
+        </div>
+      </summary>
+      {body}
     </details>
+  );
+}
+
+function compactTime(value: string | null | undefined) {
+  if (!value) return { time: "-", day: "" };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { time: value, day: "" };
+
+  return {
+    time: date.toLocaleTimeString("it-CH", {
+      timeZone: "Europe/Zurich",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }),
+    day: date.toLocaleDateString("it-CH", {
+      timeZone: "Europe/Zurich",
+      day: "2-digit",
+      month: "2-digit",
+    }),
+  };
+}
+
+/**
+ * Short "what happened" story for the incident overview: the key timeline
+ * events in time order, without filters. The full timeline stays available
+ * through onShowAll.
+ */
+export function IncidentKeyEvents({
+  incidentId,
+  limit = 8,
+  onShowAll,
+}: {
+  incidentId: number | string;
+  limit?: number;
+  onShowAll?: () => void;
+}) {
+  const [data, setData] = useState<TimelineResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function run() {
+      try {
+        const response = await authFetch(
+          `/incidents/${incidentId}/timeline?key_only=true&sort=asc&limit=50`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) throw new Error(`Timeline API error ${response.status}`);
+        const payload = (await response.json()) as TimelineResponse;
+        if (!cancelled) setData(payload);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Timeline unavailable");
+      }
+    }
+
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [incidentId]);
+
+  if (error) {
+    return <p className="text-sm text-slate-500">The event timeline is unavailable right now.</p>;
+  }
+
+  if (!data) {
+    return (
+      <div className="space-y-3" aria-busy="true" aria-label="Loading key events">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="h-10 animate-pulse rounded-md bg-slate-800/60" />
+        ))}
+      </div>
+    );
+  }
+
+  // Repeated records (for example several remediation plan snapshots) are
+  // shown once with a count.
+  const grouped: Array<{ key: string; item: TimelineItem; count: number }> = [];
+  for (const item of data.items) {
+    const key = `${item.category}|${item.title}`;
+    const existing = grouped.find((entry) => entry.key === key);
+    if (existing) existing.count += 1;
+    else grouped.push({ key, item, count: 1 });
+  }
+  const visible = grouped.slice(0, limit);
+  const hidden = grouped.length - visible.length;
+  const days = new Set(visible.map(({ item }) => compactTime(item.timestamp).day));
+
+  if (visible.length === 0) {
+    return <p className="text-sm text-slate-500">No key events were recorded for this incident.</p>;
+  }
+
+  return (
+    <div>
+      <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-[calc(5rem-0.5px)] before:top-2 before:w-px before:bg-slate-800">
+        {visible.map(({ item, count }) => {
+          const tone = toneClasses(itemTone(item));
+          const when = compactTime(item.timestamp);
+
+          return (
+            <li key={item.id} className="relative grid grid-cols-[4rem_1rem_minmax(0,1fr)] items-start gap-2">
+              <div className="pt-0.5 text-right font-mono text-xs tabular-nums text-slate-500">
+                {when.time}
+                {days.size > 1 && <div className="text-[11px] text-slate-600">{when.day}</div>}
+              </div>
+              <span className={`relative z-10 mt-1 h-2.5 w-2.5 justify-self-center rounded-full border-2 ${tone.dot}`} />
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-slate-100">
+                  {item.title}
+                  {count > 1 && <span className="ml-1.5 font-normal text-slate-500">×{count}</span>}
+                </div>
+                {item.summary && (
+                  <p className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-slate-400">
+                    {item.summary}
+                  </p>
+                )}
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {categoryLabel(item.category)}
+                  {item.source_system ? ` · ${item.source_system.replaceAll("_", " ")}` : ""}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {onShowAll && (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="mt-4 text-sm font-medium text-cyan-400 hover:text-cyan-300"
+        >
+          {hidden > 0 ? `Open the full timeline (${hidden} more key events)` : "Open the full timeline"}
+        </button>
+      )}
+    </div>
   );
 }

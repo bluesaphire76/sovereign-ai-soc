@@ -20,7 +20,7 @@ export default function EnterpriseBreadcrumbs({
 
   return (
     <nav aria-label="Breadcrumb" className={className}>
-      <ol className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] text-slate-500">
+      <ol className="flex min-w-0 flex-wrap items-center gap-1 text-[12px] text-slate-500">
         {items.map((item, index) => {
           const current = index === items.length - 1;
 

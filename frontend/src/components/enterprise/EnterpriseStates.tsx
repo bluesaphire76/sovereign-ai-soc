@@ -48,7 +48,7 @@ export function EnterpriseEmptyState({
 }: EnterpriseEmptyStateProps) {
   return (
     <div className={cx("py-8 text-center", className)}>
-      <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-sm bg-slate-900 text-slate-500">
+      <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800/60 text-slate-500">
         {icon}
       </div>
       <p className="text-sm font-medium text-slate-300">{title}</p>
@@ -77,7 +77,7 @@ export function EnterpriseErrorState({
     <div
       role="alert"
       className={cx(
-        "flex items-start gap-3 rounded-sm border p-3 text-xs",
+        "flex items-start gap-3 rounded-lg border p-3 text-sm",
         SOC_TONE_CLASSES.danger.panel,
         SOC_TONE_CLASSES.danger.text,
         className

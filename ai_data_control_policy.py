@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ai_provider_redaction import PASSWORD_RE, TOKEN_RE
 from ai_provider_registry import ProviderConfig, ProviderRegistry
 from database import SessionLocal
 from models import SecurityAuditEvent
@@ -236,14 +237,10 @@ PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
     re.DOTALL,
 )
-TOKEN_RE = re.compile(
-    r"(?i)\b(bearer\s+[a-z0-9._\-+/=]+|api[_-]?key\s*[:=]\s*[^\s,;]+|token\s*[:=]\s*[^\s,;]+)"
-)
-PASSWORD_RE = re.compile(r"(?i)\b(password|passwd|pwd|secret)\s*[:=]\s*[^\s,;]+")
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6_RE = re.compile(r"\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{1,4}\b")
-URL_CREDENTIAL_RE = re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^@\s/]+)@", re.IGNORECASE)
+URL_CREDENTIAL_RE = re.compile(r"([a-z][a-z0-9+.-]{0,30}://)([^/\s:@]+):([^@\s/]+)@", re.IGNORECASE)
 FILE_PATH_RE = re.compile(r"(?<![\w.-])(?:/[A-Za-z0-9._@%+\-]+){2,}")
 HOSTNAME_RE = re.compile(
     r"\b(?=.{1,253}\b)(?![0-9.]+\b)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[A-Za-z]{2,}\b"
@@ -606,29 +603,40 @@ def redact_value(
 ) -> RedactionSummary:
     replacements: dict[str, int] = {}
 
-    def walk(item: Any, key: str | None = None) -> Any:
-        replacement = _replacement_for_field(key or "", external_sensitive=external_sensitive)
-        if replacement:
-            if replacement == "[REDACTED_RAW_TELEMETRY]" and allow_raw_telemetry:
-                return item
-            if replacement == "[REDACTED_PERSONAL_DATA]" and allow_personal_data:
-                return item
+    def walk(item: Any, key: str | None = None, *, sensitive: bool = external_sensitive) -> Any:
+        replacement = _replacement_for_field(key or "", external_sensitive=sensitive)
+        raw_allowed = replacement == "[REDACTED_RAW_TELEMETRY]" and allow_raw_telemetry
+        personal_allowed = replacement == "[REDACTED_PERSONAL_DATA]" and allow_personal_data
+
+        if replacement and not raw_allowed and not personal_allowed:
             _count(replacements, replacement.strip("[]").lower())
             return replacement
 
+        # An allowed field is kept, but what is inside it is still searched: raw
+        # telemetry often carries passwords and tokens. Inside allowed personal
+        # data only secrets are removed, so that an address stays readable.
+        if personal_allowed:
+            sensitive = False
+
+        if raw_allowed and isinstance(item, str) and item.lstrip()[:1] in {"{", "["}:
+            try:
+                return json.dumps(walk(json.loads(item), sensitive=sensitive), ensure_ascii=False)
+            except ValueError:
+                pass  # Not JSON after all: handled as text below.
+
         if isinstance(item, dict):
-            return {str(child_key): walk(child_value, str(child_key)) for child_key, child_value in item.items()}
+            return {
+                str(child_key): walk(child_value, str(child_key), sensitive=sensitive)
+                for child_key, child_value in item.items()
+            }
 
-        if isinstance(item, list):
-            return [walk(child) for child in item]
-
-        if isinstance(item, tuple):
-            return [walk(child) for child in item]
+        if isinstance(item, (list, tuple)):
+            return [walk(child, sensitive=sensitive) for child in item]
 
         if isinstance(item, str):
             result = redact_text(
                 item,
-                external_sensitive=external_sensitive,
+                external_sensitive=sensitive,
                 allow_personal_data=allow_personal_data,
             )
             for name, count in result.replacements.items():

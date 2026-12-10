@@ -12,21 +12,39 @@ import {
   EnterpriseBadge,
   EnterpriseBreadcrumbs,
   EnterpriseButton,
+  EnterpriseDisclosure,
   EnterpriseErrorState,
+  EnterpriseFactList,
+  EnterpriseIconButton,
+  EnterpriseMenu,
   EnterprisePageHeader,
   EnterprisePanel,
   EnterpriseSection,
-  EnterpriseSelect,
   EnterpriseSkeleton,
   EnterpriseStatusBadge,
+  EnterpriseTabPanel,
+  EnterpriseTabs,
+  EnterpriseTextButton,
+  type EnterpriseFact,
+  type EnterpriseTabItem,
 } from "@/components/enterprise";
+import AiSectionList from "@/components/ai/AiSectionList";
 import {
+  findAiSection,
+  firstSentence,
+  parseAiAnalysisSections,
+  sectionText,
+} from "@/lib/ai-analysis";
+import { relativeTime } from "@/lib/format";
+import {
+  SOC_CONTROL_CLASSES,
   SOC_TONE_CLASSES,
+  cx,
   riskScoreTone,
   type SocTone,
 } from "@/lib/semantic-styles";
 import ContextualAssistantPanel from "../../../components/assistant/ContextualAssistantPanel";
-import IncidentTimeline from "../../../components/incidents/IncidentTimeline";
+import IncidentTimeline, { IncidentKeyEvents } from "../../../components/incidents/IncidentTimeline";
 import InvestigationGraph from "../../../components/investigation-graph/InvestigationGraph";
 import GovernedRemediationPanel, {
   type GovernedRemediationRecommendation,
@@ -36,19 +54,16 @@ import RecommendedPlaybooksPanel, {
   type RecommendedPlaybooksResponse,
 } from "../../../components/semantic-memory/RecommendedPlaybooksPanel";
 import {
-  BookOpen,
   Brain,
-  ClipboardList,
-  Database,
   FileDown,
   FileText,
-  GitBranch,
-  NotebookPen,
+  MessageSquare,
   Network,
   Globe2,
   RefreshCw,
-  ShieldAlert,
+  Server,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 type IncidentDetail = {
@@ -521,6 +536,20 @@ type IncidentAiBriefPreview = {
       risk?: string | null;
     }> | null;
     executive_summary?: string | null;
+    impact?: string | null;
+    likelihood?: string | null;
+    human_validation_required?: boolean | null;
+    primary_recommendation?: {
+      title?: string | null;
+      reason?: string | null;
+      requires_human_approval?: boolean | null;
+    } | null;
+    extracted_entities?: {
+      users?: string[] | null;
+      hosts?: string[] | null;
+      ips?: string[] | null;
+      accounts?: string[] | null;
+    } | null;
   } | null;
 };
 
@@ -707,15 +736,26 @@ function correlationReason(
     }.`;
   }
 
-  if (summary?.related_events) {
-    return `${summary.related_events} related event(s) were found in the correlation window.`;
+  const otherEvents = summary?.related_event_details
+    ? summary.related_event_details.filter((event) => event.id !== incident.id).length
+    : summary?.related_events ?? 0;
+  const windowText = summary?.window_minutes
+    ? `the ${summary.window_minutes}-minute correlation window`
+    : "the correlation window";
+
+  if (otherEvents > 0) {
+    return `${otherEvents} related event(s) on the same host were found in ${windowText}.`;
   }
 
-  if (incident.correlation_type || incident.attack_chain) {
-    return "Incident was enriched with correlation metadata, but no structured explanation is available.";
+  const rule = incident.rule ? `"${incident.rule}"` : "A detection rule";
+  const level = typeof incident.level === "number" ? ` (Wazuh level ${incident.level})` : "";
+  const host = incident.agent ? ` on ${incident.agent}` : "";
+
+  if (summary || incident.correlation_type) {
+    return `${rule}${level} fired${host}. No other events were found in ${windowText}, so this incident rests on a single signal.`;
   }
 
-  return "No structured correlation decision data is available for this incident.";
+  return `${rule}${level} fired${host}. No structured correlation data is available for this incident.`;
 }
 
 function formatTimestamp(value: string | null | undefined) {
@@ -1159,13 +1199,6 @@ function buildHierarchicalAiItems(lines: string[]): HierarchicalAiItem[] {
   return items.filter((item) => item.title || item.children.length > 0);
 }
 
-function flattenAiItems(items: HierarchicalAiItem[]): string[] {
-  return items
-    .flatMap((item) => [item.title, ...item.children])
-    .map(stripAiListMarker)
-    .filter((line) => line && !isAiSubsectionHeading(line));
-}
-
 function dedupeAiItems(items: HierarchicalAiItem[]): HierarchicalAiItem[] {
   const seen = new Set<string>();
 
@@ -1331,7 +1364,7 @@ function EmptyState({ label }: { label: string }) {
 function DenseField({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
       <div className="mt-0.5 line-clamp-2 break-words text-xs leading-5 text-slate-200">
@@ -1361,78 +1394,6 @@ function CommandButton({
     >
       {children}
     </EnterpriseButton>
-  );
-}
-
-function ExecutiveBrief({
-  lines,
-  decision,
-  action,
-}: {
-  lines: string[];
-  decision: string;
-  action?: ReactNode;
-}) {
-  const items = buildHierarchicalAiItems(lines);
-  const flattenedLines = flattenAiItems(items);
-  const summary = flattenedLines[0] ?? "No executive assessment available.";
-  const keyFindings = flattenedLines.slice(1, 4);
-  const visibleKeyFindings = action ? keyFindings.slice(0, 2) : keyFindings;
-
-  return (
-    <div className="space-y-2">
-      <div className="grid gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800 xl:grid-cols-[minmax(0,1fr)_220px]">
-        <DenseField label="Briefing summary" value={summary} />
-        <DenseField label="Decision posture" value={decision} />
-      </div>
-
-      {(visibleKeyFindings.length > 0 || action) && (
-        <div className="grid gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800 md:grid-cols-3">
-          {visibleKeyFindings.map((finding, index) => (
-            <DenseField key={`${finding}-${index}`} label="Key point" value={finding} />
-          ))}
-          {action && (
-            <div className="min-w-0 bg-slate-950 px-2.5 py-2">
-              <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                AI brief
-              </div>
-              <div className="mt-1 flex items-center">{action}</div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <details className="rounded-md border border-slate-800 bg-slate-950">
-        <summary className="cursor-pointer px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400 hover:text-cyan-200">
-          Full assessment detail
-        </summary>
-        <div className="max-h-64 space-y-1.5 overflow-auto border-t border-slate-800 p-2.5">
-          {flattenedLines.map((line, index) => (
-            <div key={`${line}-${index}`} className="text-xs leading-5 text-slate-300">
-              {line}
-            </div>
-          ))}
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function DecisionMatrix({ incident }: { incident: IncidentAiAssessmentInput }) {
-  const fields: Array<[string, string | number | null | undefined]> = [
-    ["Correlation type", incident.correlation_type],
-    ["Attack chain", incident.attack_chain],
-    ["Escalation reason", incident.escalation_reason],
-    ["Affected host", incident.agent],
-    ["Detection rule", incident.rule],
-  ];
-
-  return (
-    <div className="grid gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800 md:grid-cols-2 xl:grid-cols-5">
-      {fields.map(([label, value]) => (
-        <DenseField key={label} label={label} value={value} />
-      ))}
-    </div>
   );
 }
 
@@ -1541,10 +1502,10 @@ function ResponseBoard({
   return (
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="text-[11px] font-semibold text-slate-400">
           Response board
         </div>
-        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-950 px-2 text-[10px] leading-none text-slate-400">
+        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-950 px-2 text-[11px] leading-none text-slate-400">
           {sourceLabel}
         </span>
       </div>
@@ -1552,12 +1513,12 @@ function ResponseBoard({
       {(remediationLoading && structuredItems.length === 0) || remediationError ? (
         <div className="space-y-1.5 border-b border-slate-800 bg-slate-950 px-2.5 py-2">
           {remediationLoading && structuredItems.length === 0 && (
-            <div className="text-[11px] leading-4 text-cyan-200">
+            <div className="text-[12px] leading-4 text-cyan-200">
               Generating remediation intelligence...
             </div>
           )}
           {remediationError && (
-            <div className="text-[11px] leading-4 text-amber-300">
+            <div className="text-[12px] leading-4 text-amber-300">
               Remediation intelligence unavailable. Showing AI/context fallback.
             </div>
           )}
@@ -1568,10 +1529,10 @@ function ResponseBoard({
         {phases.map((phase) => (
           <div key={phase.key} className="min-h-32 bg-slate-950">
             <div className="border-b border-slate-800 px-2.5 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+              <div className="text-[11px] font-semibold text-emerald-300">
                 {phase.key}
               </div>
-              <div className="mt-0.5 text-[11px] leading-4 text-slate-500">
+              <div className="mt-0.5 text-[12px] leading-4 text-slate-500">
                 {phase.description}
               </div>
             </div>
@@ -1585,7 +1546,7 @@ function ResponseBoard({
                     <div className="text-xs font-semibold leading-5 text-slate-100">
                       {item.title}
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-400">
                       {item.children.join(" ") || "-"}
                     </div>
                   </div>
@@ -1651,7 +1612,7 @@ function RemediationDryRunPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Remediation dry-run
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1675,7 +1636,7 @@ function RemediationDryRunPanel({
 
       <div className="grid gap-px bg-slate-800 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Findings
           </div>
           {topFindings.length === 0 ? (
@@ -1688,11 +1649,11 @@ function RemediationDryRunPanel({
                     <Badge tone={toneForDryRunStatus(finding.status)}>{finding.status}</Badge>
                     <span className="text-xs font-semibold text-slate-100">{finding.title}</span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {finding.description}
                   </p>
                   {finding.recommendation && (
-                    <p className="mt-1 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 text-[12px] leading-4 text-cyan-200">
                       {finding.recommendation}
                     </p>
                   )}
@@ -1703,7 +1664,7 @@ function RemediationDryRunPanel({
         </div>
 
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Governance gates
           </div>
           <div className="space-y-1.5">
@@ -1715,7 +1676,7 @@ function RemediationDryRunPanel({
                   </Badge>
                   <span className="text-xs font-semibold text-slate-100">{gate.action_title}</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                <p className="mt-1 text-[12px] leading-4 text-slate-400">
                   {gate.approval_requirement}: {gate.reason}
                 </p>
               </div>
@@ -1724,11 +1685,11 @@ function RemediationDryRunPanel({
 
           {blockers.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-red-300">
+              <div className="text-[11px] font-semibold text-red-300">
                 Blockers
               </div>
               {blockers.map((blocker, index) => (
-                <div key={`${blocker}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${blocker}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {blocker}
                 </div>
               ))}
@@ -1736,11 +1697,11 @@ function RemediationDryRunPanel({
           )}
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Next safe steps
             </div>
             {dryRun.next_safe_steps.slice(0, 4).map((step) => (
-              <div key={step} className="text-[11px] leading-4 text-slate-300">
+              <div key={step} className="text-[12px] leading-4 text-slate-300">
                 {step}
               </div>
             ))}
@@ -1798,7 +1759,7 @@ function RollbackReadinessPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Rollback readiness
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1822,7 +1783,7 @@ function RollbackReadinessPanel({
 
       <div className="grid gap-px bg-slate-800 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Action readiness
           </div>
           {actions.length === 0 ? (
@@ -1840,17 +1801,17 @@ function RollbackReadinessPanel({
                     </Badge>
                     <span className="text-xs font-semibold text-slate-100">{action.title}</span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {action.action_type} · rollback {action.rollback_available ? "available for review" : "not ready"}
                     {action.approval_required ? " · approval required" : ""}
                   </p>
                   {action.rollback_steps[0] && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-cyan-200">
                       {action.rollback_steps[0]}
                     </p>
                   )}
                   {action.validation_steps[0] && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-400">
                       Validation: {action.validation_steps[0]}
                     </p>
                   )}
@@ -1863,11 +1824,11 @@ function RollbackReadinessPanel({
         <div className="space-y-2 bg-slate-950 p-2.5">
           {blockers.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-red-300">
+              <div className="text-[11px] font-semibold text-red-300">
                 Blockers
               </div>
               {blockers.map((blocker, index) => (
-                <div key={`${blocker}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${blocker}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {blocker}
                 </div>
               ))}
@@ -1876,11 +1837,11 @@ function RollbackReadinessPanel({
 
           {warnings.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-300">
+              <div className="text-[11px] font-semibold text-orange-300">
                 Warnings
               </div>
               {warnings.map((warning, index) => (
-                <div key={`${warning}-${index}`} className="text-[11px] leading-4 text-slate-300">
+                <div key={`${warning}-${index}`} className="text-[12px] leading-4 text-slate-300">
                   {warning}
                 </div>
               ))}
@@ -1888,11 +1849,11 @@ function RollbackReadinessPanel({
           )}
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Notes
             </div>
             {readiness.notes.slice(0, 3).map((note) => (
-              <div key={note} className="text-[11px] leading-4 text-slate-300">
+              <div key={note} className="text-[12px] leading-4 text-slate-300">
                 {note}
               </div>
             ))}
@@ -1948,7 +1909,7 @@ function RemediationAuditTrailPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Remediation audit trail
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -1988,13 +1949,13 @@ function RemediationAuditTrailPanel({
                       {record.event_type}
                     </span>
                   </div>
-                  <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">
+                  <div className="mt-1 text-[11px] text-slate-500">
                     {formatTimestamp(record.timestamp)} · {record.actor} · {record.actor_role}
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-300">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-300">
                     {record.summary}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
+                  <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-slate-500">
                     {record.rationale}
                   </p>
                 </div>
@@ -2011,11 +1972,11 @@ function RemediationAuditTrailPanel({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Notes
             </div>
             {auditTrail.notes.slice(0, 3).map((note) => (
-              <div key={note} className="text-[11px] leading-4 text-slate-300">
+              <div key={note} className="text-[12px] leading-4 text-slate-300">
                 {note}
               </div>
             ))}
@@ -2044,54 +2005,55 @@ function AnalystNotesPanel({
   onAddNote: () => void;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-          Investigation rationale
-        </div>
-        <span className="inline-flex h-5 items-center rounded-sm border border-slate-700 bg-slate-900 px-2 text-[10px] leading-none text-slate-400">
-          {notes.length} notes
-        </span>
-      </div>
-
+    <div className="space-y-3">
       {isViewer && (
-        <p className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-[11px] leading-4 text-slate-500">
+        <p className="text-sm text-slate-500">
           Read-only access: your role can review existing analyst notes but cannot add new notes.
         </p>
       )}
 
       {canOperate && (
-        <div className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-end">
+        <div className="space-y-2">
+          <label htmlFor="incident-note-draft" className="sr-only">
+            New analyst note
+          </label>
           <textarea
+            id="incident-note-draft"
             value={noteDraft}
             onChange={(event) => onNoteDraftChange(event.target.value)}
             placeholder="Write an analyst note..."
-            className="min-h-14 w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs leading-5 text-slate-100 outline-none focus:border-cyan-400"
+            className={cx(
+              SOC_CONTROL_CLASSES.input,
+              SOC_CONTROL_CLASSES.focus,
+              "min-h-20 w-full px-3 py-2 text-sm leading-6"
+            )}
           />
-
-          <button
-            onClick={onAddNote}
-            disabled={savingNote || !noteDraft.trim()}
-            className="inline-flex h-8 items-center justify-center rounded-md bg-cyan-500 px-3 text-xs font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {savingNote ? "Saving..." : "Add note"}
-          </button>
+          <div className="flex justify-end">
+            <EnterpriseButton
+              tone="primary"
+              size="xs"
+              onClick={onAddNote}
+              disabled={savingNote || !noteDraft.trim()}
+            >
+              {savingNote ? "Saving..." : "Add note"}
+            </EnterpriseButton>
+          </div>
         </div>
       )}
 
       {notes.length === 0 ? (
-        <EmptyState label="No analyst notes available." />
+        <p className="text-sm text-slate-500">No analyst notes yet.</p>
       ) : (
-        <div className="max-h-48 divide-y divide-slate-800 overflow-auto rounded-md border border-slate-800 bg-slate-950">
+        <ul className="max-h-96 divide-y divide-slate-800 overflow-auto">
           {notes.map((note) => (
-            <div key={note.id} className="px-2.5 py-2">
-              <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">
-                {formatTimestamp(note.created_at)} · {note.created_by ?? "local_analyst"}
+            <li key={note.id} className="py-3 first:pt-0">
+              <div className="mb-1 text-xs text-slate-500">
+                {note.created_by ?? "local_analyst"} · {formatTimestamp(note.created_at)}
               </div>
-              <p className="whitespace-pre-wrap text-xs leading-5 text-slate-200">{note.note}</p>
-            </div>
+              <p className="whitespace-pre-wrap text-sm leading-6 text-slate-200">{note.note}</p>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -2113,17 +2075,17 @@ function GovernanceList({
 
   return (
     <div className="rounded-md border border-slate-800 bg-slate-950">
-      <div className={`border-b border-slate-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide ${classes.text}`}>
+      <div className={`border-b border-slate-800 px-2.5 py-1.5 text-[11px] font-semibold ${classes.text}`}>
         {title}
       </div>
       {values.length === 0 ? (
-        <div className="px-2.5 py-2 text-[11px] leading-4 text-slate-500">
+        <div className="px-2.5 py-2 text-[12px] leading-4 text-slate-500">
           {emptyLabel}
         </div>
       ) : (
         <div className="divide-y divide-slate-800">
           {values.map((item, index) => (
-            <div key={`${title}-${item}-${index}`} className="px-2.5 py-2 text-[11px] leading-4 text-slate-300">
+            <div key={`${title}-${item}-${index}`} className="px-2.5 py-2 text-[12px] leading-4 text-slate-300">
               {item}
             </div>
           ))}
@@ -2173,7 +2135,7 @@ function AIGovernancePanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             AI Governance
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -2304,7 +2266,7 @@ function ReplaySimulationPanel({
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
       <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/70 px-2.5 py-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+          <div className="text-[11px] font-semibold text-cyan-300">
             Replay Simulation
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
@@ -2329,13 +2291,13 @@ function ReplaySimulationPanel({
 
       <div className="grid gap-px bg-slate-800 xl:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Phase timeline
           </div>
           <div className="divide-y divide-slate-800 rounded-md border border-slate-800">
             {replay.timeline.map((entry) => (
               <div key={`${entry.step}-${entry.phase}`} className="grid grid-cols-[2rem_1fr] gap-2 px-2.5 py-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-sm border border-slate-700 bg-slate-900 text-[10px] font-semibold text-slate-300">
+                <div className="flex h-6 w-6 items-center justify-center rounded-sm border border-slate-700 bg-slate-900 text-[11px] font-semibold text-slate-300">
                   {entry.step}
                 </div>
                 <div className="min-w-0">
@@ -2345,14 +2307,14 @@ function ReplaySimulationPanel({
                       {entry.title}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-500">
+                  <div className="mt-0.5 text-[11px] text-slate-500">
                     {entry.phase.replaceAll("_", " ")}
                   </div>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  <p className="mt-1 text-[12px] leading-4 text-slate-400">
                     {entry.description}
                   </p>
                   {entry.policy_notes.length > 0 && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-cyan-200">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-cyan-200">
                       {entry.policy_notes.join(" ")}
                     </p>
                   )}
@@ -2363,7 +2325,7 @@ function ReplaySimulationPanel({
         </div>
 
         <div className="space-y-2 bg-slate-950 p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold text-slate-500">
             Proposed action replay
           </div>
           {replay.proposed_actions.length === 0 ? (
@@ -2412,10 +2374,10 @@ function ReplaySimulationPanel({
                     <div className="mt-1 text-xs font-semibold text-slate-100">
                       {action.title}
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-4 text-slate-400">
+                    <div className="mt-0.5 text-[12px] leading-4 text-slate-400">
                       {action.action_type} · rollback {action.rollback_status} · governance {action.governance_status}
                     </div>
-                    <div className="mt-1 text-[11px] leading-4 text-slate-500">
+                    <div className="mt-1 text-[12px] leading-4 text-slate-500">
                       {action.controlled_execution_supported
                         ? `${action.execution_label ?? "Internal workflow action"} · ${action.controlled_action_type ?? "ALLOWLISTED"} · gate ${gateStatus}`
                         : action.unsupported_reason ?? "Requires external connector or playbook integration."}
@@ -2423,7 +2385,7 @@ function ReplaySimulationPanel({
 
                     {action.controlled_execution_supported && (
                       <div className="mt-2 space-y-1.5 rounded-md border border-slate-800 bg-slate-950 p-2">
-                        <label className="flex items-start gap-2 text-[11px] leading-4 text-slate-400">
+                        <label className="flex items-start gap-2 text-[12px] leading-4 text-slate-400">
                           <input
                             type="checkbox"
                             className="mt-0.5 h-3.5 w-3.5 rounded border-slate-700 bg-slate-950"
@@ -2450,7 +2412,7 @@ function ReplaySimulationPanel({
                             {loadingAction ? "Recording..." : "Execute approved action"}
                           </CommandButton>
                           {!canOperate && (
-                            <span className="text-[11px] leading-4 text-slate-500">
+                            <span className="text-[12px] leading-4 text-slate-500">
                               Read-only role cannot execute workflow actions.
                             </span>
                           )}
@@ -2459,7 +2421,7 @@ function ReplaySimulationPanel({
                     )}
 
                     {actionResult && (
-                      <div className="mt-2 rounded-md border border-emerald-900/60 bg-emerald-950/20 p-2 text-[11px] leading-4 text-emerald-200">
+                      <div className="mt-2 rounded-md border border-emerald-900/60 bg-emerald-950/20 p-2 text-[12px] leading-4 text-emerald-200">
                         <div className="font-semibold">{actionResult.status}</div>
                         <div className="mt-0.5">{actionResult.summary}</div>
                         <div className="mt-0.5 text-emerald-300">
@@ -2474,7 +2436,7 @@ function ReplaySimulationPanel({
           )}
 
           {executionError && (
-            <div className="rounded-md border border-amber-900/70 bg-amber-950/20 px-2.5 py-2 text-[11px] leading-4 text-amber-300">
+            <div className="rounded-md border border-amber-900/70 bg-amber-950/20 px-2.5 py-2 text-[12px] leading-4 text-amber-300">
               {executionError}
             </div>
           )}
@@ -2501,15 +2463,15 @@ function ReplaySimulationPanel({
           )}
 
           <div className="rounded-md border border-slate-800 bg-slate-900/50 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-[11px] font-semibold text-slate-500">
               Final recommendation
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-300">
+            <p className="mt-1 text-[12px] leading-4 text-slate-300">
               {replay.final_recommendation}
             </p>
           </div>
 
-          <div className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2 text-[11px] leading-4 text-slate-500">
+          <div className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2 text-[12px] leading-4 text-slate-500">
             {replay.notes.slice(0, 4).join(" ")}
           </div>
         </div>
@@ -2536,8 +2498,9 @@ function CorrelationConsole({
     parsedCorrelationSummary?.final_correlation_score ??
     incident.correlation_score ??
     0;
-  const relatedCount =
-    parsedCorrelationSummary?.related_events ?? relatedCorrelationEvents.length;
+  const relatedCount = parsedCorrelationSummary?.related_event_details
+    ? relatedCorrelationEvents.length
+    : parsedCorrelationSummary?.related_events ?? 0;
   const whyIncident = correlationReason(
     incident,
     parsedCorrelationSummary,
@@ -2574,7 +2537,7 @@ function CorrelationConsole({
       <div className="rounded-md border border-slate-800 bg-slate-950 px-3 py-2">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+            <div className="text-[11px] font-semibold text-cyan-300">
               Why this became an incident
             </div>
             <p className="mt-1 text-xs leading-5 text-slate-300">
@@ -2604,7 +2567,7 @@ function CorrelationConsole({
 
       <div className="grid gap-2 xl:grid-cols-[1.05fr_0.95fr]">
         <div className="rounded-md border border-slate-800 bg-slate-950">
-          <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+          <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
             Correlation event sequence
           </div>
           <div className="divide-y divide-slate-800">
@@ -2615,7 +2578,7 @@ function CorrelationConsole({
             ) : (
               timelineEvents.map((event, index) => (
                 <div key={`${event.relationship}-${event.id ?? index}`} className="grid grid-cols-[82px_1fr] gap-2 px-2.5 py-2">
-                  <div className="text-[10px] leading-4 text-slate-500">
+                  <div className="text-[11px] leading-4 text-slate-500">
                     {event.relationship === "current" ? "Current" : "Related"}
                     <div className="mt-0.5 h-full border-l border-slate-800 pl-2 text-slate-600">
                       {index + 1}
@@ -2635,24 +2598,24 @@ function CorrelationConsole({
                           Related signal
                         </span>
                       )}
-                      <span className="shrink-0 text-[10px] text-slate-500">
+                      <span className="shrink-0 text-[11px] text-slate-500">
                         risk {event.risk_score ?? 0}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-slate-500">
                       {shortTimestamp(event.timestamp)}
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-300">
+                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-300">
                       {event.rule ?? "-"}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         {event.agent ?? "unknown host"}
                       </span>
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         level {event.level ?? "-"}
                       </span>
-                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">
+                      <span className="rounded-sm border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] leading-none text-slate-400">
                         corr {event.correlation_score ?? 0}
                       </span>
                     </div>
@@ -2671,11 +2634,11 @@ function CorrelationConsole({
                   <div className="truncate text-xs font-semibold text-cyan-300">
                     {formatCorrelationLabel(name)}
                   </div>
-                  <span className="min-w-10 text-right text-[11px] text-slate-500">
+                  <span className="min-w-10 text-right text-[12px] text-slate-500">
                     w {pattern.weight ?? 0}
                   </span>
                 </div>
-                <div className="line-clamp-2 text-[11px] leading-4 text-slate-400">
+                <div className="line-clamp-2 text-[12px] leading-4 text-slate-400">
                   {(pattern.keywords ?? []).join(", ") || "No keywords recorded."}
                 </div>
               </div>
@@ -2689,15 +2652,15 @@ function CorrelationConsole({
                   <div className="truncate text-xs font-semibold text-cyan-300">
                     {chain.name ?? "Unnamed chain"}
                   </div>
-                  <span className="min-w-8 text-right text-[11px] text-slate-500">
+                  <span className="min-w-8 text-right text-[12px] text-slate-500">
                     +{chain.score_bonus ?? 0}
                   </span>
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-400">
+                <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-slate-400">
                   {chain.reason ?? "No explanation available."}
                 </div>
                 {chain.correlation_type && (
-                  <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-600">
+                  <div className="mt-1 text-[11px] text-slate-600">
                     {formatCorrelationLabel(chain.correlation_type)}
                   </div>
                 )}
@@ -2708,7 +2671,7 @@ function CorrelationConsole({
       </div>
 
       <div className="rounded-md border border-slate-800 bg-slate-950">
-        <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+        <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
           Related alerts / incidents
         </div>
         {relatedCorrelationEvents.length === 0 ? (
@@ -2735,14 +2698,14 @@ function CorrelationConsole({
                   <div className="truncate text-xs text-slate-300">
                     {event.rule ?? "-"}
                   </div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500">
                     {event.agent ?? "unknown host"} · {shortTimestamp(event.timestamp)}
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   risk {event.risk_score ?? 0}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   corr {event.correlation_score ?? 0}
                 </div>
               </div>
@@ -2778,7 +2741,7 @@ function DenseList({
 
   return (
     <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
-      <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+      <div className="border-b border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300">
         {title}
       </div>
       {!hasChildren ? (
@@ -2794,32 +2757,31 @@ function DenseList({
 
 function AuditTrail({ auditEvents }: { auditEvents: AuditEvent[] }) {
   if (auditEvents.length === 0) {
-    return <EmptyState label="No audit events available." />;
+    return <p className="text-sm text-slate-500">No audit events recorded yet.</p>;
   }
 
   return (
-    <div className="max-h-72 divide-y divide-slate-800 overflow-auto rounded-md border border-slate-800 bg-slate-950">
+    <ul className="max-h-96 divide-y divide-slate-800 overflow-auto">
       {auditEvents.map((event) => (
-        <div key={event.id} className="px-2.5 py-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="truncate text-xs font-semibold text-slate-200">
-              {event.event_type}
+        <li key={event.id} className="py-3 first:pt-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="truncate text-sm font-medium text-slate-200">
+              {formatCorrelationLabel(event.event_type)}
             </div>
-            <div className="shrink-0 text-right text-[10px] text-slate-500">
+            <div className="shrink-0 text-right text-xs text-slate-500">
               {formatTimestamp(event.created_at)}
             </div>
           </div>
-          <div className="mt-1 line-clamp-1 text-[11px] text-slate-400">
-            {event.old_value ?? "-"} -&gt; {event.new_value ?? "-"}
+          <div className="mt-0.5 line-clamp-1 text-xs text-slate-400">
+            {event.old_value ?? "-"} → {event.new_value ?? "-"}
+            {event.created_by ? ` · ${event.created_by}` : ""}
           </div>
           {event.comment && (
-            <div className="mt-1 line-clamp-2 rounded-sm bg-slate-900 px-2 py-1 text-[11px] text-slate-300">
-              {event.comment}
-            </div>
+            <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-400">{event.comment}</p>
           )}
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -2834,7 +2796,7 @@ function EvidenceBlock({
 }) {
   return (
     <details open={defaultOpen} className="rounded-md border border-slate-800 bg-slate-950">
-      <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500 hover:text-cyan-200">
+      <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-slate-500 hover:text-cyan-200">
         {title}
       </summary>
       <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-slate-800 p-3 text-xs leading-5 text-slate-300">
@@ -2895,7 +2857,7 @@ function NetworkEvidencePanel({
             <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-[11px] font-semibold text-slate-500">
                     Matched IPs
                   </p>
                   <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -2904,7 +2866,7 @@ function NetworkEvidencePanel({
                 </div>
 
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-[11px] font-semibold text-slate-500">
                     Matched hosts
                   </p>
                   <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -2924,7 +2886,7 @@ function NetworkEvidencePanel({
           ) : (
             <div className="overflow-x-auto rounded-sm border border-slate-800">
               <table className="min-w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Time</th>
                     <th className="px-3 py-2">Type</th>
@@ -3013,7 +2975,7 @@ function DnsEvidencePanel({
           <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[11px] font-semibold text-slate-500">
                   Matched agents
                 </p>
                 <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -3022,7 +2984,7 @@ function DnsEvidencePanel({
               </div>
 
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[11px] font-semibold text-slate-500">
                   Matched client IPs
                 </p>
                 <p className="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
@@ -3031,7 +2993,7 @@ function DnsEvidencePanel({
               </div>
             </div>
 
-            <p className="mt-2 text-[10px] text-slate-500">
+            <p className="mt-2 text-[11px] text-slate-500">
               {evidence.reason.replaceAll("_", " ")}
             </p>
           </div>
@@ -3041,10 +3003,10 @@ function DnsEvidencePanel({
               {evidence.summary.query_types.map((item) => (
                 <span
                   key={item.query_type ?? "unknown"}
-                  className={`inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}
+                  className={`inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}
                 >
                   {item.query_type ?? "UNKNOWN"}
-                  <span className="font-mono text-[10px] opacity-80">{item.count}</span>
+                  <span className="font-mono text-[11px] opacity-80">{item.count}</span>
                 </span>
               ))}
             </div>
@@ -3057,7 +3019,7 @@ function DnsEvidencePanel({
           ) : (
             <div className="overflow-x-auto rounded-sm border border-slate-800">
               <table className="min-w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
                   <tr>
                     <th className="px-3 py-2">Time</th>
                     <th className="px-3 py-2">Type</th>
@@ -3074,7 +3036,7 @@ function DnsEvidencePanel({
                         {formatDnsEvidenceTimestamp(item.event_timestamp)}
                       </td>
                       <td className="px-3 py-2">
-                        <span className={`inline-flex h-5 items-center rounded-sm border px-1.5 text-[10px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}>
+                        <span className={`inline-flex h-5 items-center rounded-sm border px-1.5 text-[11px] font-medium uppercase leading-none tracking-wide ${queryTypeBadgeClasses(item.query_type)}`}>
                           {item.query_type ?? "UNKNOWN"}
                         </span>
                       </td>
@@ -3102,48 +3064,6 @@ function DnsEvidencePanel({
   );
 }
 
-function CompactDisclosure({
-  title,
-  description,
-  icon,
-  children,
-  open = false,
-}: {
-  title: string;
-  description?: string;
-  icon?: ReactNode;
-  children: ReactNode;
-  open?: boolean;
-}) {
-  const [isOpen, setIsOpen] = useState(open);
-
-  return (
-    <details
-      open={isOpen}
-      onToggle={(event) => setIsOpen(event.currentTarget.open)}
-      className="rounded-md border border-slate-800 bg-slate-950"
-    >
-      <summary className="cursor-pointer list-none px-3 py-2 hover:bg-slate-900/60">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-              {icon && <span className="text-cyan-300">{icon}</span>}
-              <span>{title}</span>
-            </div>
-            {description && (
-              <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{description}</p>
-            )}
-          </div>
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
-            {isOpen ? "Close" : "Open"}
-          </span>
-        </div>
-      </summary>
-      <div className="border-t border-slate-800 p-3">{children}</div>
-    </details>
-  );
-}
-
 function AsyncLine({
   loading,
   error,
@@ -3167,7 +3087,565 @@ function AsyncLine({
   return <span className="text-slate-500">pending</span>;
 }
 
-function IncidentCommandCenterRefoundation({
+type IncidentTabId = "overview" | "ai" | "evidence" | "graph" | "response" | "activity" | "raw";
+
+const INCIDENT_TAB_IDS: readonly IncidentTabId[] = [
+  "overview",
+  "ai",
+  "evidence",
+  "graph",
+  "response",
+  "activity",
+  "raw",
+];
+
+const INCIDENT_TABS_ID_PREFIX = "incident";
+const INCIDENT_ASSISTANT_ANCHOR = "incident-assistant";
+const LLM_BRIEF_SOURCES = new Set(["local_ai", "external_ai"]);
+
+function isIncidentTab(value: string): value is IncidentTabId {
+  return (INCIDENT_TAB_IDS as readonly string[]).includes(value);
+}
+
+function generatedBrief(aiBrief: IncidentAiBriefPreview | null | undefined) {
+  return aiBrief && LLM_BRIEF_SOURCES.has(aiBrief.source ?? "") ? aiBrief.brief ?? null : null;
+}
+
+function briefSourceLabel(source: string | null | undefined) {
+  if (source === "local_ai") return "Local AI";
+  if (source === "external_ai") return "External AI";
+  if (source === "deterministic_fallback") return "Rule-based fallback (AI unavailable)";
+  if (source === "deterministic_preview") return "Rule-based preview";
+  return source || "Unknown";
+}
+
+function recommendedChecks(
+  incident: IncidentDetail,
+  aiBrief: IncidentAiBriefPreview | null | undefined,
+): string[] {
+  const generated = generatedBrief(aiBrief);
+  const fromBrief = (generated?.recommended_checks ?? [])
+    .map((check) => check.title?.trim() ?? "")
+    .filter(Boolean);
+  if (fromBrief.length) return fromBrief;
+
+  const triage = parseAiAnalysisSections(incident.ai_analysis);
+  return findAiSection(triage, "recommended checks", "recommended check")?.bullets ?? [];
+}
+
+function IncidentAiAssessment({
+  incident,
+  aiBrief,
+  aiBriefLoading,
+  aiBriefGenerating,
+  aiBriefError,
+  canOperate,
+  onGenerateAiBrief,
+  onOpenAnalysis,
+  onAskAssistant,
+}: {
+  incident: IncidentDetail;
+  aiBrief?: IncidentAiBriefPreview | null;
+  aiBriefLoading?: boolean;
+  aiBriefGenerating?: boolean;
+  aiBriefError?: string | null;
+  canOperate: boolean;
+  onGenerateAiBrief: () => void;
+  onOpenAnalysis: () => void;
+  onAskAssistant: () => void;
+}) {
+  const triage = parseAiAnalysisSections(incident.ai_analysis);
+  const generated = generatedBrief(aiBrief);
+  const preview = aiBrief?.brief ?? null;
+  const summary =
+    generated?.situation_summary?.trim() ||
+    generated?.executive_summary?.trim() ||
+    sectionText(findAiSection(triage, "executive summary")) ||
+    preview?.executive_summary?.trim() ||
+    "";
+  const severity = firstSentence(findAiSection(triage, "actual severity")?.paragraphs[0]);
+  const checks = recommendedChecks(incident, aiBrief);
+  const decision = assessmentDecision(incident);
+  const nextStep =
+    generated?.primary_recommendation?.title?.trim() ||
+    checks[0] ||
+    preview?.primary_recommendation?.title?.trim() ||
+    decision;
+  const model = aiBrief?.provider_metadata?.model;
+  const sourceLabel = generated
+    ? `${briefSourceLabel(aiBrief?.source)} brief${model ? ` · ${model}` : ""}`
+    : incident.ai_analysis?.trim()
+      ? "AI triage when the alert arrived"
+      : preview
+        ? "Rule-based preview"
+        : "";
+  const waitingForSummary = !summary && (aiBriefLoading || aiBriefGenerating);
+
+  return (
+    <section
+      aria-labelledby="incident-ai-assessment-heading"
+      className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <Sparkles aria-hidden="true" className="h-4 w-4 text-cyan-400" />
+          <h2
+            id="incident-ai-assessment-heading"
+            className="text-base font-semibold tracking-tight text-slate-100"
+          >
+            AI assessment
+          </h2>
+          {sourceLabel && <span className="text-sm text-slate-500">{sourceLabel}</span>}
+        </div>
+        <EnterpriseBadge tone={toneForRisk(incident.risk_score)} size="compact">
+          {decision}
+        </EnterpriseBadge>
+      </div>
+
+      {waitingForSummary ? (
+        <div className="mt-3 space-y-2" aria-busy="true" aria-label="Loading AI assessment">
+          <div className="h-4 w-11/12 animate-pulse rounded bg-slate-800/70" />
+          <div className="h-4 w-3/4 animate-pulse rounded bg-slate-800/70" />
+        </div>
+      ) : (
+        <p className="mt-3 max-w-5xl text-sm leading-6 text-slate-200">
+          {summary || "No AI assessment is available for this incident yet."}
+        </p>
+      )}
+
+      <div className={cx("mt-4 grid gap-3", severity && "md:grid-cols-2")}>
+        <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+          <div className="text-xs font-medium text-slate-500">Suggested next step</div>
+          <div className="mt-1 text-sm font-medium text-slate-100">{nextStep}</div>
+        </div>
+        {severity && (
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+            <div className="text-xs font-medium text-slate-500">Assessed severity</div>
+            <div className="mt-1 text-sm text-slate-200">{severity}</div>
+          </div>
+        )}
+      </div>
+
+      {aiBriefError && (
+        <p className="mt-3 text-sm text-amber-300" role="status">
+          The AI brief service is unavailable: {aiBriefError}
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <EnterpriseButton tone="secondary" size="xs" onClick={onOpenAnalysis}>
+          Full analysis
+        </EnterpriseButton>
+        {canOperate && (
+          <EnterpriseButton
+            tone="ghost"
+            size="xs"
+            onClick={onAskAssistant}
+            icon={<MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />}
+          >
+            Ask the assistant
+          </EnterpriseButton>
+        )}
+        {canOperate && (
+          <EnterpriseButton
+            tone="ghost"
+            size="xs"
+            disabled={aiBriefGenerating}
+            onClick={onGenerateAiBrief}
+            icon={
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${aiBriefGenerating ? "animate-spin" : ""}`}
+              />
+            }
+          >
+            {aiBriefGenerating
+              ? "Generating AI brief..."
+              : generated
+                ? "Regenerate AI brief"
+                : "Generate AI brief"}
+          </EnterpriseButton>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function IncidentOverviewTab({
+  incident,
+  aiBrief,
+  canOperate,
+  parsedCorrelationSummary,
+  matchedPatterns,
+  matchedAttackChains,
+  relatedCorrelationEvents,
+  playbookRecommendations,
+  playbookRecommendationsLoading,
+  onSelectTab,
+}: {
+  incident: IncidentDetail;
+  aiBrief?: IncidentAiBriefPreview | null;
+  canOperate: boolean;
+  parsedCorrelationSummary?: CorrelationSummary | null;
+  matchedPatterns: Array<[string, { keywords?: string[]; weight?: number }]>;
+  matchedAttackChains: NonNullable<CorrelationSummary["matched_attack_chains"]>;
+  relatedCorrelationEvents: NonNullable<CorrelationSummary["related_event_details"]>;
+  playbookRecommendations?: RecommendedPlaybooksResponse | null;
+  playbookRecommendationsLoading?: boolean;
+  onSelectTab: (tab: IncidentTabId) => void;
+}) {
+  const whyIncident = correlationReason(
+    incident,
+    parsedCorrelationSummary ?? null,
+    matchedAttackChains,
+    matchedPatterns
+  );
+  const related = relatedCorrelationEvents;
+  const windowMinutes = parsedCorrelationSummary?.window_minutes;
+  const mitreTags = parseMitreTags(incident.mitre);
+  const entities = aiBrief?.brief?.extracted_entities ?? null;
+  const users = [...(entities?.users ?? []), ...(entities?.accounts ?? [])];
+  const ips = entities?.ips ?? [];
+  const checks = recommendedChecks(incident, aiBrief).slice(0, 5);
+  const topPlaybook = playbookRecommendations?.recommendations?.[0] ?? null;
+  const correlationScore =
+    parsedCorrelationSummary?.final_correlation_score ?? incident.correlation_score;
+
+  const facts: EnterpriseFact[] = [
+    { label: "Rule", value: incident.rule ?? "-" },
+    { label: "Wazuh level", value: incident.level ?? "-", mono: true },
+    {
+      label: "Host",
+      value: incident.agent ? (
+        <Link
+          href={`/incidents?host=${encodeURIComponent(incident.agent)}`}
+          className="text-cyan-400 hover:text-cyan-300"
+        >
+          {incident.agent}
+        </Link>
+      ) : (
+        "unknown"
+      ),
+      mono: true,
+    },
+    ...(users.length ? [{ label: "User", value: users.slice(0, 3).join(", "), mono: true }] : []),
+    ...(ips.length ? [{ label: "IP address", value: ips.slice(0, 3).join(", "), mono: true }] : []),
+    {
+      label: "Detected",
+      value: incident.timestamp_local ?? formatTimestamp(incident.timestamp),
+    },
+    {
+      label: "Priority",
+      value: formatCorrelationLabel(incident.recommended_priority),
+    },
+    {
+      label: "Correlation",
+      value: incident.correlated
+        ? `${formatCorrelationLabel(incident.correlation_type)}${
+            typeof correlationScore === "number" ? ` · score ${correlationScore}` : ""
+          }`
+        : "Single signal",
+    },
+    ...(incident.attack_chain ? [{ label: "Attack chain", value: incident.attack_chain }] : []),
+    ...(mitreTags.length ? [{ label: "MITRE", value: mitreTags.join(", "), mono: true }] : []),
+  ];
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 space-y-5">
+        <EnterpriseSection title="What happened" description="Key events for this incident, in time order.">
+          <IncidentKeyEvents incidentId={incident.id} onShowAll={() => onSelectTab("evidence")} />
+        </EnterpriseSection>
+
+        <EnterpriseSection title="Why it became an incident">
+          <p className="text-sm leading-6 text-slate-300">{whyIncident}</p>
+
+          <h3 className="mt-5 text-sm font-semibold text-slate-100">
+            Correlated incidents
+            {windowMinutes ? (
+              <span className="ml-2 font-normal text-slate-500">
+                same host, {windowMinutes} min window
+              </span>
+            ) : null}
+          </h3>
+          {related.length === 0 ? (
+            <p className="mt-1.5 text-sm text-slate-500">
+              No other incidents were correlated with this one.
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-slate-800">
+              {related.slice(0, 5).map((event, index) => (
+                <li
+                  key={`${event.id ?? "related"}-${index}`}
+                  className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 py-2"
+                >
+                  {event.id ? (
+                    <Link
+                      href={`/incidents/${event.id}`}
+                      className="font-mono text-sm text-cyan-400 hover:text-cyan-300"
+                    >
+                      #{event.id}
+                    </Link>
+                  ) : (
+                    <span className="text-sm text-slate-500">related</span>
+                  )}
+                  <span className="truncate text-sm text-slate-300">{event.rule ?? "-"}</span>
+                  <span className="text-xs text-slate-500">{relativeTime(event.timestamp)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mt-4">
+            <EnterpriseTextButton onClick={() => onSelectTab("evidence")}>
+              Correlation details and evidence
+            </EnterpriseTextButton>
+          </div>
+        </EnterpriseSection>
+      </div>
+
+      <div className="min-w-0 space-y-5">
+        <EnterpriseSection title="Key facts">
+          <EnterpriseFactList facts={facts} />
+        </EnterpriseSection>
+
+        {checks.length > 0 && (
+          <EnterpriseSection title="Recommended checks" description="Suggested by the AI. Verify before acting.">
+            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-600">
+              {checks.map((check, index) => (
+                <li key={index}>{check}</li>
+              ))}
+            </ul>
+          </EnterpriseSection>
+        )}
+
+        {canOperate && (
+          <EnterpriseSection title="Recommended playbook">
+            {playbookRecommendationsLoading ? (
+              <div className="h-12 animate-pulse rounded-md bg-slate-800/60" aria-label="Loading playbooks" />
+            ) : topPlaybook ? (
+              <div>
+                <div className="text-sm font-medium text-slate-100">
+                  {topPlaybook.title || topPlaybook.source}
+                </div>
+                <p className="mt-1 line-clamp-3 text-sm leading-6 text-slate-400">
+                  {topPlaybook.operational_use ||
+                    topPlaybook.why_suggested?.[0] ||
+                    topPlaybook.excerpt}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No playbook has been matched yet.</p>
+            )}
+            <div className="mt-3">
+              <EnterpriseTextButton onClick={() => onSelectTab("response")}>
+                {topPlaybook ? "Review in Response" : "Find playbooks in Response"}
+              </EnterpriseTextButton>
+            </div>
+          </EnterpriseSection>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function IncidentAiTab({
+  incident,
+  aiBrief,
+  aiBriefLoading,
+  aiBriefGenerating,
+  aiBriefError,
+  canOperate,
+  currentUser,
+  onGenerateAiBrief,
+}: {
+  incident: IncidentDetail;
+  aiBrief?: IncidentAiBriefPreview | null;
+  aiBriefLoading?: boolean;
+  aiBriefGenerating?: boolean;
+  aiBriefError?: string | null;
+  canOperate: boolean;
+  currentUser: AuthUser | null;
+  onGenerateAiBrief: () => void;
+}) {
+  const triage = parseAiAnalysisSections(incident.ai_analysis);
+  const generated = generatedBrief(aiBrief);
+  const brief = aiBrief?.brief ?? null;
+  const metadata = aiBrief?.provider_metadata ?? null;
+  const provenance: EnterpriseFact[] = aiBrief
+    ? [
+        { label: "Source", value: briefSourceLabel(aiBrief.source) },
+        ...(aiBrief.generated_at
+          ? [{ label: "Generated", value: formatTimestamp(aiBrief.generated_at) }]
+          : []),
+        ...(typeof brief?.confidence === "number"
+          ? [{ label: "Confidence", value: `${brief.confidence}%` }]
+          : []),
+        ...(metadata
+          ? [
+              { label: "Model", value: metadata.model || "unknown", mono: true },
+              { label: "Profile", value: metadata.llm_profile || "unknown" },
+              {
+                label: "Latency",
+                value:
+                  typeof metadata.llm_latency_ms === "number"
+                    ? `${metadata.llm_latency_ms} ms`
+                    : "unknown",
+              },
+              {
+                label: "Fallback",
+                value:
+                  typeof metadata.llm_fallback_used === "boolean"
+                    ? metadata.llm_fallback_used
+                      ? "used"
+                      : "not used"
+                    : "unknown",
+              },
+              { label: "External AI", value: metadata.used_external_provider ? "yes" : "no" },
+              {
+                label: "Redaction",
+                value: metadata.redaction_applied
+                  ? metadata.redaction_mode || "applied"
+                  : "not applied",
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-5">
+          {generated && (
+            <EnterpriseSection
+              title="AI brief"
+              description="Generated on request from the incident evidence. Advisory only."
+            >
+              <div className="space-y-4">
+                {generated.situation_summary && (
+                  <p className="text-sm leading-6 text-slate-200">{generated.situation_summary}</p>
+                )}
+                {generated.risk_rationale && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">Why this risk</h3>
+                    <p className="mt-1.5 text-sm leading-6 text-slate-300">{generated.risk_rationale}</p>
+                  </div>
+                )}
+                {(generated.recommended_checks?.length ?? 0) > 0 && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">Recommended checks</h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-600">
+                      {generated.recommended_checks?.map((check, index) => (
+                        <li key={index}>
+                          {check.title}
+                          {check.reason ? <span className="text-slate-500"> — {check.reason}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {(generated.recommended_actions?.length ?? 0) > 0 && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">Recommended actions</h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-600">
+                      {generated.recommended_actions?.map((action, index) => (
+                        <li key={index}>
+                          {action.action}
+                          {action.reason ? <span className="text-slate-500"> — {action.reason}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </EnterpriseSection>
+          )}
+
+          <EnterpriseSection
+            title="Triage analysis"
+            description="Written by the AI model when the alert arrived. Advisory only: verify it against the evidence."
+          >
+            {triage.length > 0 ? (
+              <AiSectionList sections={triage} />
+            ) : (
+              <p className="text-sm text-slate-500">No triage analysis was stored for this incident.</p>
+            )}
+          </EnterpriseSection>
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <EnterpriseSection
+            title="AI brief"
+            description={
+              generated
+                ? "Generated for this session. Generate again to refresh it."
+                : "The page shows a rule-based preview. Generate a brief to ask the AI model."
+            }
+          >
+            <div className="text-sm text-slate-400">
+              Status:{" "}
+              <AsyncLine
+                loading={aiBriefLoading || aiBriefGenerating}
+                error={aiBriefError}
+                ready={Boolean(aiBrief)}
+              />
+            </div>
+            {aiBriefError && (
+              <p className="mt-2 text-sm text-amber-300" role="status">
+                AI brief unavailable: {aiBriefError}
+              </p>
+            )}
+            {canOperate && (
+              <div className="mt-3">
+                <EnterpriseButton
+                  tone="secondary"
+                  size="xs"
+                  disabled={aiBriefGenerating}
+                  onClick={onGenerateAiBrief}
+                  icon={
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 ${aiBriefGenerating ? "animate-spin" : ""}`}
+                    />
+                  }
+                >
+                  {generated ? "Regenerate AI brief" : "Generate AI brief"}
+                </EnterpriseButton>
+              </div>
+            )}
+            {provenance.length > 0 && (
+              <div className="mt-4 border-t border-slate-800 pt-4">
+                <EnterpriseFactList facts={provenance} />
+              </div>
+            )}
+          </EnterpriseSection>
+
+          {(brief?.limitations?.length ?? 0) > 0 && (
+            <EnterpriseSection title="Limitations">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-400 marker:text-slate-600">
+                {brief?.limitations?.slice(0, 6).map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            </EnterpriseSection>
+          )}
+        </div>
+      </div>
+
+      <div id={INCIDENT_ASSISTANT_ANCHOR} className="scroll-mt-6">
+        <ContextualAssistantPanel
+          scope="incident"
+          targetId={incident.id}
+          targetLabel={`Incident #${incident.id}`}
+          userRole={currentUser?.role}
+        />
+      </div>
+    </div>
+  );
+}
+
+function IncidentWorkspace({
   incident,
   auditEvents,
   notes,
@@ -3211,9 +3689,6 @@ function IncidentCommandCenterRefoundation({
   relatedCorrelationEvents,
   rawAlert,
   correlationSummary,
-  statusDraft,
-  onStatusDraftChange,
-  onApplyStatus,
   onGenerateAiBrief,
   onGeneratePlaybookRecommendations,
   onGenerateRemediationAnalysis,
@@ -3221,6 +3696,7 @@ function IncidentCommandCenterRefoundation({
   onAddNote,
   onExecuteApprovedAction,
   onGovernedRemediationChanged,
+  onRequestRemediationDetails,
 }: {
   incident: IncidentDetail;
   auditEvents: AuditEvent[];
@@ -3265,9 +3741,6 @@ function IncidentCommandCenterRefoundation({
   relatedCorrelationEvents: NonNullable<CorrelationSummary["related_event_details"]>;
   rawAlert: string;
   correlationSummary: string;
-  statusDraft: string;
-  onStatusDraftChange: (status: string) => void;
-  onApplyStatus: () => void;
   onGenerateAiBrief: () => void;
   onGeneratePlaybookRecommendations: () => void;
   onGenerateRemediationAnalysis: () => void;
@@ -3275,17 +3748,40 @@ function IncidentCommandCenterRefoundation({
   onAddNote: () => void;
   onExecuteApprovedAction: (actionId: string) => void;
   onGovernedRemediationChanged: () => void;
+  onRequestRemediationDetails: () => void;
 }) {
+  const [tab, setTab] = useState<IncidentTabId>("overview");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const fromHash = window.location.hash.replace("#", "");
+      if (isIncidentTab(fromHash)) setTab(fromHash);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const selectTab = useCallback((next: string) => {
+    if (!isIncidentTab(next)) return;
+    setTab(next);
+    const url = `${window.location.pathname}${window.location.search}${
+      next === "overview" ? "" : `#${next}`
+    }`;
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  const askAssistant = useCallback(() => {
+    selectTab("ai");
+    window.setTimeout(() => {
+      const anchor = document.getElementById(INCIDENT_ASSISTANT_ANCHOR);
+      anchor?.scrollIntoView({ behavior: "smooth", block: "start" });
+      anchor?.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
+    }, 50);
+  }, [selectTab]);
+
   const analysis = (incident.ai_analysis ?? "").trim();
   const sections = analysis ? parseAiAnalysis(analysis) : [];
-  const decision = assessmentDecision(incident);
   const brief = aiBrief?.brief;
-  const currentStatus = incident.status ?? "NEW";
-  const briefSummary =
-    brief?.situation_summary ??
-    brief?.executive_summary ??
-    sections[0]?.lines?.slice(0, 3).join(" ") ??
-    "No AI situation brief is available yet.";
   const planObjective =
     remediationPlan?.plan?.remediation_objective ??
     remediationPlan?.plan?.summary ??
@@ -3318,422 +3814,279 @@ function IncidentCommandCenterRefoundation({
     })),
   ].filter((item) => item.title);
 
+  const evidenceCount =
+    (networkEvidence?.summary.total ?? 0) + (dnsEvidence?.summary.total ?? 0);
+  const tabs: EnterpriseTabItem[] = [
+    { id: "overview", label: "Overview" },
+    { id: "ai", label: "AI analysis" },
+    { id: "evidence", label: "Evidence", count: evidenceCount },
+    { id: "graph", label: "Graph" },
+    { id: "response", label: "Response", count: governedRecommendations.length },
+    { id: "activity", label: "Activity", count: notes.length + auditEvents.length },
+    { id: "raw", label: "Raw data" },
+  ];
+
   return (
-    <div className="space-y-3">
-      <EnterpriseSection
-        title="Identity & lifecycle"
-        description="Authoritative incident identity, current state and observed timing."
-        actions={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <IncidentRiskScore score={incident.risk_score} />
-            <EnterpriseStatusBadge value={currentStatus} size="compact" />
-          </div>
-        }
-      >
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="grid gap-px overflow-hidden rounded-sm border border-slate-800 bg-slate-800 sm:grid-cols-2 xl:grid-cols-4">
-            <DenseField label="Incident ID" value={`#${incident.id}`} />
-            <DenseField label="Host" value={incident.agent ?? "unknown"} />
-            <DenseField
-              label="Detected"
-              value={incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
-            />
-            <DenseField label="Timezone" value={incident.timezone ?? "-"} />
-          </div>
+    <div className="space-y-6">
+      <IncidentAiAssessment
+        incident={incident}
+        aiBrief={aiBrief}
+        aiBriefLoading={aiBriefLoading}
+        aiBriefGenerating={aiBriefGenerating}
+        aiBriefError={aiBriefError}
+        canOperate={canOperate}
+        onGenerateAiBrief={onGenerateAiBrief}
+        onOpenAnalysis={() => selectTab("ai")}
+        onAskAssistant={askAssistant}
+      />
 
-          <div className="rounded-sm border border-slate-800 bg-slate-950 p-3">
-            <div className="flex items-end gap-1.5">
-              <EnterpriseSelect
-                label="Lifecycle status"
-                value={statusDraft}
-                options={INCIDENT_STATUSES.map((status) => ({
-                  label: status,
-                  value: status,
-                }))}
-                onChange={onStatusDraftChange}
-                disabled={!canOperate}
-                className="min-w-0 flex-1"
-              />
-              <EnterpriseButton
-                disabled={!canOperate || statusDraft === currentStatus}
-                onClick={onApplyStatus}
-                tone="primary"
-                size="xs"
-              >
-                Update
-              </EnterpriseButton>
-            </div>
-            {!canOperate ? (
-              <p className="mt-2 text-[11px] leading-4 text-slate-500">
-                Lifecycle updates are read-only for this role.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </EnterpriseSection>
+      <div>
+        <EnterpriseTabs
+          items={tabs}
+          value={tab}
+          onChange={selectTab}
+          label="Incident views"
+          idPrefix={INCIDENT_TABS_ID_PREFIX}
+        />
 
-      <EnterpriseSection
-        title="What happened"
-        description="Observed detection and source context from the incident record."
-      >
-        <div className="grid gap-px overflow-hidden rounded-sm border border-slate-800 bg-slate-800 sm:grid-cols-2 xl:grid-cols-3">
-          <DenseField label="Detection rule" value={incident.rule ?? "-"} />
-          <DenseField label="Wazuh document" value={incident.wazuh_doc_id ?? "-"} />
-          <DenseField label="Agent / host" value={incident.agent ?? "unknown"} />
-          <DenseField label="Wazuh level" value={incident.level ?? 0} />
-          <DenseField label="Observed at" value={formatTimestamp(incident.timestamp)} />
-          <DenseField label="Local timestamp" value={incident.timestamp_local ?? "-"} />
-        </div>
-      </EnterpriseSection>
-
-      <section aria-labelledby="incident-why-heading" className="space-y-3">
-        <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-why-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
-            Why it matters
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Risk, MITRE and correlation signals that inform analyst priority.
-          </p>
-        </div>
-
-        <CompactDisclosure
-          title="Correlation & threat context"
-          description="Correlation explanation, attack chain and related incidents."
-          icon={<GitBranch className="h-3.5 w-3.5" />}
-        >
-          <div className="space-y-3">
-            <DecisionMatrix incident={incident} />
-            <CorrelationConsole
+        <EnterpriseTabPanel idPrefix={INCIDENT_TABS_ID_PREFIX} id={tab} className="pt-5">
+          {tab === "overview" && (
+            <IncidentOverviewTab
               incident={incident}
-              parsedCorrelationSummary={parsedCorrelationSummary ?? null}
+              aiBrief={aiBrief}
+              canOperate={canOperate}
+              parsedCorrelationSummary={parsedCorrelationSummary}
               matchedPatterns={matchedPatterns}
               matchedAttackChains={matchedAttackChains}
               relatedCorrelationEvents={relatedCorrelationEvents}
+              playbookRecommendations={playbookRecommendations}
+              playbookRecommendationsLoading={playbookRecommendationsLoading}
+              onSelectTab={selectTab}
             />
-          </div>
-        </CompactDisclosure>
-      </section>
+          )}
 
-      <section aria-labelledby="incident-investigation-heading" className="space-y-3">
-        <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-investigation-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
-            Investigation
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Telemetry, relationships, analyst notes and original technical evidence.
-          </p>
-        </div>
+          {tab === "ai" && (
+            <IncidentAiTab
+              incident={incident}
+              aiBrief={aiBrief}
+              aiBriefLoading={aiBriefLoading}
+              aiBriefGenerating={aiBriefGenerating}
+              aiBriefError={aiBriefError}
+              canOperate={canOperate}
+              currentUser={currentUser}
+              onGenerateAiBrief={onGenerateAiBrief}
+            />
+          )}
 
-        <CompactDisclosure
-          title="Telemetry evidence"
-          description="Network and DNS context observed around this incident."
-          icon={<Network className="h-3.5 w-3.5" />}
-        >
-          <div className="grid gap-3 xl:grid-cols-2">
-            <NetworkEvidencePanel evidence={networkEvidence ?? null} />
-            <DnsEvidencePanel evidence={dnsEvidence ?? null} />
-          </div>
-        </CompactDisclosure>
+          {tab === "evidence" && (
+            <div className="space-y-5">
+              <EnterpriseSection
+                title="Timeline"
+                description="Incident, telemetry, AI, case and analyst activity from linked records."
+              >
+                <IncidentTimeline incidentId={incident.id} embedded />
+              </EnterpriseSection>
 
-        <IncidentTimeline incidentId={incident.id} />
+              <EnterpriseSection
+                title="Correlation"
+                description="Why the correlation engine raised this incident, matched patterns and related alerts."
+              >
+                <CorrelationConsole
+                  incident={incident}
+                  parsedCorrelationSummary={parsedCorrelationSummary ?? null}
+                  matchedPatterns={matchedPatterns}
+                  matchedAttackChains={matchedAttackChains}
+                  relatedCorrelationEvents={relatedCorrelationEvents}
+                />
+              </EnterpriseSection>
 
-        <CompactDisclosure
-          title="Investigation Graph"
-          description="Read-only relationship view across incidents, cases, alerts, entities, timeline and AI context."
-          icon={<Network className="h-3.5 w-3.5" />}
-        >
-          <InvestigationGraph scope="incident" scopeId={incident.id} />
-        </CompactDisclosure>
-
-        <CompactDisclosure
-          title="Human Review Workspace"
-          description="Notes, analyst review and handoff."
-          icon={<NotebookPen className="h-3.5 w-3.5" />}
-        >
-          <AnalystNotesPanel
-            notes={notes}
-            noteDraft={noteDraft}
-            savingNote={savingNote}
-            canOperate={canOperate}
-            isViewer={isViewer}
-            onNoteDraftChange={onNoteDraftChange}
-            onAddNote={onAddNote}
-          />
-        </CompactDisclosure>
-
-        <CompactDisclosure
-          title="Technical Evidence Appendix"
-          description="MITRE metadata, raw alert and original payloads."
-          icon={<Database className="h-3.5 w-3.5" />}
-        >
-          <div className="grid gap-3 xl:grid-cols-2">
-            <Panel title="MITRE / Metadata" icon={<Database className="h-3.5 w-3.5" />}>
-              <EvidenceBlock title="MITRE evidence">
-                {incident.mitre ?? "No MITRE data available."}
-              </EvidenceBlock>
-            </Panel>
-            <Panel title="Correlation summary" icon={<FileText className="h-3.5 w-3.5" />}>
-              <EvidenceBlock title="Structured payload">
-                {correlationSummary || "No correlation summary available."}
-              </EvidenceBlock>
-            </Panel>
-            <div className="xl:col-span-2">
-              <Panel title="Raw Wazuh alert" icon={<FileText className="h-3.5 w-3.5" />}>
-                <EvidenceBlock title="Raw JSON evidence">
-                  {rawAlert || "No raw alert available."}
-                </EvidenceBlock>
-              </Panel>
-            </div>
-          </div>
-        </CompactDisclosure>
-      </section>
-
-      <section aria-labelledby="incident-ai-heading" className="space-y-3">
-        <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-ai-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
-            AI analysis
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Generated assessment and advisory semantic context, kept separate from authoritative evidence.
-          </p>
-        </div>
-
-        <CompactDisclosure
-          title="AI Situation Brief"
-          description="Structured AI assessment, provenance, limitations and next checks."
-          icon={<Brain className="h-3.5 w-3.5" />}
-        >
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>Brief: <AsyncLine loading={aiBriefLoading || aiBriefGenerating} error={aiBriefError} ready={Boolean(aiBrief)} /></span>
-              <span>Plan: <AsyncLine loading={remediationLoading} error={remediationError} ready={Boolean(remediationPlan)} /></span>
-              {remediationGenerationStatus !== "idle" ? (
-                <span className="font-medium text-cyan-300">
-                  {remediationGenerationStatus.charAt(0).toUpperCase() +
-                    remediationGenerationStatus.slice(1)}
-                </span>
-              ) : null}
-            </div>
-            {aiBriefError ? (
-              <div className="rounded-sm border border-amber-900/70 bg-amber-950/20 px-3 py-2 text-xs text-amber-200" role="status">
-                AI brief unavailable: {aiBriefError}
+              <div className="grid gap-5 xl:grid-cols-2">
+                <NetworkEvidencePanel evidence={networkEvidence ?? null} />
+                <DnsEvidencePanel evidence={dnsEvidence ?? null} />
               </div>
-            ) : null}
-            <ExecutiveBrief
-              lines={briefSummary ? splitAiSentences(briefSummary) : sections[0]?.lines ?? []}
-              decision={decision}
-              action={
-                canOperate ? (
-                  <div className="flex flex-wrap gap-2">
-                    <CommandButton disabled={aiBriefGenerating} onClick={onGenerateAiBrief}>
-                      <RefreshCw className={`h-3.5 w-3.5 ${aiBriefGenerating ? "animate-spin" : ""}`} />
-                      Refresh AI brief
-                    </CommandButton>
-                    <CommandButton
+            </div>
+          )}
+
+          {tab === "graph" && (
+            <EnterpriseSection
+              title="Investigation graph"
+              description="Read-only relationships between incidents, cases, alerts, entities, timeline and AI context."
+            >
+              <InvestigationGraph scope="incident" scopeId={incident.id} />
+            </EnterpriseSection>
+          )}
+
+          {tab === "response" && (
+            <div className="space-y-5">
+              <EnterpriseSection
+                title="Response plan"
+                description={planObjective}
+                actions={
+                  canOperate ? (
+                    <EnterpriseButton
+                      tone="secondary"
+                      size="xs"
                       disabled={
                         remediationLoading ||
                         remediationGenerationStatus === "queued" ||
                         remediationGenerationStatus === "running"
                       }
                       onClick={onGenerateRemediationAnalysis}
+                      icon={<Brain aria-hidden="true" className="h-3.5 w-3.5" />}
                     >
-                      <Brain className="h-3.5 w-3.5" />
                       Generate remediation analysis
-                    </CommandButton>
-                  </div>
-                ) : null
-              }
-            />
-            {aiBrief?.provider_metadata ? (
-              <div className="grid gap-px overflow-hidden rounded-sm border border-slate-800 bg-slate-800 sm:grid-cols-2 xl:grid-cols-4">
-                <DenseField
-                  label="Brief source"
-                  value={aiBrief.source || "unknown"}
+                    </EnterpriseButton>
+                  ) : null
+                }
+              >
+                {remediationGenerationStatus !== "idle" && (
+                  <p className="mb-3 text-sm text-slate-400" role="status">
+                    Remediation analysis:{" "}
+                    <span className="font-medium text-slate-200">{remediationGenerationStatus}</span>
+                  </p>
+                )}
+                <ResponseBoard
+                  incident={incident}
+                  sections={sections}
+                  remediationPlan={remediationPlan}
+                  remediationLoading={remediationLoading}
+                  remediationError={remediationError}
                 />
-                <DenseField
-                  label="Provider"
-                  value={aiBrief.provider_metadata.provider_key || "local_ollama"}
-                />
-                <DenseField
-                  label="Model"
-                  value={aiBrief.provider_metadata.model || "unknown"}
-                />
-                <DenseField
-                  label="Profile"
-                  value={aiBrief.provider_metadata.llm_profile || "unknown"}
-                />
-                <DenseField
-                  label="Fallback"
-                  value={
-                    typeof aiBrief.provider_metadata.llm_fallback_used === "boolean"
-                      ? aiBrief.provider_metadata.llm_fallback_used
-                        ? "used"
-                        : "not used"
-                      : "unknown"
-                  }
-                />
-                <DenseField
-                  label="Latency"
-                  value={
-                    typeof aiBrief.provider_metadata.llm_latency_ms === "number"
-                      ? `${aiBrief.provider_metadata.llm_latency_ms} ms`
-                      : "unknown"
-                  }
-                />
-                <DenseField
-                  label="External AI"
-                  value={aiBrief.provider_metadata.used_external_provider ? "yes" : "no"}
-                />
-                <DenseField
-                  label="Redaction"
-                  value={
-                    aiBrief.provider_metadata.redaction_applied
-                      ? aiBrief.provider_metadata.redaction_mode || "applied"
-                      : "not applied"
-                  }
-                />
-              </div>
-            ) : null}
-            <ResponseBoard
-              incident={incident}
-              sections={sections}
-              remediationPlan={remediationPlan}
-              remediationLoading={remediationLoading}
-              remediationError={remediationError}
-            />
-            {brief?.limitations?.length ? (
-              <GovernanceList
-                title="AI limitations"
-                tone="warning"
-                items={brief.limitations.slice(0, 6)}
-                emptyLabel="No AI limitations were returned."
-              />
-            ) : null}
-          </div>
-        </CompactDisclosure>
+              </EnterpriseSection>
 
-        <ContextualAssistantPanel
-          scope="incident"
-          targetId={incident.id}
-          targetLabel={`Incident #${incident.id}`}
-          userRole={currentUser?.role}
-        />
+              <EnterpriseSection
+                title="Governed remediation"
+              >
+                <GovernedRemediationPanel
+                  scope="incident"
+                  incidentId={incident.id}
+                  currentUser={currentUser}
+                  canOperate={canOperate}
+                  aiRecommendations={governedRecommendations}
+                  onChanged={onGovernedRemediationChanged}
+                />
+              </EnterpriseSection>
 
-        {canOperate && (
-          <CompactDisclosure
-            title="Recommended Playbooks"
-            description="Read-only Qdrant knowledge-base guidance for this incident context."
-            icon={<BookOpen className="h-3.5 w-3.5" />}
-          >
-            <RecommendedPlaybooksPanel
-              response={playbookRecommendations ?? null}
-              loading={Boolean(playbookRecommendationsLoading)}
-              error={playbookRecommendationsError ?? null}
-              generationStatus={playbookGenerationStatus}
-              onGenerate={onGeneratePlaybookRecommendations}
-            />
-          </CompactDisclosure>
-        )}
-      </section>
+              {canOperate && (
+                <EnterpriseSection
+                  title="Recommended playbooks"
+                >
+                  <RecommendedPlaybooksPanel
+                    response={playbookRecommendations ?? null}
+                    loading={Boolean(playbookRecommendationsLoading)}
+                    error={playbookRecommendationsError ?? null}
+                    generationStatus={playbookGenerationStatus}
+                    onGenerate={onGeneratePlaybookRecommendations}
+                  />
+                </EnterpriseSection>
+              )}
 
-      <section aria-labelledby="incident-response-heading" className="space-y-3">
-        <div className="border-b border-slate-800 pb-2">
-          <h2 id="incident-response-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-200">
-            Actions & response
-          </h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            Governed remediation, lifecycle audit and controlled workflow actions.
-          </p>
-        </div>
-
-        <CompactDisclosure
-          title="Governed Remediation"
-          description="Create, review, approve and convert governed remediation proposals."
-          icon={<ShieldCheck className="h-3.5 w-3.5" />}
-        >
-          <GovernedRemediationPanel
-            scope="incident"
-            incidentId={incident.id}
-            currentUser={currentUser}
-            canOperate={canOperate}
-            aiRecommendations={governedRecommendations}
-            onChanged={onGovernedRemediationChanged}
-          />
-        </CompactDisclosure>
-
-        <CompactDisclosure
-          title="Remediation Governance"
-          description="Plan, dry-run, rollback, audit trail and controlled SOAR eligibility."
-          icon={<ShieldCheck className="h-3.5 w-3.5" />}
-        >
-          <div className="space-y-3">
-            <div className="rounded-md border border-slate-800 bg-slate-950 p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                Remediation objective
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-300">{planObjective}</p>
-              <p className="mt-2 text-xs leading-5 text-slate-500">
-                No target-system execution is available from the AI plan endpoint. Only allowlisted product workflow records may be created when policy gates pass.
-              </p>
+              <EnterpriseDisclosure
+                title="Governance checks"
+                description="AI governance, dry run, rollback readiness and controlled execution eligibility."
+                onOpenChange={(open) => open && onRequestRemediationDetails()}
+                icon={<ShieldCheck className="h-3.5 w-3.5" />}
+              >
+                <div className="space-y-3">
+                  <p className="text-sm leading-6 text-slate-400">
+                    No target-system execution is available from the AI plan endpoint. Only allowlisted product workflow records may be created when policy gates pass.
+                  </p>
+                  <AIGovernancePanel
+                    governance={remediationPlan?.governance}
+                    loading={remediationLoading}
+                    error={remediationError}
+                  />
+                  <RemediationDryRunPanel
+                    dryRun={remediationDryRun}
+                    loading={remediationDryRunLoading}
+                    error={remediationDryRunError}
+                    waitingForPlan={Boolean(remediationLoading)}
+                  />
+                  <RollbackReadinessPanel
+                    readiness={rollbackReadiness}
+                    loading={rollbackReadinessLoading}
+                    error={rollbackReadinessError}
+                    waitingForPlan={Boolean(remediationLoading)}
+                  />
+                  <ReplaySimulationPanel
+                    replay={remediationReplay}
+                    loading={remediationReplayLoading}
+                    error={remediationReplayError}
+                    waitingForPlan={Boolean(remediationLoading)}
+                    canOperate={canOperate}
+                    isViewer={isViewer}
+                    executionResult={controlledExecutionResult}
+                    executionLoadingActionId={controlledExecutionLoadingActionId}
+                    executionError={controlledExecutionError}
+                    onExecuteApprovedAction={onExecuteApprovedAction}
+                  />
+                  {controlledResultForAction && (
+                    <div className="rounded-md border border-emerald-900/60 bg-emerald-950/20 p-3 text-sm leading-6 text-emerald-200">
+                      {controlledResultForAction.summary}
+                    </div>
+                  )}
+                </div>
+              </EnterpriseDisclosure>
             </div>
-            <AIGovernancePanel governance={remediationPlan?.governance} loading={remediationLoading} error={remediationError} />
-            <RemediationDryRunPanel
-              dryRun={remediationDryRun}
-              loading={remediationDryRunLoading}
-              error={remediationDryRunError}
-              waitingForPlan={Boolean(remediationLoading)}
-            />
-            <RollbackReadinessPanel
-              readiness={rollbackReadiness}
-              loading={rollbackReadinessLoading}
-              error={rollbackReadinessError}
-              waitingForPlan={Boolean(remediationLoading)}
-            />
-            <ReplaySimulationPanel
-              replay={remediationReplay}
-              loading={remediationReplayLoading}
-              error={remediationReplayError}
-              waitingForPlan={Boolean(remediationLoading)}
-              canOperate={canOperate}
-              isViewer={isViewer}
-              executionResult={controlledExecutionResult}
-              executionLoadingActionId={controlledExecutionLoadingActionId}
-              executionError={controlledExecutionError}
-              onExecuteApprovedAction={onExecuteApprovedAction}
-            />
-            {controlledResultForAction && (
-              <div className="rounded-md border border-emerald-900/60 bg-emerald-950/20 p-3 text-xs leading-5 text-emerald-200">
-                {controlledResultForAction.summary}
+          )}
+
+          {tab === "activity" && (
+            <div className="grid gap-5 xl:grid-cols-2">
+              <EnterpriseSection title="Analyst notes" description="Investigation rationale and handoff.">
+                <AnalystNotesPanel
+                  notes={notes}
+                  noteDraft={noteDraft}
+                  savingNote={savingNote}
+                  canOperate={canOperate}
+                  isViewer={isViewer}
+                  onNoteDraftChange={onNoteDraftChange}
+                  onAddNote={onAddNote}
+                />
+              </EnterpriseSection>
+
+              <div className="min-w-0 space-y-5">
+                <EnterpriseSection title="Lifecycle audit" description="Status changes and other recorded events.">
+                  <AuditTrail auditEvents={auditEvents} />
+                </EnterpriseSection>
+
+                <EnterpriseDisclosure
+                  title="Remediation audit"
+                  description="Read-only remediation governance chain."
+                  onOpenChange={(open) => open && onRequestRemediationDetails()}
+                  icon={<FileText className="h-3.5 w-3.5" />}
+                >
+                  <RemediationAuditTrailPanel
+                    auditTrail={remediationAuditTrail}
+                    loading={remediationAuditTrailLoading}
+                    error={remediationAuditTrailError}
+                    waitingForPlan={Boolean(remediationLoading)}
+                  />
+                </EnterpriseDisclosure>
               </div>
-            )}
-          </div>
-        </CompactDisclosure>
+            </div>
+          )}
 
-        <CompactDisclosure
-          title="Audit"
-          description="Incident lifecycle audit events."
-          icon={<ClipboardList className="h-3.5 w-3.5" />}
-        >
-          <AuditTrail auditEvents={auditEvents} />
-        </CompactDisclosure>
-
-        <CompactDisclosure
-          title="Remediation audit"
-          description="Read-only remediation governance chain."
-          icon={<FileText className="h-3.5 w-3.5" />}
-        >
-          <RemediationAuditTrailPanel
-            auditTrail={remediationAuditTrail}
-            loading={remediationAuditTrailLoading}
-            error={remediationAuditTrailError}
-            waitingForPlan={Boolean(remediationLoading)}
-          />
-        </CompactDisclosure>
-      </section>
+          {tab === "raw" && (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-400">
+                Original records as stored by the platform. Use the Export menu for a full report.
+              </p>
+              <EvidenceBlock title="Raw Wazuh alert" defaultOpen>
+                {rawAlert || "No raw alert available."}
+              </EvidenceBlock>
+              <EvidenceBlock title="Correlation summary">
+                {correlationSummary || "No correlation summary available."}
+              </EvidenceBlock>
+              <EvidenceBlock title="MITRE metadata">
+                {incident.mitre ?? "No MITRE data available."}
+              </EvidenceBlock>
+            </div>
+          )}
+        </EnterpriseTabPanel>
+      </div>
     </div>
   );
 }
-
 
 export default function IncidentDetailPage() {
   const params = useParams();
@@ -3798,6 +4151,10 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [statusDraft, setStatusDraft] = useState("NEW");
+  // Dry run, rollback readiness, remediation audit trail and replay are only
+  // fetched when the analyst opens them: each request can make the backend
+  // generate a remediation plan with the AI model.
+  const [remediationDetailsRequested, setRemediationDetailsRequested] = useState(false);
 
   const canOperate =
     currentUser?.role === "ADMIN" || currentUser?.role === "ANALYST";
@@ -4134,7 +4491,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       remediationPlan?.incident_id ?? remediationPlan?.plan?.incident_id ?? "",
     );
 
-    if (remediationLoading) {
+    if (!remediationDetailsRequested || remediationLoading) {
       return;
     }
 
@@ -4177,14 +4534,14 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [incidentId, remediationPlan, remediationLoading]);
+  }, [incidentId, remediationPlan, remediationLoading, remediationDetailsRequested]);
 
   useEffect(() => {
     const planIncidentId = String(
       remediationPlan?.incident_id ?? remediationPlan?.plan?.incident_id ?? "",
     );
 
-    if (remediationLoading) {
+    if (!remediationDetailsRequested || remediationLoading) {
       return;
     }
 
@@ -4227,14 +4584,14 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [incidentId, remediationPlan, remediationLoading]);
+  }, [incidentId, remediationPlan, remediationLoading, remediationDetailsRequested]);
 
   useEffect(() => {
     const planIncidentId = String(
       remediationPlan?.incident_id ?? remediationPlan?.plan?.incident_id ?? "",
     );
 
-    if (remediationLoading) {
+    if (!remediationDetailsRequested || remediationLoading) {
       return;
     }
 
@@ -4277,14 +4634,14 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [incidentId, remediationPlan, remediationLoading]);
+  }, [incidentId, remediationPlan, remediationLoading, remediationDetailsRequested]);
 
   useEffect(() => {
     const planIncidentId = String(
       remediationPlan?.incident_id ?? remediationPlan?.plan?.incident_id ?? "",
     );
 
-    if (remediationLoading) {
+    if (!remediationDetailsRequested || remediationLoading) {
       return;
     }
 
@@ -4327,7 +4684,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [incidentId, remediationPlan, remediationLoading]);
+  }, [incidentId, remediationPlan, remediationLoading, remediationDetailsRequested]);
 
   const rawAlert = useMemo(() => {
     return prettyJson(incident?.raw_alert ?? null);
@@ -4346,8 +4703,26 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
   }, [parsedCorrelationSummary]);
 
   const matchedAttackChains = parsedCorrelationSummary?.matched_attack_chains ?? [];
-  const relatedCorrelationEvents =
-    parsedCorrelationSummary?.related_event_details ?? [];
+  // The correlation engine lists the incident's own alert among the related
+  // events; only the other events are related.
+  const relatedCorrelationEvents = useMemo(
+    () =>
+      (parsedCorrelationSummary?.related_event_details ?? []).filter(
+        (event) => event.id === undefined || String(event.id) !== incidentId
+      ),
+    [parsedCorrelationSummary, incidentId]
+  );
+
+  const mitreTags = useMemo(() => parseMitreTags(incident?.mitre), [incident]);
+  const currentStatus = incident?.status ?? "NEW";
+
+  function exportReport(format: "markdown" | "json") {
+    const extension = format === "markdown" ? "md" : "json";
+    downloadBackendFile(
+      `/reports/incidents/${incidentId}?format=${format}`,
+      `incident-${incidentReportId}-enterprise-report.${extension}`
+    ).catch((reportError) => alert(reportError.message));
+  }
 
   return (
     <AppShell padding="compact">
@@ -4360,79 +4735,104 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
             ]}
           />
         }
-        eyebrow="Incident command record"
         title={incident?.rule?.trim() || `Incident #${incidentId}`}
-        description="Triage, lifecycle, evidence, AI assessment and governed response for this incident."
-        icon={<ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />}
-        status={
+        density="compact"
+        metadata={
           incident ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <EnterpriseStatusBadge value={incident.status ?? "NEW"} size="compact" />
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <IncidentRiskScore score={incident.risk_score} />
+              <EnterpriseStatusBadge value={currentStatus} size="compact" />
+              {incident.agent && (
+                <Link
+                  href={`/incidents?host=${encodeURIComponent(incident.agent)}`}
+                  title="Show incidents for this host"
+                  className={cx(
+                    "inline-flex h-6 items-center gap-1 rounded-md border border-slate-700 px-2 font-mono text-xs text-slate-300 hover:border-slate-500 hover:text-slate-100",
+                    SOC_CONTROL_CLASSES.focus
+                  )}
+                >
+                  <Server aria-hidden="true" className="h-3 w-3" />
+                  {incident.agent}
+                </Link>
+              )}
+              {mitreTags.slice(0, 3).map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex h-6 items-center rounded-md border border-slate-700 px-2 font-mono text-xs text-slate-300"
+                >
+                  {tag}
+                </span>
+              ))}
+              <span className="text-slate-500">
+                #{incident.id} · detected {incident.timestamp_local ?? formatTimestamp(incident.timestamp)}
+                {relativeTime(incident.timestamp) ? ` · ${relativeTime(incident.timestamp)}` : ""}
+              </span>
             </div>
           ) : null
         }
-        metadata={
-          <EnterpriseButton href="/" tone="ghost" size="xs">
-            Back to dashboard
-          </EnterpriseButton>
-        }
-        density="compact"
-        divided
         secondaryActions={
           <>
-            <EnterpriseButton
-              onClick={loadIncident}
-              disabled={refreshing}
-              tone="secondary"
-              size="xs"
+            <EnterpriseIconButton
               icon={
                 <RefreshCw
                   aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
                 />
               }
-            >
-              Refresh
-            </EnterpriseButton>
-            <EnterpriseButton
-              onClick={() =>
-                downloadBackendFile(
-                  `/reports/incidents/${incidentId}?format=markdown`,
-                  `incident-${incidentReportId}-enterprise-report.md`
-                ).catch((reportError) => alert(reportError.message))
-              }
-              tone="secondary"
-              size="xs"
+              label="Refresh incident"
+              onClick={loadIncident}
+              disabled={refreshing}
+            />
+            <EnterpriseMenu
+              label="Export"
               icon={<FileDown aria-hidden="true" className="h-3.5 w-3.5" />}
-            >
-              Markdown
-            </EnterpriseButton>
-            <EnterpriseButton
-              onClick={() =>
-                downloadBackendFile(
-                  `/reports/incidents/${incidentId}?format=json`,
-                  `incident-${incidentReportId}-enterprise-report.json`
-                ).catch((reportError) => alert(reportError.message))
-              }
-              tone="secondary"
-              size="xs"
-              icon={<FileDown aria-hidden="true" className="h-3.5 w-3.5" />}
-            >
-              JSON
-            </EnterpriseButton>
+              items={[
+                { label: "Markdown report", onSelect: () => exportReport("markdown") },
+                { label: "JSON report", onSelect: () => exportReport("json") },
+              ]}
+            />
           </>
         }
         primaryAction={
-          canOperate ? (
-            <EnterpriseButton
-              tone="success"
-              size="xs"
-              disabled={creatingCase}
-              onClick={createCaseFromIncident}
-            >
-              {creatingCase ? "Creating case..." : "Create case"}
-            </EnterpriseButton>
+          canOperate && incident ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="incident-status-select" className="sr-only">
+                Incident status
+              </label>
+              <select
+                id="incident-status-select"
+                value={statusDraft}
+                onChange={(event) => setStatusDraft(event.target.value)}
+                className={cx(
+                  SOC_CONTROL_CLASSES.input,
+                  SOC_CONTROL_CLASSES.focus,
+                  "h-8 px-2 text-sm"
+                )}
+              >
+                {INCIDENT_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {formatCorrelationLabel(status)}
+                  </option>
+                ))}
+              </select>
+              {statusDraft !== currentStatus && (
+                <EnterpriseButton
+                  tone="secondary"
+                  size="xs"
+                  onClick={() => updateStatus(statusDraft)}
+                >
+                  Apply status
+                </EnterpriseButton>
+              )}
+              <EnterpriseButton
+                tone="primary"
+                size="xs"
+                disabled={creatingCase}
+                onClick={createCaseFromIncident}
+              >
+                {creatingCase ? "Creating case..." : "Create case"}
+              </EnterpriseButton>
+            </div>
           ) : null
         }
       />
@@ -4453,7 +4853,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
         )}
 
         {incident && (
-          <IncidentCommandCenterRefoundation
+          <IncidentWorkspace
             incident={incident}
             auditEvents={auditEvents}
             notes={notes}
@@ -4497,9 +4897,6 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
             relatedCorrelationEvents={relatedCorrelationEvents}
             rawAlert={rawAlert}
             correlationSummary={correlationSummary}
-            statusDraft={statusDraft}
-            onStatusDraftChange={setStatusDraft}
-            onApplyStatus={() => updateStatus(statusDraft)}
             onGenerateAiBrief={() => refreshAiBrief(true)}
             onGeneratePlaybookRecommendations={generateIncidentPlaybookSuggestions}
             onGenerateRemediationAnalysis={generateRemediationAnalysis}
@@ -4507,6 +4904,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
             onAddNote={addNote}
             onExecuteApprovedAction={executeControlledWorkflowAction}
             onGovernedRemediationChanged={loadIncident}
+            onRequestRemediationDetails={() => setRemediationDetailsRequested(true)}
           />
         )}
       </div>

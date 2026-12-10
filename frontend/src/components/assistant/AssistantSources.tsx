@@ -88,9 +88,9 @@ function SourceGroup({
         >
           {presentation.label}
         </h4>
-        <span className="text-[11px] text-slate-500">{sources.length}</span>
+        <span className="text-[12px] text-slate-500">{sources.length}</span>
       </div>
-      <p className="mb-2 text-[11px] leading-5 text-slate-500">
+      <p className="mb-2 text-[12px] leading-5 text-slate-500">
         {presentation.description}
       </p>
 
@@ -118,10 +118,10 @@ function SourceGroup({
                     >
                       {source.authority}
                     </EnterpriseBadge>
-                    <span className="text-[10px] font-semibold text-slate-300">
+                    <span className="text-[11px] font-semibold text-slate-300">
                       [{source.source_id}]
                     </span>
-                    <span className="text-[10px] text-slate-500">
+                    <span className="text-[11px] text-slate-500">
                       {humanizeAssistantValue(source.source_type)}
                     </span>
                   </div>
@@ -145,7 +145,7 @@ function SourceGroup({
                 ) : null}
               </div>
 
-              <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+              <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-500">
                 {source.record_id ? (
                   <div className="flex gap-1">
                     <dt>Record</dt>
@@ -212,7 +212,7 @@ export default function AssistantSources({
         />
       ))}
       {advisoryCount > 0 ? (
-        <p className="text-[11px] leading-5 text-amber-200">
+        <p className="text-[12px] leading-5 text-amber-200">
           Semantic similarity is advisory and does not prove duplicate identity,
           causality, root cause, severity, or closure readiness.
         </p>

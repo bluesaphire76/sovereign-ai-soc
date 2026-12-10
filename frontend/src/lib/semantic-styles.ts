@@ -24,22 +24,36 @@ export type SocToneClassNames = {
 
 export const SOC_CONTROL_CLASSES = {
   input:
-    "rounded-sm border border-slate-700 bg-slate-950 text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-60",
-  section: "rounded-sm border border-slate-800 bg-slate-900/95 shadow-sm",
-  panel: "rounded-sm border border-slate-800 bg-slate-950",
+    "rounded-lg border border-slate-700 bg-slate-950 text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-60",
+  section: "rounded-xl border border-slate-800 bg-slate-900 shadow-sm shadow-black/5",
+  panel: "rounded-lg border border-slate-800 bg-slate-950",
   focus: "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400",
 } as const;
 
 export const SOC_TEXT_CLASSES = {
   pageTitle: "text-2xl font-semibold tracking-tight text-slate-100",
   compactPageTitle: "text-xl font-semibold tracking-tight text-slate-100",
-  sectionTitle: "text-sm font-semibold uppercase tracking-wide text-slate-200",
+  sectionTitle: "text-base font-semibold tracking-tight text-slate-100",
   cardTitle: "text-sm font-semibold text-slate-100",
   body: "text-sm leading-6 text-slate-200",
-  secondary: "text-xs leading-5 text-slate-500",
-  metadata: "text-[11px] leading-5 text-slate-500",
+  secondary: "text-sm leading-5 text-slate-400",
+  metadata: "text-xs leading-5 text-slate-500",
   table: "text-xs text-slate-200",
-  caption: "text-[10px] uppercase tracking-wide text-slate-500",
+  caption: "text-xs font-medium text-slate-500",
+} as const;
+
+/** Tables that list records: one style for every page. */
+export const SOC_TABLE_CLASSES = {
+  table: "w-full table-fixed border-collapse text-left text-sm",
+  head: "border-b border-slate-800 text-xs text-slate-500",
+  headCell: "px-3 py-2.5 font-medium",
+  body: "divide-y divide-slate-800",
+  row: "transition hover:bg-slate-800/40",
+  cell: "px-3 py-3 align-top text-slate-200",
+  secondary: "mt-0.5 block text-xs leading-5 text-slate-500",
+  /** A link that covers its whole row or card; the container needs "relative". */
+  rowLink:
+    "line-clamp-2 text-sm font-medium text-slate-100 after:absolute after:inset-0 after:content-[''] hover:text-cyan-200 focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-cyan-400",
 } as const;
 
 export const SOC_TONE_CLASSES: Record<SocTone, SocToneClassNames> = {
@@ -136,7 +150,7 @@ export const SOC_TONE_CLASSES: Record<SocTone, SocToneClassNames> = {
 };
 
 export const SOC_BADGE_BASE =
-  "inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-medium leading-5";
+  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium leading-5";
 
 export function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");

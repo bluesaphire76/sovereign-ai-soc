@@ -1,23 +1,41 @@
 "use client";
 
 import { authFetch, fetchCurrentUser, getStoredUser, type AuthUser } from "@/lib/auth";
+import { formatDateTime, humanizeLabel, relativeTime } from "@/lib/format";
+import {
+  SOC_CONTROL_CLASSES,
+  SOC_TABLE_CLASSES,
+  SOC_TONE_CLASSES,
+  cx,
+  statusTone,
+  type SocTone,
+} from "@/lib/semantic-styles";
+import { useHashTab } from "@/lib/use-hash-tab";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  Database,
-  FileText,
-  History,
-  Play,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Terminal,
-  Trash2,
-} from "lucide-react";
+import { Info, Loader2, Lock, RefreshCw, Search } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import {
+  EnterpriseButton,
+  EnterpriseConfirmationDialog,
+  EnterpriseDisclosure,
+  EnterpriseEmptyState,
+  EnterpriseErrorState,
+  EnterpriseFactList,
+  EnterpriseFilterBar,
+  EnterpriseIconButton,
+  EnterpriseMetricCard,
+  EnterpriseMetricStrip,
+  EnterprisePageHeader,
+  EnterprisePanel,
+  EnterpriseSearchInput,
+  EnterpriseSection,
+  EnterpriseSelect,
+  EnterpriseSkeleton,
+  EnterpriseTabPanel,
+  EnterpriseTabs,
+  EnterpriseTextButton,
+} from "@/components/enterprise";
 
 type SourceTypeCounts = Record<string, number>;
 
@@ -62,8 +80,8 @@ type CapabilitiesResponse = {
 type SearchResult = {
   id: string;
   source_type?: string;
-  source: string;
-  text: string;
+  source: string | null;
+  text: string | null;
   chunk_index?: number | null;
   score?: number | null;
   collection: string;
@@ -74,7 +92,7 @@ type SearchResponse = {
   query: string;
   collection: string;
   source_type?: string | null;
-  limit: number;
+  limit?: number;
   result_count: number;
   results: SearchResult[];
   decision_boundary: string;
@@ -155,560 +173,143 @@ type AutoIndexStatusResponse = {
   decision_boundary: string;
 };
 
+type SemanticOperation = "historical-backfill" | "detection-case-backfill" | "retention-cleanup";
+
+type OperationDefinition = {
+  id: SemanticOperation;
+  title: string;
+  description: string;
+  settings: string;
+  applyLabel: string;
+  confirmQuestion: string;
+  destructive: boolean;
+};
+
+const TAB_IDS = ["search", "index", "maintenance"] as const;
+const TAB_ID_PREFIX = "semantic-memory";
+const TABS = [
+  { id: "search", label: "Search" },
+  { id: "index", label: "Index" },
+  { id: "maintenance", label: "Maintenance" },
+];
+
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  knowledge_base: "Knowledge base",
+  historical_incident: "Past incidents",
+  detection_control: "Detection control rules",
+  case_closure: "Case closures",
+};
+
+const SEARCH_SOURCE_OPTIONS = [
+  { label: "All", value: "" },
+  ...Object.entries(SOURCE_TYPE_LABELS).map(([value, label]) => ({ label, value })),
+];
+
+/** The sources that the server refreshes by itself when a record changes. */
+const AUTO_INDEX_SOURCE_TYPES = ["historical_incident", "detection_control", "case_closure"];
+
+const AUTO_INDEX_STATUS_LABELS: Record<string, string> = {
+  SUCCESS: "Updated",
+  SKIPPED: "Skipped",
+  RUNNING: "Running",
+  ERROR: "Failed",
+};
+
+/** The numbers in these texts are the ones sent by runSemanticOperation. */
+const OPERATIONS: readonly OperationDefinition[] = [
+  {
+    id: "historical-backfill",
+    title: "Index past incidents",
+    description: "Adds closed, resolved and false-positive incidents to the memory.",
+    settings: "Up to 10,000 incidents. Open incidents are left out.",
+    applyLabel: "Index now",
+    confirmQuestion: "Apply historical incident memory backfill now?",
+    destructive: false,
+  },
+  {
+    id: "detection-case-backfill",
+    title: "Index detection rules and case closures",
+    description:
+      "Adds detection control rules and the outcome of closed cases, and removes entries that are out of date.",
+    settings: "Up to 1,000 records of each type.",
+    applyLabel: "Index now",
+    confirmQuestion: "Apply Detection Control and Case Closure semantic memory backfill now?",
+    destructive: false,
+  },
+  {
+    id: "retention-cleanup",
+    title: "Delete old incident entries",
+    description:
+      "Deletes past-incident entries that are older than 180 days, duplicated, or whose incident no longer exists.",
+    settings:
+      "Checks up to 5,000 entries. Open incidents are skipped. Knowledge base documents are never deleted.",
+    applyLabel: "Delete entries",
+    confirmQuestion: "Apply historical incident memory retention cleanup now?",
+    destructive: true,
+  },
+];
+
+const RUNBOOK: ReadonlyArray<{ label: string; command: string }> = [
+  {
+    label: "Index the knowledge base documents",
+    command: "PYTHONPATH=. .venv/bin/python rag_index.py",
+  },
+  {
+    label: "Preview: past incidents",
+    command: "PYTHONPATH=. .venv/bin/python scripts/index_historical_incidents_to_qdrant.py --dry-run",
+  },
+  {
+    label: "Index past incidents",
+    command: "PYTHONPATH=. .venv/bin/python scripts/index_historical_incidents_to_qdrant.py --apply",
+  },
+  {
+    label: "Preview: detection rules and case closures",
+    command: "PYTHONPATH=. .venv/bin/python scripts/index_detection_case_memory_to_qdrant.py --dry-run",
+  },
+  {
+    label: "Index detection rules and case closures",
+    command: "PYTHONPATH=. .venv/bin/python scripts/index_detection_case_memory_to_qdrant.py --apply",
+  },
+  {
+    label: "Preview: old incident entries to delete",
+    command: "PYTHONPATH=. .venv/bin/python scripts/qdrant_memory_retention.py --dry-run",
+  },
+];
+
 function formatNumber(value: number | null | undefined) {
   if (value === null || value === undefined) return "-";
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-function formatDateTime(value: string | null | undefined) {
-  if (!value) return "-";
-
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Europe/Zurich",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
+function plural(count: number, noun: string) {
+  return `${formatNumber(count)} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function formatScore(value: number | null | undefined) {
-  if (value === null || value === undefined) return "-";
-  return Number(value).toFixed(3);
+function sourceTypeLabel(sourceType: string | null | undefined) {
+  return SOURCE_TYPE_LABELS[sourceType ?? ""] ?? humanizeLabel(sourceType, "Unknown source");
 }
 
-function titleCase(value: string) {
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+/** "incident:12" becomes a link to incident 12; documents show their path. */
+function describeSource(source: string | null | undefined): { label: string; href?: string } {
+  const [kind, id] = (source ?? "").split(":", 2);
+
+  if (id && kind === "incident") return { label: `Incident #${id}`, href: `/incidents/${id}` };
+  if (id && kind === "case_closure") return { label: `Case #${id} closure`, href: `/cases/${id}` };
+  if (id && kind === "detection_control") return { label: `Detection rule ${id}` };
+
+  return { label: (source ?? "").replace(/^knowledge_base[\\/]/, "") || "Unknown source" };
 }
 
-function previewLines(value: string, maxLines = 4, lineLength = 170) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (!normalized) return ["No preview text available."];
-
-  const lines: string[] = [];
-  let cursor = 0;
-
-  while (cursor < normalized.length && lines.length < maxLines) {
-    const next = normalized.slice(cursor, cursor + lineLength);
-    const boundary = next.lastIndexOf(" ");
-    const chunkLength = boundary > 80 ? boundary : next.length;
-    const chunk = normalized.slice(cursor, cursor + chunkLength).trim();
-
-    if (chunk) lines.push(chunk);
-    cursor += chunkLength;
-  }
-
-  if (cursor < normalized.length && lines.length > 0) {
-    lines[lines.length - 1] = `${lines[lines.length - 1].replace(/[. ]+$/, "")}...`;
-  }
-
-  return lines;
+function autoIndexStatusLabel(status: string) {
+  return AUTO_INDEX_STATUS_LABELS[status.toUpperCase()] ?? humanizeLabel(status);
 }
 
-function statusTone(status: string | undefined) {
-  const normalized = (status || "").toUpperCase();
-  if (normalized === "OK") return "border-emerald-800 bg-emerald-950/60 text-emerald-200";
-  if (normalized === "WARN" || normalized === "DISABLED") return "border-amber-800 bg-amber-950/60 text-amber-200";
-  if (normalized === "ERROR") return "border-red-800 bg-red-950/60 text-red-200";
-  return "border-slate-700 bg-slate-900 text-slate-200";
-}
-
-function MetricCard({
-  title,
-  value,
-  subtitle,
-  icon,
-}: {
-  title: string;
-  value: ReactNode;
-  subtitle: string;
-  icon: ReactNode;
-}) {
-  return (
-    <article className="flex min-h-[46px] items-center justify-between gap-2 rounded-sm border border-slate-800 bg-slate-900 px-2 py-1.5 shadow-sm">
-      <div className="min-w-0">
-        <div className="truncate text-[9px] font-medium uppercase tracking-wide text-slate-500">
-          {title}
-        </div>
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate text-base font-semibold leading-5 text-slate-100">
-            {value}
-          </span>
-          <span className="min-w-0 truncate text-[10px] leading-3 text-slate-500">
-            {subtitle}
-          </span>
-        </div>
-      </div>
-      <div className="shrink-0 rounded-sm bg-slate-950 p-1 text-slate-400">
-        {icon}
-      </div>
-    </article>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-}: {
-  label: string;
-  value: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 rounded-sm bg-slate-900 px-2 py-1.5">
-      <div className="truncate text-[9px] font-medium uppercase tracking-wide text-slate-500">
-        {label}
-      </div>
-      <div className="mt-0.5 truncate text-xs font-semibold leading-5 text-slate-200">{value}</div>
-    </div>
-  );
-}
-
-function KnowledgeDocumentCard({ document }: { document: IndexDocument }) {
-  return (
-    <article className="rounded-md border border-slate-800 bg-slate-950 p-2.5 text-xs">
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-slate-100">{document.source}</div>
-          <div className="mt-1 inline-flex rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-            {titleCase(document.source_type ?? "unknown")}
-          </div>
-        </div>
-        <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800 sm:grid-cols-4">
-        <MiniStat label="Chunks" value={document.chunks} />
-        <MiniStat label="First" value={document.first_chunk_index ?? "-"} />
-        <MiniStat label="Last" value={document.last_chunk_index ?? "-"} />
-        <MiniStat label="Hashes" value={document.content_hashes_count} />
-      </div>
-    </article>
-  );
-}
-
-function SearchResultCard({ result }: { result: SearchResult }) {
-  const lines = previewLines(result.text);
-
-  return (
-    <article className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs">
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(220px,0.35fr)]">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-slate-100">{result.source}</div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              {titleCase(result.source_type ?? "unknown")}
-            </span>
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Chunk {result.chunk_index ?? "-"}
-            </span>
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Score {formatScore(result.score)}
-            </span>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800">
-          <MiniStat label="Collection" value={result.collection} />
-          <MiniStat label="Score" value={formatScore(result.score)} />
-        </div>
-      </div>
-
-      <div className="mt-3 rounded-md border border-slate-800 bg-slate-900/60 p-2.5">
-        <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
-          Preview
-        </div>
-        <ul className="space-y-1.5 text-slate-400">
-          {lines.map((line, index) => (
-            <li key={`${result.id}-${index}`} className="flex gap-2 leading-5">
-              <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-slate-600" />
-              <span className="min-w-0 break-words">{line}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </article>
-  );
-}
-
-function Section({
-  title,
-  icon,
-  description,
-  collapsible = false,
-  defaultOpen = false,
-  children,
-}: {
-  title: string;
-  icon: ReactNode;
-  description?: string;
-  collapsible?: boolean;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
-
-  if (collapsible) {
-    return (
-      <details
-        open={isOpen}
-        onToggle={(event) => setIsOpen(event.currentTarget.open)}
-        className="rounded-md border border-slate-800 bg-slate-950"
-      >
-        <summary className="cursor-pointer list-none px-3 py-2 hover:bg-slate-900/60">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                <span className="text-cyan-300">{icon}</span>
-                <span className="truncate">{title}</span>
-              </div>
-              {description && (
-                <p className="mt-0.5 max-w-5xl text-[11px] leading-4 text-slate-500">
-                  {description}
-                </p>
-              )}
-            </div>
-            <span className="shrink-0 text-[10px] uppercase tracking-wide text-cyan-300">
-              {isOpen ? "Close" : "Open"}
-            </span>
-          </div>
-        </summary>
-        <div className="border-t border-slate-800 p-3">{children}</div>
-      </details>
-    );
-  }
-
-  return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-3">
-      <div className="mb-3 flex min-w-0 items-start gap-2">
-        <div className="rounded-md border border-slate-800 bg-slate-950 p-1.5 text-cyan-300">
-          {icon}
-        </div>
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold text-slate-100">{title}</h2>
-          {description && (
-            <p className="mt-1 max-w-5xl text-xs leading-5 text-slate-500">
-              {description}
-            </p>
-          )}
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function OperationControlCard({
-  title,
-  description,
-  icon,
-  stats,
-  applyTone = "emerald",
-  applyIcon = "play",
-  applyRunning,
-  onDryRun,
-  onApply,
-  disabled,
-  result,
-}: {
-  title: string;
-  description: string;
-  icon: ReactNode;
-  stats: Array<[string, ReactNode]>;
-  applyTone?: "emerald" | "amber";
-  applyIcon?: "play" | "trash";
-  applyRunning: boolean;
-  onDryRun: () => void;
-  onApply: () => void;
-  disabled: boolean;
-  result: SemanticOperationResult | null;
-}) {
-  const applyClassName =
-    applyTone === "amber"
-      ? "border-amber-800 bg-amber-950 text-amber-100 hover:bg-amber-900"
-      : "border-emerald-800 bg-emerald-950 text-emerald-100 hover:bg-emerald-900";
-
-  return (
-    <article className="flex h-full min-h-[188px] flex-col rounded-md border border-slate-800 bg-slate-950 p-2.5">
-      <div className="mb-2 flex min-h-[62px] items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold leading-5 text-slate-100">{title}</div>
-          <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>
-        </div>
-        <div className="mt-0.5 shrink-0 text-slate-500">{icon}</div>
-      </div>
-
-      <div className="mb-2 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800">
-        {stats.map(([label, value]) => (
-          <MiniStat key={label} label={label} value={value} />
-        ))}
-      </div>
-
-      <div className="mt-auto flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onDryRun}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Search className="h-3.5 w-3.5" />
-          Dry-run
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onApply}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${applyClassName}`}
-        >
-          {applyIcon === "trash" ? (
-            <Trash2 className={`h-3.5 w-3.5 ${applyRunning ? "animate-pulse" : ""}`} />
-          ) : (
-            <Play className={`h-3.5 w-3.5 ${applyRunning ? "animate-pulse" : ""}`} />
-          )}
-          Apply
-        </button>
-      </div>
-
-      {result && (
-        <div className="mt-2">
-          <OperationResultCard result={result} />
-        </div>
-      )}
-    </article>
-  );
-}
-
-function Boundary({ text }: { text?: string }) {
-  if (!text) return null;
-
-  return (
-    <div className="rounded-lg border border-cyan-900/70 bg-cyan-950/30 p-3 text-xs leading-5 text-cyan-100">
-      {text}
-    </div>
-  );
-}
-
-function RunbookCommand({ command }: { command: string }) {
-  return (
-    <div className="overflow-x-auto rounded-md border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-[11px] text-slate-300">
-      {command}
-    </div>
-  );
-}
-
-function OperationResultCard({ result }: { result: SemanticOperationResult }) {
-  const isApply = result.applied || result.mode?.toUpperCase() === "APPLY" || result.mode === "apply";
-  const title = titleCase(result.operation || "semantic_operation");
-  const primaryMetrics =
-    result.operation === "retention_cleanup"
-      ? [
-          ["Scanned", result.scanned_points],
-          ["Candidates", result.candidates],
-          ["Deleted", result.deleted],
-        ]
-      : [
-          ["Prepared", result.records_prepared],
-          ["Indexed", result.indexed_points],
-          ["Redacted", result.redaction_applied_count],
-        ];
-
-  return (
-    <div className={`rounded-md border p-2.5 text-xs ${
-      isApply
-        ? "border-emerald-900 bg-emerald-950/20"
-        : "border-cyan-900/70 bg-cyan-950/20"
-    }`}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <CheckCircle2 className={`h-3.5 w-3.5 ${isApply ? "text-emerald-300" : "text-cyan-300"}`} />
-          <span className="truncate font-semibold text-slate-100">{title}</span>
-        </div>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${
-          isApply
-            ? "border-emerald-800 text-emerald-200"
-            : "border-cyan-800 text-cyan-200"
-        }`}>
-          {result.mode}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800">
-        {primaryMetrics.map(([label, value]) => (
-          <MiniStat key={label} label={String(label)} value={formatNumber(value as number | undefined)} />
-        ))}
-      </div>
-
-      {result.candidate_reasons && Object.keys(result.candidate_reasons).length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {Object.entries(result.candidate_reasons).map(([key, value]) => (
-            <span key={key} className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              {titleCase(key)}: {formatNumber(value)}
-            </span>
-          ))}
-        </div>
-      )}
-      {(result.detection_control_records !== undefined || result.case_closure_records !== undefined) && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {result.detection_control_records !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Detection Control: {formatNumber(result.detection_control_records)}
-            </span>
-          )}
-          {result.case_closure_records !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Case Closure: {formatNumber(result.case_closure_records)}
-            </span>
-          )}
-          {result.case_closure_skipped_non_final !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Non-final Skipped: {formatNumber(result.case_closure_skipped_non_final)}
-            </span>
-          )}
-          {result.pruned_points !== undefined && (
-            <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400">
-              Pruned: {formatNumber(result.pruned_points)}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const AUTO_INDEX_SOURCE_LABELS: Record<string, string> = {
-  historical_incident: "Incident Memory",
-  detection_control: "Detection Control",
-  case_closure: "Case Closure",
-};
-
-function AutoIndexSourceCard({
-  sourceType,
-  state,
-}: {
-  sourceType: string;
-  state: AutoIndexSourceState | undefined;
-}) {
-  const status = state?.last_status || "IDLE";
-  const label = AUTO_INDEX_SOURCE_LABELS[sourceType] || titleCase(sourceType);
-
-  return (
-    <article className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-slate-100">{label}</div>
-          <div className="mt-0.5 truncate text-[11px] text-slate-500">
-            {state?.last_source || "No automatic refresh recorded"}
-          </div>
-        </div>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusTone(status)}`}>
-          {status}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-slate-800 bg-slate-800">
-        <MiniStat label="Success" value={formatNumber(state?.success_count)} />
-        <MiniStat label="Skipped" value={formatNumber(state?.skipped_count)} />
-        <MiniStat label="Errors" value={formatNumber(state?.failure_count)} />
-      </div>
-
-      <div className="mt-2 space-y-1 text-[11px] leading-4 text-slate-500">
-        <div>Last success: {formatDateTime(state?.last_success_at)}</div>
-        <div>Last attempt: {formatDateTime(state?.last_attempt_at)}</div>
-        {state?.last_reason && <div>Reason: {titleCase(state.last_reason)}</div>}
-        {state?.last_error && (
-          <div className="text-amber-200">Last error: {state.last_error}</div>
-        )}
-      </div>
-    </article>
-  );
-}
-
-function AutoIndexFreshnessPanel({ status }: { status: AutoIndexStatusResponse }) {
-  const sourceStates = status.state.source_types || {};
-  const recentEvents = status.state.recent_events || [];
-
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-1.5 text-xs sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          title="Auto Index"
-          value={<span className={`rounded-md border px-1.5 py-0.5 text-[10px] leading-none ${statusTone(status.status)}`}>{status.status}</span>}
-          subtitle={status.mode}
-          icon={<RefreshCw className="h-3.5 w-3.5" />}
-        />
-        <MetricCard
-          title="Pending"
-          value={formatNumber(status.state.pending_operations)}
-          subtitle="Queued/running"
-          icon={<Play className="h-3.5 w-3.5" />}
-        />
-        <MetricCard
-          title="Last Success"
-          value={formatDateTime(status.state.last_success_at)}
-          subtitle="Automatic refresh"
-          icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-        />
-        <MetricCard
-          title="Failures"
-          value={formatNumber(status.state.failure_count)}
-          subtitle={status.state.last_error || "No last error"}
-          icon={<AlertTriangle className="h-3.5 w-3.5" />}
-        />
-      </div>
-
-      <div className="grid gap-2 lg:grid-cols-3">
-        {["historical_incident", "detection_control", "case_closure"].map((sourceType) => (
-          <AutoIndexSourceCard
-            key={sourceType}
-            sourceType={sourceType}
-            state={sourceStates[sourceType]}
-          />
-        ))}
-      </div>
-
-      {recentEvents.length > 0 ? (
-        <div className="overflow-hidden rounded-md border border-slate-800 bg-slate-950">
-          <div className="border-b border-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-100">
-            Recent automatic refresh events
-          </div>
-          <div className="divide-y divide-slate-800">
-            {recentEvents.slice(0, 5).map((event, index) => (
-              <div
-                key={`${event.at}-${event.source}-${index}`}
-                className="grid gap-1 px-2.5 py-2 text-xs md:grid-cols-[160px_minmax(0,1fr)_120px]"
-              >
-                <div className="text-slate-500">{formatDateTime(event.at)}</div>
-                <div className="min-w-0">
-                  <div className="truncate text-slate-200">
-                    {AUTO_INDEX_SOURCE_LABELS[event.source_type] || titleCase(event.source_type)} · {event.source}
-                  </div>
-                  <div className="truncate text-[11px] text-slate-500">
-                    {titleCase(event.reason)}
-                    {event.error ? ` · ${event.error}` : ""}
-                  </div>
-                </div>
-                <div>
-                  <span className={`rounded-md border px-1.5 py-0.5 text-[10px] ${statusTone(event.status)}`}>
-                    {event.status}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-          No automatic refresh event has been recorded yet.
-        </div>
-      )}
-
-      <Boundary text={status.decision_boundary} />
-    </div>
-  );
+function isAppliedResult(result: SemanticOperationResult) {
+  return Boolean(result.applied) || result.mode?.toUpperCase() === "APPLY";
 }
 
 export default function SemanticMemoryPage() {
+  const [tab, selectTab] = useHashTab(TAB_IDS);
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
   const [indexStatus, setIndexStatus] = useState<IndexStatusResponse | null>(null);
   const [capabilities, setCapabilities] = useState<CapabilitiesResponse | null>(null);
@@ -725,7 +326,11 @@ export default function SemanticMemoryPage() {
   const [operationRunning, setOperationRunning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [operationError, setOperationError] = useState<string | null>(null);
+  const [operationError, setOperationError] = useState<{
+    operation: SemanticOperation;
+    message: string;
+  } | null>(null);
+  const [confirmingOperation, setConfirmingOperation] = useState<SemanticOperation | null>(null);
 
   const canView = user?.role === "ADMIN" || user?.role === "ANALYST";
   const canOperate = user?.role === "ADMIN";
@@ -736,7 +341,6 @@ export default function SemanticMemoryPage() {
     if (current.role !== "ADMIN" && current.role !== "ANALYST") {
       return {
         current,
-        forbidden: true as const,
         nextIndexStatus: null,
         nextCapabilities: null,
         nextAutoIndexStatus: null,
@@ -769,7 +373,6 @@ export default function SemanticMemoryPage() {
 
     return {
       current,
-      forbidden: false as const,
       nextIndexStatus,
       nextCapabilities,
       nextAutoIndexStatus,
@@ -786,9 +389,6 @@ export default function SemanticMemoryPage() {
       setIndexStatus(result.nextIndexStatus);
       setCapabilities(result.nextCapabilities);
       setAutoIndexStatus(result.nextAutoIndexStatus);
-      if (result.forbidden) {
-        setError("Forbidden: Semantic Memory is available only to ADMIN and ANALYST users.");
-      }
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "Unable to load semantic memory.");
     } finally {
@@ -808,9 +408,6 @@ export default function SemanticMemoryPage() {
         setIndexStatus(result.nextIndexStatus);
         setCapabilities(result.nextCapabilities);
         setAutoIndexStatus(result.nextAutoIndexStatus);
-        if (result.forbidden) {
-          setError("Forbidden: Semantic Memory is available only to ADMIN and ANALYST users.");
-        }
       })
       .catch((exc) => {
         if (active) {
@@ -856,22 +453,9 @@ export default function SemanticMemoryPage() {
     }
   }
 
-  async function runSemanticOperation(
-    operation: "historical-backfill" | "detection-case-backfill" | "retention-cleanup",
-    apply: boolean,
-  ) {
+  // With apply = true this is called only by the confirmation dialog.
+  async function runSemanticOperation(operation: SemanticOperation, apply: boolean) {
     if (!canOperate) return;
-
-    if (apply) {
-      const accepted = window.confirm(
-        operation === "historical-backfill"
-          ? "Apply historical incident memory backfill now?"
-          : operation === "detection-case-backfill"
-            ? "Apply Detection Control and Case Closure semantic memory backfill now?"
-          : "Apply historical incident memory retention cleanup now?"
-      );
-      if (!accepted) return;
-    }
 
     const operationKey = `${operation}:${apply ? "apply" : "dry-run"}`;
     setOperationRunning(operationKey);
@@ -927,364 +511,913 @@ export default function SemanticMemoryPage() {
       }
 
       if (apply) {
+        setConfirmingOperation(null);
         await load();
       }
     } catch (exc) {
-      setOperationError(exc instanceof Error ? exc.message : "Semantic memory operation failed.");
+      setOperationError({
+        operation,
+        message: exc instanceof Error ? exc.message : "Semantic memory operation failed.",
+      });
     } finally {
       setOperationRunning(null);
     }
   }
 
-  const sourceTypeCounts = indexStatus?.source_type_counts ?? {};
-  const historicalCount = sourceTypeCounts.historical_incident ?? 0;
-  const knowledgeCount = sourceTypeCounts.knowledge_base ?? 0;
-  const detectionControlCount = sourceTypeCounts.detection_control ?? 0;
-  const caseClosureCount = sourceTypeCounts.case_closure ?? 0;
-
-  const documentsByType = useMemo(() => {
-    const grouped = new Map<string, IndexDocument[]>();
-    for (const document of indexStatus?.documents ?? []) {
-      const key = document.source_type || "unknown";
-      grouped.set(key, [...(grouped.get(key) ?? []), document]);
-    }
-    return grouped;
-  }, [indexStatus?.documents]);
-  const knowledgeDocuments = documentsByType.get("knowledge_base") ?? [];
+  const operationResults: Record<SemanticOperation, SemanticOperationResult | null> = {
+    "historical-backfill": backfillResult,
+    "detection-case-backfill": detectionCaseResult,
+    "retention-cleanup": retentionResult,
+  };
+  const confirming =
+    OPERATIONS.find((operation) => operation.id === confirmingOperation) ?? null;
+  const confirmingResult = confirming ? operationResults[confirming.id] : null;
 
   return (
-    <AppShell width="wide" gutter="compact" padding="compact" contentClassName="xl:py-4">
-      <div className="min-w-0">
-          <header className="mb-4 flex flex-col gap-3 border-b border-slate-800 pb-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0">
-              <Link
-                href="/"
-                className="mb-2 inline-flex items-center gap-1.5 text-xs text-cyan-300 hover:text-cyan-200"
-              >
-                Back to Dashboard
-              </Link>
+    <AppShell>
+      <EnterprisePageHeader
+        title="Semantic memory"
+        description="What the AI can look up: playbooks, past incidents, detection rules and closed cases, searched by meaning."
+        secondaryActions={
+          <EnterpriseIconButton
+            icon={
+              <RefreshCw
+                aria-hidden="true"
+                className={cx("h-4 w-4", refreshing && "animate-spin")}
+              />
+            }
+            label="Refresh semantic memory"
+            onClick={() => void load()}
+            disabled={refreshing}
+          />
+        }
+      />
 
-              <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-cyan-300">
-                <Database className="h-3.5 w-3.5" />
-                Settings
-              </div>
+      {error && (
+        <EnterpriseErrorState
+          title="Unable to load semantic memory"
+          message={`API error: ${error}${indexStatus ? ". Last loaded data remains visible." : ""}`}
+          onRetry={load}
+          className="mb-4"
+        />
+      )}
 
-              <h1 className="text-xl font-semibold tracking-tight">Semantic Memory</h1>
+      {loading ? (
+        <EnterprisePanel>
+          <EnterpriseSkeleton label="Loading semantic memory" rows={5} />
+        </EnterprisePanel>
+      ) : user && !canView ? (
+        <EnterpriseSection>
+          <EnterpriseEmptyState
+            icon={<Lock aria-hidden="true" className="h-5 w-5" />}
+            title="Your role cannot open this page"
+            description="Semantic memory is available only to ADMIN and ANALYST users."
+          />
+        </EnterpriseSection>
+      ) : canView && indexStatus && capabilities && autoIndexStatus ? (
+        <>
+          <MemoryNotice status={indexStatus} />
 
-              <p className="mt-1 max-w-4xl text-xs leading-5 text-slate-500">
-                Qdrant governance, index visibility, semantic search and admin-controlled memory operations.
-              </p>
-            </div>
+          <EnterpriseTabs
+            items={TABS}
+            value={tab}
+            onChange={(id) => selectTab(id as (typeof TAB_IDS)[number])}
+            label="Semantic memory views"
+            idPrefix={TAB_ID_PREFIX}
+          />
 
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={refreshing}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs text-slate-200 shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-          </header>
+          <EnterpriseTabPanel idPrefix={TAB_ID_PREFIX} id={tab} className="space-y-6 pt-5">
+            {tab === "search" && (
+              <>
+                <EnterpriseSection>
+                  <form onSubmit={runSearch}>
+                    <EnterpriseFilterBar label="Search semantic memory">
+                      <EnterpriseSearchInput
+                        label="Search query"
+                        hideLabel
+                        value={search}
+                        onChange={setSearch}
+                        onClear={() => setSearch("")}
+                        maxLength={500}
+                        placeholder="Describe what you are looking for, for example: ssh brute force"
+                        containerClassName="min-w-0 flex-1 basis-72"
+                        className="[&::-webkit-search-cancel-button]:appearance-none"
+                      />
+                      <EnterpriseSelect
+                        variant="inline"
+                        label="Source"
+                        value={searchSourceType}
+                        onChange={setSearchSourceType}
+                        options={SEARCH_SOURCE_OPTIONS}
+                      />
+                      <EnterpriseButton
+                        type="submit"
+                        tone="primary"
+                        disabled={searching || !search.trim()}
+                        icon={
+                          searching ? (
+                            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                          ) : undefined
+                        }
+                      >
+                        {searching ? "Searching..." : "Search"}
+                      </EnterpriseButton>
+                    </EnterpriseFilterBar>
+                  </form>
 
-          {error && (
-            <div className="mb-3 rounded-lg border border-red-800 bg-red-950/60 p-3 text-xs text-red-200">
-              API error: {error}
-            </div>
-          )}
+                  {searchError && (
+                    <EnterpriseErrorState
+                      title="The search failed"
+                      message={searchError}
+                      className="mt-4"
+                    />
+                  )}
 
-          {loading ? (
-            <section className="rounded-lg border border-slate-800 bg-slate-900 p-3 text-xs text-slate-300">
-              Loading semantic memory...
-            </section>
-          ) : canView && indexStatus && capabilities && autoIndexStatus ? (
-            <div className="space-y-3">
-              <section className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-6">
-                <MetricCard
-                  title="Status"
-                  value={<span className={`rounded-md border px-1.5 py-0.5 text-[10px] leading-none ${statusTone(indexStatus.status)}`}>{indexStatus.status}</span>}
-                  subtitle={capabilities.provider}
-                  icon={<ShieldCheck className="h-3.5 w-3.5" />}
-                />
-                <MetricCard
-                  title="Collection"
-                  value={indexStatus.collection}
-                  subtitle={indexStatus.indexing_mode}
-                  icon={<Database className="h-3.5 w-3.5" />}
-                />
-                <MetricCard
-                  title="Points"
-                  value={formatNumber(indexStatus.points_count)}
-                  subtitle={`${formatNumber(indexStatus.points_scanned)} scanned`}
-                  icon={<ActivityDot />}
-                />
-                <MetricCard
-                  title="Documents"
-                  value={formatNumber(indexStatus.documents_count)}
-                  subtitle={`${formatNumber(indexStatus.documents.length)} sources`}
-                  icon={<FileText className="h-3.5 w-3.5" />}
-                />
-                <MetricCard
-                  title="Knowledge Base"
-                  value={formatNumber(knowledgeCount)}
-                  subtitle="Indexed chunks"
-                  icon={<BookOpen className="h-3.5 w-3.5" />}
-                />
-                <MetricCard
-                  title="Historical Memory"
-                  value={formatNumber(historicalCount)}
-                  subtitle="Incident memory"
-                  icon={<History className="h-3.5 w-3.5" />}
-                />
-              </section>
+                  <SearchResults response={searchResult} />
+                </EnterpriseSection>
 
-              <Boundary text={indexStatus.decision_boundary || capabilities.decision_boundary} />
+                <EnterpriseDisclosure
+                  title="What the memory may be used for"
+                  description="It gives context to analysts and to the AI. It never decides."
+                >
+                  <MemoryUses capabilities={capabilities} autoIndexStatus={autoIndexStatus} />
+                </EnterpriseDisclosure>
+              </>
+            )}
 
-              <Section
-                title="Knowledge Base Documents"
-                icon={<FileText className="h-3.5 w-3.5" />}
-                collapsible
-              >
-                {knowledgeDocuments.length > 0 ? (
-                  <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
-                    {knowledgeDocuments.map((document) => (
-                      <KnowledgeDocumentCard key={document.source} document={document} />
+            {tab === "index" && (
+              <IndexTab
+                indexStatus={indexStatus}
+                capabilities={capabilities}
+                autoIndexStatus={autoIndexStatus}
+              />
+            )}
+
+            {tab === "maintenance" && (
+              <>
+                <EnterpriseSection
+                  title="Maintenance jobs"
+                  description={
+                    canOperate
+                      ? "Use these jobs to fill gaps in the memory or to clean it up. A preview changes nothing."
+                      : "Jobs that fill gaps in the memory or clean it up. ADMIN role is required to run them."
+                  }
+                >
+                  <ul className="divide-y divide-slate-800">
+                    {OPERATIONS.map((operation) => (
+                      <OperationRow
+                        key={operation.id}
+                        operation={operation}
+                        canOperate={canOperate}
+                        running={operationRunning}
+                        result={operationResults[operation.id]}
+                        error={
+                          operationError?.operation === operation.id && !confirming
+                            ? operationError.message
+                            : null
+                        }
+                        onPreview={() => void runSemanticOperation(operation.id, false)}
+                        onApply={() => {
+                          setOperationError(null);
+                          setConfirmingOperation(operation.id);
+                        }}
+                      />
                     ))}
-                  </div>
-                ) : (
-                  <div className="rounded-md border border-slate-800 bg-slate-950 p-3 text-xs text-slate-500">
-                    No knowledge base documents indexed.
-                  </div>
-                )}
-              </Section>
+                  </ul>
+                </EnterpriseSection>
 
-              <Section
-                title="Capabilities / Guardrails"
-                icon={<ShieldCheck className="h-3.5 w-3.5" />}
-                description={capabilities.decision_boundary}
-                collapsible
-              >
-                <div className="grid gap-2 text-xs lg:grid-cols-2">
-                  <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-                    <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">Allowed</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {capabilities.allowed_uses.map((item) => (
-                        <span key={item} className="rounded-md border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-[11px] text-emerald-200">
-                          {titleCase(item)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="rounded-md border border-slate-800 bg-slate-950 p-2.5">
-                    <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">Forbidden</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {capabilities.forbidden_uses.map((item) => (
-                        <span key={item} className="rounded-md border border-red-900 bg-red-950/40 px-2 py-1 text-[11px] text-red-200">
-                          {titleCase(item)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </Section>
+                <EnterpriseDisclosure
+                  title="Run from the command line"
+                  description="Commands for the server. Knowledge base documents can only be indexed this way."
+                >
+                  <dl className="space-y-4">
+                    {RUNBOOK.map((item) => (
+                      <div key={item.command}>
+                        <dt className="text-sm text-slate-300">{item.label}</dt>
+                        <dd
+                          className={cx(
+                            SOC_CONTROL_CLASSES.panel,
+                            "mt-1.5 overflow-x-auto whitespace-nowrap px-3 py-2 font-mono text-[13px] text-slate-300"
+                          )}
+                        >
+                          {item.command}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </EnterpriseDisclosure>
+              </>
+            )}
+          </EnterpriseTabPanel>
+        </>
+      ) : null}
 
-              <Section
-                title="Historical Incident Memory"
-                icon={<History className="h-3.5 w-3.5" />}
-                collapsible
-              >
-                <div className="grid gap-1.5 text-xs sm:grid-cols-2 xl:grid-cols-4">
-                  <MetricCard
-                    title="Indexed Points"
-                    value={formatNumber(historicalCount)}
-                    subtitle="Historical chunks"
-                    icon={<History className="h-3.5 w-3.5" />}
-                  />
-                  <MetricCard
-                    title="Source Type"
-                    value="Historical Incident"
-                    subtitle="Qdrant memory"
-                    icon={<Database className="h-3.5 w-3.5" />}
-                  />
-                  <MetricCard
-                    title="Mode"
-                    value="Manual CLI"
-                    subtitle="Indexing mode"
-                    icon={<Terminal className="h-3.5 w-3.5" />}
-                  />
-                  <MetricCard
-                    title="Governed Memory"
-                    value={formatNumber(detectionControlCount + caseClosureCount)}
-                    subtitle={`${formatNumber(detectionControlCount)} controls / ${formatNumber(caseClosureCount)} closures`}
-                    icon={<ShieldCheck className="h-3.5 w-3.5" />}
-                  />
-                </div>
-              </Section>
-
-              <Section
-                title="Auto Indexing Freshness"
-                icon={<RefreshCw className="h-3.5 w-3.5" />}
-                description={autoIndexStatus.message}
-                collapsible
-              >
-                <AutoIndexFreshnessPanel status={autoIndexStatus} />
-              </Section>
-
-              <Section
-                title="Operational Controls"
-                icon={<Play className="h-3.5 w-3.5" />}
-                description="Admin-only dry-run and apply actions for historical memory backfill and retention cleanup. Knowledge base points are never deleted by retention."
-                collapsible
-              >
-                {operationError && (
-                  <div className="mb-3 rounded-md border border-red-800 bg-red-950/60 p-3 text-xs text-red-200">
-                    {operationError}
-                  </div>
-                )}
-
-                <div className="grid items-stretch gap-2 xl:grid-cols-3">
-                  <OperationControlCard
-                    title="Historical backfill"
-                    description="Index closed, resolved and false-positive incidents as advisory historical memory."
-                    icon={<History className="h-3.5 w-3.5" />}
-                    stats={[
-                      ["Limit", "10,000"],
-                      ["Open Incidents", "Excluded"],
-                    ]}
-                    applyRunning={operationRunning === "historical-backfill:apply"}
-                    onDryRun={() => void runSemanticOperation("historical-backfill", false)}
-                    onApply={() => void runSemanticOperation("historical-backfill", true)}
-                    disabled={!canOperate || Boolean(operationRunning)}
-                    result={backfillResult}
-                  />
-
-                  <OperationControlCard
-                    title="Detection / Case memory"
-                    description="Index governed detection controls and final case closure outcomes as advisory memory."
-                    icon={<ShieldCheck className="h-3.5 w-3.5" />}
-                    stats={[
-                      ["Controls", formatNumber(detectionControlCount)],
-                      ["Closures", formatNumber(caseClosureCount)],
-                    ]}
-                    applyRunning={operationRunning === "detection-case-backfill:apply"}
-                    onDryRun={() => void runSemanticOperation("detection-case-backfill", false)}
-                    onApply={() => void runSemanticOperation("detection-case-backfill", true)}
-                    disabled={!canOperate || Boolean(operationRunning)}
-                    result={detectionCaseResult}
-                  />
-
-                  <OperationControlCard
-                    title="Retention cleanup"
-                    description="Review stale, missing or duplicate historical memory points before deletion."
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                    stats={[
-                      ["Retention", "180 days"],
-                      ["Scope", "Historical only"],
-                    ]}
-                    applyTone="amber"
-                    applyIcon="trash"
-                    applyRunning={operationRunning === "retention-cleanup:apply"}
-                    onDryRun={() => void runSemanticOperation("retention-cleanup", false)}
-                    onApply={() => void runSemanticOperation("retention-cleanup", true)}
-                    disabled={!canOperate || Boolean(operationRunning)}
-                    result={retentionResult}
-                  />
-                </div>
-
-                {!canOperate && (
-                  <div className="mt-2 rounded-md border border-amber-800 bg-amber-950/40 p-2.5 text-xs text-amber-100">
-                    ADMIN role is required to run semantic memory backfill or retention cleanup.
-                  </div>
-                )}
-              </Section>
-
-              <Section title="Semantic Search Test" icon={<Search className="h-3.5 w-3.5" />}>
-                <form onSubmit={runSearch} className="grid items-end gap-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
-                  <label className="grid gap-1 text-xs text-slate-400">
-                    Search query
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    maxLength={500}
-                    placeholder="ssh brute force"
-                    className="h-9 min-w-0 flex-1 rounded-md border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 outline-none placeholder:text-slate-600 focus:border-cyan-700"
-                  />
-                  </label>
-                  <label className="grid gap-1 text-xs text-slate-400">
-                    Source type
-                  <select
-                    value={searchSourceType}
-                    onChange={(event) => setSearchSourceType(event.target.value)}
-                    className="h-9 rounded-md border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 outline-none focus:border-cyan-700"
-                  >
-                    <option value="">All source types</option>
-                    <option value="knowledge_base">Knowledge Base</option>
-                    <option value="historical_incident">Historical Incidents</option>
-                    <option value="detection_control">Detection Control</option>
-                    <option value="case_closure">Case Closure</option>
-                  </select>
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={searching || !search.trim()}
-                    className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-cyan-800 bg-cyan-950 px-3 text-xs font-medium text-cyan-100 hover:bg-cyan-900 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Search className="h-3.5 w-3.5" />
-                    Search
-                  </button>
-                </form>
-
-                {searchError && (
-                  <div className="mt-3 rounded-md border border-red-800 bg-red-950/60 p-3 text-xs text-red-200">
-                    {searchError}
-                  </div>
-                )}
-
-                {searchResult && (
-                  <div className="mt-3 space-y-2">
-                    <Boundary text={searchResult.decision_boundary} />
-                    <div className="grid gap-2">
-                      {searchResult.results.map((result) => (
-                        <SearchResultCard key={result.id} result={result} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </Section>
-
-              <Section
-                title="Manual Runbook"
-                icon={<Terminal className="h-3.5 w-3.5" />}
-                collapsible
-              >
-                <div className="space-y-2">
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python rag_index.py" />
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python scripts/index_historical_incidents_to_qdrant.py --dry-run" />
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python scripts/index_historical_incidents_to_qdrant.py --apply" />
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python scripts/index_detection_case_memory_to_qdrant.py --dry-run" />
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python scripts/index_detection_case_memory_to_qdrant.py --apply" />
-                  <RunbookCommand command="PYTHONPATH=. .venv/bin/python scripts/qdrant_memory_retention.py --dry-run" />
-                </div>
-              </Section>
-            </div>
-          ) : (
-            <section className="rounded-lg border border-amber-800 bg-amber-950/50 p-3 text-xs text-amber-100">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Semantic Memory is available only to ADMIN and ANALYST users.</span>
-              </div>
-            </section>
-          )}
-      </div>
+      {confirming && (
+        <EnterpriseConfirmationDialog
+          open
+          title={confirming.title}
+          description={confirming.confirmQuestion}
+          confirmLabel={confirming.applyLabel}
+          confirmTone={confirming.destructive ? "danger" : "primary"}
+          busy={Boolean(operationRunning)}
+          onConfirm={() => runSemanticOperation(confirming.id, true)}
+          onCancel={() => setConfirmingOperation(null)}
+        >
+          <div className="space-y-3">
+            <p className="leading-6">
+              {confirming.description} {confirming.settings}
+            </p>
+            {confirmingResult && !isAppliedResult(confirmingResult) && (
+              <OperationResult result={confirmingResult} />
+            )}
+            {operationError?.operation === confirming.id && (
+              <EnterpriseErrorState title="The job failed" message={operationError.message} />
+            )}
+          </div>
+        </EnterpriseConfirmationDialog>
+      )}
     </AppShell>
   );
 }
 
-function ActivityDot() {
+/** Shown above the tabs when a search cannot return anything useful. */
+function MemoryNotice({ status }: { status: IndexStatusResponse }) {
+  const value = status.status.toUpperCase();
+  if (value === "OK") return null;
+
+  if (value === "ERROR") {
+    return (
+      <EnterpriseErrorState
+        title="The memory could not be read"
+        message={status.message}
+        className="mb-4"
+      />
+    );
+  }
+
+  const disabled = value === "DISABLED";
+  const tone = SOC_TONE_CLASSES[disabled ? "neutral" : "warning"];
+
   return (
-    <span className="relative flex h-3.5 w-3.5">
-      <span className="absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-20" />
-      <span className="relative inline-flex h-3.5 w-3.5 rounded-full border border-cyan-300 bg-cyan-500/40" />
+    <div
+      role="status"
+      className={cx(
+        "mb-4 flex items-start gap-3 rounded-lg border p-3 text-sm leading-6",
+        tone.panel
+      )}
+    >
+      <Info aria-hidden="true" className={cx("mt-1 h-4 w-4 shrink-0", tone.text)} />
+      <p className="min-w-0 flex-1 text-slate-200">
+        {disabled
+          ? "Semantic memory is turned off in the server configuration, so searches return nothing."
+          : "The memory is empty or its collection is missing, so searches return nothing. An admin can fill it from Maintenance."}
+      </p>
+    </div>
+  );
+}
+
+function SourceName({
+  source,
+  className,
+}: {
+  source: string | null | undefined;
+  className?: string;
+}) {
+  const { label, href } = describeSource(source);
+
+  if (!href) {
+    return (
+      <span className={cx("break-words", className)} title={source ?? undefined}>
+        {label}
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      href={href}
+      className={cx("rounded-sm hover:text-cyan-300", SOC_CONTROL_CLASSES.focus, className)}
+    >
+      {label}
+    </Link>
+  );
+}
+
+function SearchResults({ response }: { response: SearchResponse | null }) {
+  if (!response) {
+    return (
+      <EnterpriseEmptyState
+        icon={<Search aria-hidden="true" className="h-5 w-5" />}
+        title="Search by meaning, not by exact words"
+        description="The search returns the five closest passages. Use it to find similar incidents and playbooks, or to check what the AI can see about a topic."
+      />
+    );
+  }
+
+  if (response.results.length === 0) {
+    return (
+      <EnterpriseEmptyState
+        icon={<Search aria-hidden="true" className="h-5 w-5" />}
+        title={response.enabled ? `Nothing found for "${response.query}"` : "Nothing was searched"}
+        description={
+          response.enabled
+            ? "Describe it with other words, or search in all sources."
+            : "Semantic memory is turned off in the server configuration."
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="mt-5">
+      <p role="status" className="text-sm leading-6 text-slate-400">
+        {plural(response.results.length, "result")} for{" "}
+        <span className="font-medium text-slate-200">{response.query}</span>
+        {response.source_type ? ` in ${sourceTypeLabel(response.source_type).toLowerCase()}` : ""},
+        closest first. They are context for an analyst, not a decision.
+      </p>
+      <ul className="mt-3 divide-y divide-slate-800 border-t border-slate-800">
+        {response.results.map((result) => (
+          <SearchResultItem key={result.id} result={result} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SearchResultItem({ result }: { result: SearchResult }) {
+  const [expanded, setExpanded] = useState(false);
+  const text = (result.text ?? "").replace(/\n{2,}/g, "\n").trim();
+  // Indexed records start with a heading and their id, which the title already shows.
+  const preview = AUTO_INDEX_SOURCE_TYPES.includes(result.source_type ?? "")
+    ? text.split("\n").slice(2).join("\n") || text
+    : text;
+  const isLong = text.length > 420 || text.split("\n").length > 4;
+
+  return (
+    <li className="py-4 last:pb-0">
+      <div className="flex items-baseline justify-between gap-4">
+        <SourceName source={result.source} className="min-w-0 text-sm font-medium text-slate-100" />
+        <span
+          className="shrink-0 text-xs tabular-nums text-slate-400"
+          title="Similarity to the query. The closer to 1, the closer in meaning."
+        >
+          Score {typeof result.score === "number" ? result.score.toFixed(3) : "-"}
+        </span>
+      </div>
+      <div className="mt-0.5 text-xs leading-5 text-slate-500">
+        {sourceTypeLabel(result.source_type)}
+        {typeof result.chunk_index === "number" ? ` · chunk ${result.chunk_index}` : ""}
+      </div>
+      <p
+        className={cx(
+          "mt-2 max-w-5xl whitespace-pre-line break-words text-sm leading-6 text-slate-300",
+          isLong && !expanded && "line-clamp-4"
+        )}
+      >
+        {(isLong && !expanded ? preview : text) || "No preview text available."}
+      </p>
+      {isLong && (
+        <div className="mt-1">
+          <EnterpriseTextButton onClick={() => setExpanded((current) => !current)}>
+            {expanded ? "Show less" : "Show full text"}
+          </EnterpriseTextButton>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function MemoryUses({
+  capabilities,
+  autoIndexStatus,
+}: {
+  capabilities: CapabilitiesResponse;
+  autoIndexStatus: AutoIndexStatusResponse;
+}) {
+  const groups = [
+    { title: "Allowed", items: capabilities.allowed_uses },
+    { title: "Not allowed", items: capabilities.forbidden_uses },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 md:grid-cols-2">
+        {groups.map((group) => (
+          <div key={group.title}>
+            <h3 className="text-sm font-medium text-slate-100">{group.title}</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-300 marker:text-slate-500">
+              {group.items.map((item) => (
+                <li key={item}>{humanizeLabel(item)}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="max-w-5xl space-y-2 text-sm leading-6 text-slate-400">
+        <p>{capabilities.decision_boundary}</p>
+        <p>{autoIndexStatus.decision_boundary}</p>
+      </div>
+    </div>
+  );
+}
+
+function StatusDot({ tone, children }: { tone: SocTone; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        aria-hidden="true"
+        className={cx("h-2 w-2 shrink-0 rounded-full", SOC_TONE_CLASSES[tone].dot)}
+      />
+      {children}
     </span>
+  );
+}
+
+function TableRegion({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className={cx("-mx-3 overflow-x-auto", SOC_CONTROL_CLASSES.focus)}
+    >
+      {children}
+    </div>
+  );
+}
+
+function TableHead({ columns }: { columns: readonly string[] }) {
+  return (
+    <thead className={SOC_TABLE_CLASSES.head}>
+      <tr>
+        {columns.map((column) => (
+          <th key={column} scope="col" className={SOC_TABLE_CLASSES.headCell}>
+            {column}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+function IndexTab({
+  indexStatus,
+  capabilities,
+  autoIndexStatus,
+}: {
+  indexStatus: IndexStatusResponse;
+  capabilities: CapabilitiesResponse;
+  autoIndexStatus: AutoIndexStatusResponse;
+}) {
+  const { state, config } = autoIndexStatus;
+  const sourceStates = state.source_types ?? {};
+  const recentEvents = (state.recent_events ?? []).slice(0, 5);
+
+  const documentsByType = useMemo(() => {
+    const grouped = new Map<string, IndexDocument[]>();
+    for (const document of indexStatus.documents) {
+      const key = document.source_type || "unknown";
+      const group = grouped.get(key);
+      if (group) group.push(document);
+      else grouped.set(key, [document]);
+    }
+    return grouped;
+  }, [indexStatus.documents]);
+  const knowledgeDocuments = documentsByType.get("knowledge_base") ?? [];
+
+  const sourceTypes = Array.from(
+    new Set([
+      ...Object.keys(SOURCE_TYPE_LABELS),
+      ...Object.keys(indexStatus.source_type_counts ?? {}),
+      ...Object.keys(sourceStates),
+    ])
+  );
+  const lastUpdateFailed = Object.values(sourceStates).some(
+    (source) => source.last_status === "ERROR"
+  );
+  const isPartialScan = (indexStatus.points_count ?? 0) > indexStatus.points_scanned;
+
+  return (
+    <>
+      <EnterpriseMetricStrip>
+        <EnterpriseMetricCard
+          stacked
+          title="Indexed passages"
+          value={formatNumber(indexStatus.points_count ?? indexStatus.points_scanned)}
+          subtitle={`From ${plural(indexStatus.documents_count, "source")}`}
+        />
+        <EnterpriseMetricCard
+          stacked
+          title="Last automatic update"
+          value={config.enabled ? relativeTime(state.last_success_at) || "None yet" : "Turned off"}
+          subtitle={
+            state.last_success_at
+              ? formatDateTime(state.last_success_at)
+              : "Runs when a record changes"
+          }
+        />
+        <EnterpriseMetricCard
+          stacked
+          title="Waiting updates"
+          value={formatNumber(state.pending_operations ?? 0)}
+          subtitle="Queued or running"
+        />
+        <EnterpriseMetricCard
+          stacked
+          title="Failed updates"
+          value={formatNumber(state.failure_count ?? 0)}
+          subtitle={
+            state.last_error
+              ? `Last ${relativeTime(state.last_error_at)}: ${state.last_error}`
+              : "No errors recorded"
+          }
+          tone={lastUpdateFailed ? "warning" : "neutral"}
+        />
+      </EnterpriseMetricStrip>
+
+      <EnterpriseSection
+        title="What is indexed"
+        description={
+          isPartialScan
+            ? `Counted on the first ${formatNumber(indexStatus.points_scanned)} of ${formatNumber(indexStatus.points_count)} passages.`
+            : "Documents and records are split into passages. The search compares the passages with your question."
+        }
+      >
+        <TableRegion label="Indexed sources">
+          <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[860px]")}>
+            <colgroup>
+              <col />
+              <col className="w-[15%]" />
+              <col className="w-[22%]" />
+              <col className="w-[18%]" />
+              <col className="w-[23%]" />
+            </colgroup>
+            <TableHead
+              columns={["Source", "Passages", "Automatic update", "Updates so far", "Last record"]}
+            />
+            <tbody className={SOC_TABLE_CLASSES.body}>
+              {sourceTypes.map((sourceType) => (
+                <IndexedSourceRow
+                  key={sourceType}
+                  sourceType={sourceType}
+                  passages={indexStatus.source_type_counts?.[sourceType] ?? 0}
+                  documents={documentsByType.get(sourceType)?.length ?? 0}
+                  automatic={
+                    AUTO_INDEX_SOURCE_TYPES.includes(sourceType) || sourceType in sourceStates
+                  }
+                  enabled={config.enabled}
+                  state={sourceStates[sourceType]}
+                />
+              ))}
+            </tbody>
+          </table>
+        </TableRegion>
+      </EnterpriseSection>
+
+      {recentEvents.length > 0 && (
+        <EnterpriseSection
+          title="Recent automatic updates"
+          description="A failed update never blocks work on incidents, rules or cases."
+        >
+          <TableRegion label="Recent automatic updates">
+            <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[720px]")}>
+              <colgroup>
+                <col />
+                <col className="w-[30%]" />
+                <col className="w-[24%]" />
+                <col className="w-[18%]" />
+              </colgroup>
+              <TableHead columns={["Record", "Reason", "Result", "Time"]} />
+              <tbody className={SOC_TABLE_CLASSES.body}>
+                {recentEvents.map((event, index) => (
+                  <AutoIndexEventRow key={`${event.at}-${event.source}-${index}`} event={event} />
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        </EnterpriseSection>
+      )}
+
+      <div className="space-y-3">
+        <EnterpriseDisclosure
+          title="Knowledge base documents"
+          description="The playbooks and procedures that the search can find."
+        >
+          {knowledgeDocuments.length > 0 ? (
+            <TableRegion label="Knowledge base documents">
+              <table className={cx(SOC_TABLE_CLASSES.table, "min-w-[560px]")}>
+                <colgroup>
+                  <col />
+                  <col className="w-[22%]" />
+                  <col className="w-[22%]" />
+                </colgroup>
+                <TableHead columns={["Document", "Passages", "Unique passages"]} />
+                <tbody className={SOC_TABLE_CLASSES.body}>
+                  {knowledgeDocuments.map((document) => (
+                    <tr key={document.source} className={SOC_TABLE_CLASSES.row}>
+                      <td className={SOC_TABLE_CLASSES.cell}>
+                        <SourceName source={document.source} className="text-slate-100" />
+                      </td>
+                      <td className={SOC_TABLE_CLASSES.cell}>
+                        {formatNumber(document.chunks)}
+                        {document.first_chunk_index !== null && (
+                          <span className={SOC_TABLE_CLASSES.secondary}>
+                            Chunks {document.first_chunk_index} to {document.last_chunk_index ?? "-"}
+                          </span>
+                        )}
+                      </td>
+                      <td className={SOC_TABLE_CLASSES.cell}>
+                        {formatNumber(document.content_hashes_count)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableRegion>
+          ) : (
+            <p className="text-sm leading-6 text-slate-400">
+              No knowledge base documents are indexed. The Maintenance tab has the command.
+            </p>
+          )}
+        </EnterpriseDisclosure>
+
+        <EnterpriseDisclosure
+          title="Technical details"
+          description="Vector database, embedding model and indexing settings."
+        >
+          <div className="grid gap-x-10 gap-y-2 lg:grid-cols-2">
+            <EnterpriseFactList
+              facts={[
+                { label: "Database", value: humanizeLabel(capabilities.provider) },
+                { label: "Collection", value: indexStatus.collection, mono: true },
+                { label: "Status", value: indexStatus.status, mono: true },
+                { label: "Embedding model", value: capabilities.embedding_model, mono: true },
+                { label: "Passages read", value: formatNumber(indexStatus.points_scanned) },
+              ]}
+            />
+            <EnterpriseFactList
+              facts={[
+                {
+                  label: "Automatic",
+                  value: config.enabled
+                    ? `On, ${config.async_enabled ? "in the background" : "while the record is saved"}`
+                    : config.configured_enabled
+                      ? "Off, because semantic memory is turned off"
+                      : "Off in the server configuration",
+                },
+                {
+                  label: "Open incidents",
+                  value: config.include_open_incidents
+                    ? "Included in automatic updates"
+                    : "Left out of automatic updates",
+                },
+                { label: "Indexing mode", value: indexStatus.indexing_mode, mono: true },
+                { label: "Update mode", value: autoIndexStatus.mode, mono: true },
+                { label: "State file", value: config.state_path, mono: true },
+              ]}
+            />
+          </div>
+        </EnterpriseDisclosure>
+      </div>
+    </>
+  );
+}
+
+function IndexedSourceRow({
+  sourceType,
+  passages,
+  documents,
+  automatic,
+  enabled,
+  state,
+}: {
+  sourceType: string;
+  passages: number;
+  documents: number;
+  automatic: boolean;
+  enabled: boolean;
+  state: AutoIndexSourceState | undefined;
+}) {
+  const status = state?.last_status ?? null;
+  const hasRun =
+    (state?.success_count ?? 0) + (state?.skipped_count ?? 0) + (state?.failure_count ?? 0) > 0;
+
+  return (
+    <tr className={SOC_TABLE_CLASSES.row}>
+      <td className={cx(SOC_TABLE_CLASSES.cell, "font-medium text-slate-100")}>
+        {sourceTypeLabel(sourceType)}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <span className="tabular-nums">{formatNumber(passages)}</span>
+        {documents > 0 && (
+          <span className={SOC_TABLE_CLASSES.secondary}>
+            {plural(documents, sourceType === "knowledge_base" ? "document" : "record")}
+          </span>
+        )}
+      </td>
+      {automatic ? (
+        <>
+          <td className={SOC_TABLE_CLASSES.cell}>
+            <StatusDot tone={enabled && status ? statusTone(status) : "neutral"}>
+              {!enabled ? "Turned off" : status ? autoIndexStatusLabel(status) : "Not run yet"}
+            </StatusDot>
+            {state?.last_success_at && (
+              <span
+                className={SOC_TABLE_CLASSES.secondary}
+                title={formatDateTime(state.last_success_at)}
+              >
+                Last success {relativeTime(state.last_success_at)}
+              </span>
+            )}
+            {status !== "SUCCESS" && state?.last_attempt_at && (
+              <span
+                className={SOC_TABLE_CLASSES.secondary}
+                title={formatDateTime(state.last_attempt_at)}
+              >
+                Last attempt {relativeTime(state.last_attempt_at)}
+              </span>
+            )}
+            {state?.last_error && (
+              <span className="mt-0.5 block break-words text-xs leading-5 text-orange-300">
+                {state.last_error}
+              </span>
+            )}
+          </td>
+          <td className={SOC_TABLE_CLASSES.cell}>
+            {hasRun ? (
+              <>
+                {formatNumber(state?.success_count ?? 0)} done
+                <span className={SOC_TABLE_CLASSES.secondary}>
+                  {formatNumber(state?.skipped_count ?? 0)} skipped,{" "}
+                  {formatNumber(state?.failure_count ?? 0)} failed
+                </span>
+              </>
+            ) : (
+              "None"
+            )}
+          </td>
+          <td className={SOC_TABLE_CLASSES.cell}>
+            {state?.last_source ? <SourceName source={state.last_source} /> : "-"}
+            {state?.last_reason && (
+              <span className={SOC_TABLE_CLASSES.secondary}>
+                {humanizeLabel(state.last_reason)}
+              </span>
+            )}
+          </td>
+        </>
+      ) : (
+        <td colSpan={3} className={cx(SOC_TABLE_CLASSES.cell, "text-slate-400")}>
+          {sourceType === "knowledge_base"
+            ? "Not automatic: indexed from the command line"
+            : "Not automatic"}
+        </td>
+      )}
+    </tr>
+  );
+}
+
+function AutoIndexEventRow({ event }: { event: AutoIndexRecentEvent }) {
+  const skipReason = event.result?.skip_reason;
+  const detail = event.error || (typeof skipReason === "string" ? humanizeLabel(skipReason) : "");
+
+  return (
+    <tr className={SOC_TABLE_CLASSES.row}>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <SourceName source={event.source} className="font-medium text-slate-100" />
+        <span className={SOC_TABLE_CLASSES.secondary}>{sourceTypeLabel(event.source_type)}</span>
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>{humanizeLabel(event.reason)}</td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        <StatusDot tone={statusTone(event.status)}>{autoIndexStatusLabel(event.status)}</StatusDot>
+        {detail && (
+          <span className={cx(SOC_TABLE_CLASSES.secondary, "break-words")}>{detail}</span>
+        )}
+      </td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        {relativeTime(event.at) || "-"}
+        <span className={SOC_TABLE_CLASSES.secondary}>{formatDateTime(event.at)}</span>
+      </td>
+    </tr>
+  );
+}
+
+function OperationRow({
+  operation,
+  canOperate,
+  running,
+  result,
+  error,
+  onPreview,
+  onApply,
+}: {
+  operation: OperationDefinition;
+  canOperate: boolean;
+  running: string | null;
+  result: SemanticOperationResult | null;
+  error: string | null;
+  onPreview: () => void;
+  onApply: () => void;
+}) {
+  const previewing = running === `${operation.id}:dry-run`;
+
+  return (
+    <li className="py-5 first:pt-0 last:pb-0">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-8">
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium text-slate-100">{operation.title}</h3>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-300">{operation.description}</p>
+          <p className="max-w-3xl text-xs leading-5 text-slate-500">{operation.settings}</p>
+        </div>
+        {canOperate && (
+          <div className="flex shrink-0 gap-2">
+            <EnterpriseButton
+              size="xs"
+              tone="secondary"
+              onClick={onPreview}
+              disabled={Boolean(running)}
+              ariaLabel={`Preview: ${operation.title}`}
+              icon={
+                previewing ? (
+                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                ) : undefined
+              }
+            >
+              {previewing ? "Checking..." : "Preview"}
+            </EnterpriseButton>
+            <EnterpriseButton
+              size="xs"
+              tone={operation.destructive ? "danger" : "secondary"}
+              onClick={onApply}
+              disabled={Boolean(running)}
+              ariaLabel={`${operation.applyLabel}: ${operation.title}`}
+            >
+              {operation.applyLabel}
+            </EnterpriseButton>
+          </div>
+        )}
+      </div>
+
+      {error && <EnterpriseErrorState title="The job failed" message={error} className="mt-3" />}
+
+      {result && (
+        <div className="mt-3">
+          <OperationResult result={result} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+type Count = [label: string, value: number | undefined];
+
+/** A preview writes nothing, so the numbers of what was written appear only after a real run. */
+function OperationResult({ result }: { result: SemanticOperationResult }) {
+  const applied = isAppliedResult(result);
+  const counts: Count[] =
+    result.operation === "retention_cleanup"
+      ? [
+          ["Entries checked", result.scanned_points],
+          ["To delete", result.candidates],
+          ...(applied ? [["Deleted", result.deleted] satisfies Count] : []),
+        ]
+      : [
+          ["Records found", result.records_prepared],
+          ["With redacted data", result.redaction_applied_count],
+          ...(applied ? [["Passages indexed", result.indexed_points] satisfies Count] : []),
+        ];
+  const details: Count[] = [
+    ...Object.entries(result.candidate_reasons ?? {}).map(
+      ([reason, count]): Count => [humanizeLabel(reason), count]
+    ),
+    ["Detection rules", result.detection_control_records],
+    ["Case closures", result.case_closure_records],
+    ["Cases skipped because they are not final", result.case_closure_skipped_non_final],
+    ["Out-of-date entries removed", applied ? result.pruned_points : undefined],
+  ];
+  const detailText = details
+    .filter(([, count]) => count !== undefined)
+    .map(([label, count]) => `${label}: ${formatNumber(count)}`)
+    .join(" · ");
+
+  return (
+    <div role="status" className={cx(SOC_CONTROL_CLASSES.panel, "p-3")}>
+      <StatusDot tone={applied ? "success" : "primary"}>
+        <span className="text-sm font-medium text-slate-100">
+          {applied ? "Done" : "Preview: nothing was changed"}
+        </span>
+      </StatusDot>
+      <dl className="mt-2 flex flex-wrap gap-x-8 gap-y-2">
+        {counts.map(([label, count]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className="text-sm font-medium tabular-nums text-slate-100">
+              {formatNumber(count)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {detailText && <p className="mt-2 text-xs leading-5 text-slate-500">{detailText}</p>}
+    </div>
   );
 }
