@@ -453,7 +453,108 @@ def check_cloudflare_tunnel():
 
 
 
+def suricata_sensor_mode() -> str:
+    """'docker' (default): a local container. 'remote': sensors on other hosts."""
+
+    mode = os.getenv("SURICATA_SENSOR_MODE", "docker").strip().lower()
+    return mode if mode in {"docker", "remote"} else "docker"
+
+
+def configured_remote_sensors() -> list[str]:
+    raw = os.getenv("SURICATA_REMOTE_SENSORS", "")
+    return sorted({name.strip() for name in raw.split(",") if name.strip()})
+
+
+def suricata_sensor_stale_after_seconds() -> int:
+    try:
+        return max(60, int(os.getenv("SURICATA_SENSOR_STALE_AFTER_SECONDS", "900")))
+    except ValueError:
+        return 900
+
+
+def check_remote_suricata_sensors():
+    """Remote sensors only reach the SOC through their EVE events: a sensor is
+    healthy when its latest event (EVE "host", i.e. sensor-name) is recent."""
+
+    started_at = time.perf_counter()
+    stale_after = suricata_sensor_stale_after_seconds()
+    expected = configured_remote_sensors()
+
+    try:
+        now = utc_now()
+        with engine.connect() as connection:
+            rows = connection.execute(
+                sql_text("""
+                    select
+                        coalesce(nullif(raw_event->>'host', ''), '(unnamed)') as sensor,
+                        max(event_timestamp) as last_event
+                    from network_events
+                    where source = 'suricata'
+                      and event_timestamp >= :since
+                    group by 1
+                """),
+                {"since": now - timedelta(seconds=stale_after * 4)},
+            ).mappings().all()
+
+        ages = {}
+        for row in rows:
+            last_event = normalize_db_dt(row["last_event"])
+            if last_event:
+                ages[row["sensor"]] = round((now - last_event).total_seconds(), 2)
+
+        names = expected or sorted(ages)
+        sensors = [
+            {
+                "sensor": name,
+                "last_event_age_seconds": ages.get(name),
+                "status": "OK" if ages.get(name) is not None and ages[name] <= stale_after else "WARN",
+            }
+            for name in names
+        ]
+        silent = [item["sensor"] for item in sensors if item["status"] != "OK"]
+        details = {
+            "mode": "remote",
+            "expected_sensors": expected,
+            "sensors": sensors,
+            "other_sensors": sorted(set(ages) - set(names)),
+            "stale_after_seconds": stale_after,
+        }
+
+        if not sensors:
+            status = "WARN"
+            message = f"No remote Suricata sensor has sent events in the last {stale_after * 4}s."
+        elif silent:
+            status = "WARN"
+            message = (
+                f"{len(silent)} of {len(sensors)} Suricata sensors sent no event "
+                f"in the last {stale_after}s: {', '.join(silent)}."
+            )
+        else:
+            status = "OK"
+            message = f"{len(sensors)} remote Suricata sensor(s) are sending events."
+
+        return component_result(
+            component="suricata_sensor",
+            status=status,
+            message=message,
+            started_at=started_at,
+            details=details,
+        )
+
+    except Exception as exc:
+        return component_result(
+            component="suricata_sensor",
+            status="ERROR",
+            message="Remote Suricata sensor check failed.",
+            started_at=started_at,
+            details={"mode": "remote", "error": "internal_error", "error_type": type(exc).__name__},
+        )
+
+
 def check_suricata_sensor():
+    if suricata_sensor_mode() == "remote":
+        return check_remote_suricata_sensors()
+
     started_at = time.perf_counter()
 
     try:
@@ -479,10 +580,17 @@ def check_suricata_sensor():
                 },
             )
 
+        message = "Suricata Docker sensor is not running."
+        if "permission denied" in result.stderr.lower():
+            message = (
+                "Suricata Docker sensor state is unknown: the API user cannot reach the "
+                "Docker socket. With sensors on other hosts set SURICATA_SENSOR_MODE=remote."
+            )
+
         return component_result(
             component="suricata_sensor",
             status="WARN",
-            message="Suricata Docker sensor is not running.",
+            message=message,
             started_at=started_at,
             details={
                 "container": SURICATA_CONTAINER_NAME,
