@@ -557,8 +557,9 @@ def test_overview_semantics_and_external_observability_remain_canonical() -> Non
     assert 'status === "CRITICAL"' in semantics
     assert 'severity === "LOW"' in semantics
     assert 'if (severity === "LOW") return "low"' in semantics
+    assert 'if (severity === "CRITICAL") return "critical"' in semantics
     assert 'low: {' in semantics
-    assert 'badge: "border-sky-800 bg-sky-950/60 text-sky-200"' in semantics
+    assert 'badge: "border-blue-800 bg-blue-950/60 text-blue-200"' in semantics
     assert 'label: "Observability"' in navigation
     assert "external: true" in navigation
     assert "roles: OPERATOR_ROLES" in navigation

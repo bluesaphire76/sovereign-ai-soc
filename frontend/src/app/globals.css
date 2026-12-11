@@ -61,6 +61,7 @@
   --color-soc-error: var(--soc-error);
   --color-soc-info: var(--soc-info);
   --color-soc-severity-critical: var(--soc-severity-critical);
+  --color-soc-severity-critical-text: var(--soc-severity-critical-text);
   --color-soc-severity-high: var(--soc-severity-high);
   --color-soc-severity-medium: var(--soc-severity-medium);
   --color-soc-severity-low: var(--soc-severity-low);
@@ -95,10 +96,12 @@
   --soc-info: #7c9cff;
   --soc-executive: #a78bfa;
 
-  --soc-severity-critical: #f87171;
-  --soc-severity-high: #fb923c;
-  --soc-severity-medium: #facc15;
-  --soc-severity-low: #60a5fa;
+  /* Severity: crimson, orange, amber, blue. */
+  --soc-severity-critical: #dc143c;
+  --soc-severity-critical-text: #ff5c75;
+  --soc-severity-high: #f97316;
+  --soc-severity-medium: #fbbf24;
+  --soc-severity-low: #3b82f6;
 
   --soc-chart-grid: #222835;
   --soc-chart-axis: #7d8697;
@@ -136,9 +139,10 @@
   --soc-info: #3e5be0;
   --soc-executive: #6d28d9;
 
-  --soc-severity-critical: #dc2626;
+  --soc-severity-critical: #c8102e;
+  --soc-severity-critical-text: #b0102b;
   --soc-severity-high: #ea580c;
-  --soc-severity-medium: #ca8a04;
+  --soc-severity-medium: #c28a00;
   --soc-severity-low: #2563eb;
 
   --soc-chart-grid: #e4e7ec;

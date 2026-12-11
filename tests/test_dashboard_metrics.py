@@ -64,7 +64,39 @@ def test_incident_trend_groups_recent_incidents_by_day_and_risk():
         assert today["total"] == 2
         assert today["high_or_critical"] == 2
         assert today["critical"] == 1
+        assert today["medium"] == 0
         assert today["average_risk"] == 75
+    finally:
+        db.close()
+
+
+def test_incident_trend_counts_medium_with_the_risk_band_limits():
+    db = db_session()
+    now = datetime(2026, 1, 8, 12, 0, tzinfo=timezone.utc)
+
+    try:
+        db.add_all(
+            [
+                Incident(
+                    wazuh_doc_id=f"band-{risk}",
+                    status="NEW",
+                    timestamp="2026-01-08T09:00:00Z",
+                    risk_score=risk,
+                )
+                for risk in (39, 40, 59, 60, 79, 80)
+            ]
+        )
+        db.commit()
+
+        today = build_incident_trend(db, days=1, now=now)["items"][-1]
+
+        # Same limits as riskBand() in the frontend: 80 critical, 60 high, 40 medium.
+        assert today["total"] == 6
+        assert today["critical"] == 1
+        assert today["high_or_critical"] == 3
+        assert today["medium"] == 2
+        low = today["total"] - today["high_or_critical"] - today["medium"]
+        assert low == 1
     finally:
         db.close()
 

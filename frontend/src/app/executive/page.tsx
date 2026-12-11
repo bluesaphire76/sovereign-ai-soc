@@ -333,7 +333,7 @@ function ExecutiveNumbers({ summary }: { summary: ExecutiveSummary["summary"] })
         title="High and critical incidents"
         value={count(summary.high_or_critical_incidents)}
         subtitle={critical > 0 ? `${count(critical)} critical, cases included` : "None critical"}
-        tone={critical > 0 ? "danger" : summary.high_or_critical_incidents > 0 ? "high" : "neutral"}
+        tone={critical > 0 ? "critical" : summary.high_or_critical_incidents > 0 ? "high" : "neutral"}
       />
       <EnterpriseMetricCard
         stacked

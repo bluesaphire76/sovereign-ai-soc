@@ -100,6 +100,8 @@ type IncidentTrendBucket = {
   total: number;
   high_or_critical: number;
   critical: number;
+  /** Risk 40-59; absent from older API versions. */
+  medium?: number;
 };
 
 type IncidentTrendResponse = {
@@ -321,7 +323,8 @@ export default function Home() {
         label: item.label,
         Critical: item.critical,
         High: Math.max(item.high_or_critical - item.critical, 0),
-        Lower: Math.max(item.total - item.high_or_critical, 0),
+        Medium: item.medium ?? 0,
+        Low: Math.max(item.total - item.high_or_critical - (item.medium ?? 0), 0),
       })),
     [incidentTrend?.items]
   );
@@ -503,7 +506,8 @@ export default function Home() {
                               fontSize: 12,
                             }}
                           />
-                          <Bar dataKey="Lower" stackId="risk" fill="var(--soc-border-strong)" />
+                          <Bar dataKey="Low" stackId="risk" fill="var(--soc-severity-low)" />
+                          <Bar dataKey="Medium" stackId="risk" fill="var(--soc-severity-medium)" />
                           <Bar dataKey="High" stackId="risk" fill="var(--soc-severity-high)" />
                           <Bar dataKey="Critical" stackId="risk" fill="var(--soc-severity-critical)" radius={[3, 3, 0, 0]} />
                         </BarChart>
@@ -512,7 +516,8 @@ export default function Home() {
                     <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-400">
                       <LegendDot color="var(--soc-severity-critical)" label="Critical" />
                       <LegendDot color="var(--soc-severity-high)" label="High" />
-                      <LegendDot color="var(--soc-border-strong)" label="Medium & low" />
+                      <LegendDot color="var(--soc-severity-medium)" label="Medium" />
+                      <LegendDot color="var(--soc-severity-low)" label="Low" />
                     </div>
                   </>
                 )}
