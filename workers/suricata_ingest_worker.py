@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import DataError, IntegrityError
 from database import engine
 
 
@@ -71,6 +72,35 @@ def as_int(value):
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def clean_text(value: str) -> str:
+    """Return text that PostgreSQL TEXT and JSONB columns can store.
+
+    Suricata copies raw protocol bytes into fields such as http_method, so a
+    probe carrying a NUL byte reaches the EVE log as "\\u0000". PostgreSQL
+    rejects NUL in TEXT and JSONB, and a lone surrogate cannot be encoded.
+    """
+    if "\x00" in value:
+        value = value.replace("\x00", "")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        value = value.encode("utf-8", errors="replace").decode("utf-8")
+    return value
+
+
+def sanitize_event(value):
+    if isinstance(value, str):
+        return clean_text(value)
+    if isinstance(value, dict):
+        return {
+            clean_text(key) if isinstance(key, str) else key: sanitize_event(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [sanitize_event(item) for item in value]
+    return value
 
 
 def event_fingerprint(event: dict) -> str:
@@ -185,6 +215,7 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
         "duplicates": 0,
         "skipped_invalid_json": 0,
         "skipped_unsupported_type": 0,
+        "skipped_unstorable": 0,
         "dry_run": dry_run,
     }
 
@@ -216,12 +247,29 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
                 continue
 
             stats["supported_events"] += 1
-            rows.append(extract_fields(event))
+            rows.append(extract_fields(sanitize_event(event)))
 
     if not dry_run:
         with engine.begin() as conn:
             for row in rows:
-                result = conn.execute(INSERT_EVENT_SQL, row)
+                # A savepoint per row keeps one unstorable event from blocking
+                # the stream: without it the worker would crash on the same line
+                # after every restart. Connection errors still propagate, so the
+                # offset is not advanced past events that were never written.
+                try:
+                    with conn.begin_nested():
+                        result = conn.execute(INSERT_EVENT_SQL, row)
+                except (DataError, IntegrityError, ValueError) as exc:
+                    stats["skipped_unstorable"] += 1
+                    print(
+                        json.dumps({
+                            "skipped_event_fingerprint": row.get("event_fingerprint"),
+                            "event_type": row.get("event_type"),
+                            "error": type(exc).__name__,
+                        }, sort_keys=True),
+                        flush=True,
+                    )
+                    continue
                 if result.rowcount == 1:
                     stats["inserted"] += 1
                 else:
