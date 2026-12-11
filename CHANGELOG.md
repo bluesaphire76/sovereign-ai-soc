@@ -1,9 +1,27 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 - 2026-12-11
+
+Redesigned interface, enforced Detection Control and operator-network
+resources. See [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md),
+[upgrade](docs/operations/v1.0.0-upgrade.md) and
+[release readiness](docs/validation/v1.0.0-release-readiness.md).
 
 ### Added
 
+- Redesigned web interface:
+  - navigation in five sections plus System, tabs inside each section, a
+    Ctrl/Cmd+K command palette;
+  - dark theme by default with a live switch to light;
+  - Overview with a "Needs attention" queue;
+  - incident and case detail with an AI assessment card and tabs kept in the URL.
+- One severity palette for badges, dots, bars and charts: Critical crimson,
+  High orange, Medium amber, Low blue. `/metrics/incident-trend` adds a
+  `medium` count (risk 40-59), and the Overview trend shows the four severities.
+- `scripts/provision_semantic_proof_model.py` and
+  `AI_SOC_ASSISTANT_V32_NLI_DEVICE=cpu`: the V3.2 semantic proof can run on CPU
+  (float32).
+- `CASE_AI_ANALYSIS_MAX_OUTPUT_TOKENS` (default 1536) for the case AI analysis.
 - `SURICATA_SENSOR_MODE=remote`: the Health check of the Suricata sensor can
   follow sensors on other hosts (their EVE events reach the SOC over the
   network) by the age of the latest event of each sensor, instead of looking
@@ -15,11 +33,41 @@
 
 ### Changed
 
+- The worker enforces the managed noise-suppression and exception versions
+  applied in Detection Control and reloads them at every polling cycle. Before
+  this release they had no effect. Detection rules and source controls remain
+  records.
+- Regular expressions in suppressions and exceptions run with a per-alert time
+  limit (`regex` module, new dependency). A slow expression is paused and
+  reported.
+- Detection Quality compares synthetic incidents with the priority and MITRE
+  techniques of their scenario.
+- Remediation read endpoints no longer call the model; executing an approved
+  action uses the stored plan.
+- The V3.2 writing prompt states the typed publication rules enforced by the
+  proof gate.
+- Case AI recommendations are read only from explicit statements.
+- Vulnerability backfill report names are timestamped and safe on Windows.
 - The gateway unit now `Wants=` the llama.cpp router instead of requiring it.
 - The Docker Suricata sensor check explains when the API user cannot reach the
   Docker socket instead of reporting the sensor as stopped.
 - Platform Health, `doctor` and `validate-runtime` skip Ollama when
   `AI_OLLAMA_ENABLED=false`.
+
+### Fixed
+
+- Passwords and tokens inside raw telemetry or personal fields allowed by a data
+  policy are redacted, also in quoted and escaped JSON.
+- A configuration rollback that restores a removed entry no longer fails with a
+  duplicate key.
+- The Qdrant retention summary test no longer depends on the current date.
+
+### Security / Maintenance
+
+- Repository protection on `main`: signed commits, required pull requests and
+  required checks.
+- Frontend dependency advisories resolved, including `cross-spawn` 7.1.2 and
+  `minimatch` 11.0.10 (development only).
 
 ## v0.9.0 - 2026-09-13
 

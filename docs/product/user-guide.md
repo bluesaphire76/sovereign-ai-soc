@@ -2,33 +2,80 @@
 
 This guide follows the user-facing pages present in `frontend/src/app`.
 
-## Dashboard
+## Navigation
 
-The main Dashboard provides operational SOC posture:
+The sidebar has five sections plus System. Each section has tabs for its pages.
 
-- Active incident and risk metrics.
-- Incident risk distribution.
-- Incident trend, queue aging and detection-funnel operational trends.
-- Top operational signals and recent incidents.
-- Compact status badges aligned with the enterprise UI style.
-- Links into incidents, cases, health and executive views.
+| Section | Tabs |
+|---|---|
+| Overview | Operations, Executive |
+| Incidents | Incidents, Network events, DNS telemetry |
+| Cases | List, Board |
+| Detection | Quality, Control |
+| Assistant | Assistant (ADMIN and ANALYST) |
+| System > Health | Platform health, Operation history, Observability |
+| System > Settings | Users, AI providers, AI data control, Semantic memory, Security audit |
 
-Use it as the starting point for analyst review.
+Pages and tabs follow your role: entries you cannot use are not shown.
 
-## Executive Dashboard
+- **Command palette.** Press Ctrl+K (Cmd+K on macOS) or use the search box at
+  the top of the sidebar to open any page by name.
+- **Themes.** The dark theme is the default. The sun/moon button next to your
+  name switches between dark and light at once; the choice is kept in the browser.
 
-The Executive Dashboard is designed for management-ready posture review:
+### Severity colours
 
-- Executive decision brief.
-- Risk posture and recommendations.
-- Incident and case summary.
-- Concise trend and operational context.
+The same colours are used for badges, dots, bars and charts in both themes:
+
+| Severity | Colour | Risk score |
+|---|---|---|
+| Critical | crimson; solid badge | 80-100 |
+| High | orange | 60-79 |
+| Medium | amber | 40-59 |
+| Low | blue | 0-39 |
+
+Red without a severity label marks errors and blocked states, not incident
+severity.
+
+## Overview
+
+The Overview (Operations tab) opens on what needs a decision now:
+
+- **Four headline numbers:**
+  - incidents awaiting triage;
+  - high and critical risk;
+  - breached SLAs;
+  - unassigned cases.
+- **"Needs attention":** open cases first, ordered by SLA, open actions and
+  risk, then new incidents by risk. Each row links to its detail page.
+- **New incidents:** the last seven days by severity.
+- **Most active hosts:** by number of incidents.
+- **Detection pipeline:** from raw events and security alerts to incidents and
+  cases, with what was suppressed, merged or only recorded.
+
+Use it as the starting point for analyst review. The page refreshes every 30 seconds.
+
+## Executive Overview
+
+The Executive tab is designed for management-ready posture review:
+
+- whether the SOC is under control, and the next recommended action;
+- open incidents, open cases, high and critical incidents, escalations;
+- open cases and high-risk incidents still to pick up;
+- how well it is running: deadlines, AI coverage, noise filtered;
+- where the risk comes from.
 
 It is intentionally less technical than the Incident Detail and Evidence Pack views.
 
 ## Incidents
 
 The Incidents page lists analyst-facing incidents created after ingestion policy, deduplication, suppression and correlation.
+
+Quick filters at the top select all incidents, those to triage, investigating
+or escalated, and high or critical risk, with their counts. Host, status and
+risk filters sit next to the search box; "More filters" opens the advanced
+ones. The View menu switches between all incidents and demo data only (seeded
+and synthetic incidents).
 
 Typical workflow:
 
@@ -41,6 +88,15 @@ Typical workflow:
 ## Incident Detail / Incident Command Room
 
 Incident Detail is the primary analyst workspace for an incident.
+
+- **Header.** Severity, risk, status, host and MITRE techniques, with the
+  Export menu.
+- **AI assessment card.** Below the header: the AI triage written when the
+  alert arrived, the recommended handling and the suggested next step. The
+  full analysis is one click away.
+- **Tabs.** Overview, AI analysis, Evidence, Graph, Response, Activity and Raw
+  data. The selected tab is kept in the URL, so a link opens the same tab.
+  Remediation governance and audit panels load only when they are opened.
 
 Key areas:
 
@@ -125,6 +181,18 @@ Use cases when an incident requires ownership, investigation tracking or closure
 
 ## Case Detail
 
+Case Detail has the same layout as Incident Detail:
+
+- **Header.** It includes a Workflow menu and a button for the next workflow step.
+- **AI assessment card.**
+- **Tabs.** Overview, AI analysis, Incidents, Graph, Actions, Response, Closure
+  and Activity.
+- **Workflow edits.** Owner, assignee, status, severity review, SLA due date and
+  status reason open in one dialog. Every change is recorded in the audit log.
+
+The case AI recommendation (status and severity) is read only from explicit
+"Recommended status/severity" statements of the analysis.
+
 Case Detail supports:
 
 - Ownership and assignee review.
@@ -184,9 +252,14 @@ New playbook suggestions, remediation analysis, and AI analysis require their
 explicit Generate or Refresh controls. A queued or running operation cannot be
 submitted twice.
 
-## Case Kanban
+## Cases Board
 
-The Kanban page gives a workflow view of cases by status. It is useful during standups, reviews and demo flows where the case lifecycle matters more than incident-level details.
+The Board tab of Cases gives a workflow view of cases by status: Open, Triaged,
+Investigating, Escalated and Ready to close. The most urgent case is at the top
+of its column, and each card shows severity, risk, host, owner, assignee and
+missing closure items. Closed cases are hidden until "Show closed" is selected.
+It is useful during standups, reviews and demo flows where the case lifecycle
+matters more than incident-level details.
 
 ## Detection Quality
 
@@ -219,6 +292,20 @@ Detection Control Plane provides:
 
 ADMIN approval is required for activation, disablement, configuration apply or
 rollback and service restart execution.
+
+The page has five tabs: Inventory, Changes, Review, Versions and Services.
+
+- **Enforced by the worker.** The active noise-suppression and exception
+  versions are applied by the worker, which reloads them at every polling
+  cycle. Apply and rollback take effect without a restart, and the Versions tab
+  shows "Applied by the AI SOC worker, without a restart".
+- **Records only.** Detection rules and source controls remain records: deploy
+  their changes in Wazuh or Suricata yourself.
+- **Same matcher as the preview.** The match preview uses the worker's matcher.
+  An entry whose condition is unclear does not match.
+- **Slow expressions.** Regular expressions have a time limit per alert. An
+  expression that takes too long is paused for a few minutes and reported, here
+  and in Health.
 
 ## AI Providers
 
@@ -273,6 +360,14 @@ Health shows platform and runtime posture:
 - Active users and latest-incident context.
 
 Use Health before demos and after restarts.
+
+The page opens with the checks that need attention, followed by the working
+ones grouped as core services, event intake, and monitoring and access.
+
+When the Suricata sensors run on other hosts (`SURICATA_SENSOR_MODE=remote`),
+the Suricata sensor check lists each expected sensor and the age of its latest
+network event. A sensor silent for longer than
+`SURICATA_SENSOR_STALE_AFTER_SECONDS` is named in a warning.
 
 Loki and Grafana Alloy are validated and operated through the observability
 stack; they are not currently separate components in `/platform/health`.

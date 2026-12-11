@@ -1,7 +1,7 @@
 # Sovereign AI SOC
 
-![Release](https://img.shields.io/badge/latest%20tag-v0.9.0-2563eb)
-![main](https://img.shields.io/badge/main-v0.9.0%20release-0891b2)
+![Release](https://img.shields.io/badge/latest%20tag-v1.0.0-2563eb)
+![main](https://img.shields.io/badge/main-v1.0.0%20release-0891b2)
 [![Dependency Graph](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph)
 [![CodeQL](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql)
 [![Public CI](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml)
@@ -26,15 +26,17 @@ Qdrant Semantic Memory, investigation intelligence, Detection Control,
 remediation governance, case workflow, reporting and observability.
 
 It is built for teams that want AI-assisted SOC workflows without making
-external AI providers mandatory. Active generation uses the local llama.cpp
-runtime through a single-owner inference gateway. Ollama, OpenRouter, and other
+external AI providers mandatory. Active generation goes through a single-owner
+inference gateway. Behind it runs either the local llama.cpp runtime or an
+OpenAI-compatible GPU server on the operator's own network
+(`AI_INFERENCE_BACKEND=remote_openai`). Ollama, OpenRouter, and other
 OpenAI-compatible endpoints remain configurable low-level integrations but are
 not active generation paths in gateway mode.
 
-The current release is `v0.9.0 - UX Harmonization`, including UX-01 through UX-12
-and the final authenticated Cloudflare validation. See the
-[release-readiness report](docs/validation/v0.9.0-release-readiness.md) for evidence
-and the [GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v0.9.0).
+The current release is `v1.0.0 - Redesigned Interface and Operational Hardening`.
+See the [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md), the
+[release-readiness record](docs/validation/v1.0.0-release-readiness.md) and the
+[GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.0).
 
 ## For First-Time Visitors
 
@@ -42,20 +44,20 @@ and the [GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/relea
 - Want to evaluate it safely? Start with [Evaluation Guide](docs/product/evaluation-guide.md).
 - Want to run it locally? Start with [External User Quickstart](docs/product/external-user-quickstart.md).
 - Want to see the architecture? Start with [Architecture](docs/architecture/architecture.md).
-- Want to evaluate v0.9.0? Start with [Release Notes](docs/releases/RELEASE_NOTES_v0.9.0.md),
-  the [UX summary](docs/ux-harmonization/v0.9.0-summary.md) and [upgrade notes](docs/operations/v0.9.0-upgrade.md).
+- Want to evaluate v1.0.0? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.0.md)
+  and the [upgrade notes](docs/operations/v1.0.0-upgrade.md).
 
 ## Product Preview
 
-The committed screenshots below are retained historical product illustrations;
-they are not a fresh v0.9.0 screenshot set. Current UX validation is indexed in
-the [UX summary](docs/ux-harmonization/v0.9.0-summary.md).
+The screenshots below show the v1.0.0 interface, captured from a live
+deployment. Host names, addresses and domain names are replaced with example
+values. The dark theme is the default; a light theme can be switched on at any time.
 
 Sovereign AI SOC is a local-first, human-in-the-loop security operations platform that combines detection, AI-assisted investigation, case workflow, governance and observability.
 
 ![Sovereign AI SOC Primary Dashboard](docs/assets/screenshots/01-primary-dashboard.png)
 
-The platform provides a high-level operational view across incidents, risk posture, workflow readiness and platform health, giving both analysts and stakeholders an immediate understanding of the security operations picture.
+The Overview opens on what needs a decision now: four headline numbers, open cases and new incidents ordered by urgency, the seven-day incident trend by severity, the most active hosts and the detection pipeline.
 
 ---
 
@@ -68,30 +70,30 @@ The platform provides a high-level operational view across incidents, risk postu
       <br>
       <strong>Incidents Workbench</strong>
       <br>
-      Prioritized security incidents with lifecycle, severity, source and investigation context.
+      One table of incidents with risk, host, status and quick filters for triage, investigation and high risk.
     </td>
     <td width="50%">
       <img src="docs/assets/screenshots/03-incident-ai-analysis.png" alt="AI-assisted incident analysis">
       <br>
       <strong>AI-assisted Incident Analysis</strong>
       <br>
-      Local AI supports the analyst with risk rationale, evidence summary and recommended checks.
+      The AI triage written when the alert arrived, the AI brief and its limitations, kept advisory.
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/assets/screenshots/04-incident-ai-situation-brief.png" alt="AI situation brief">
       <br>
-      <strong>AI Situation Brief</strong>
+      <strong>Incident Detail and AI Assessment</strong>
       <br>
-      Executive-style incident context, decision support and analyst-oriented summary.
+      A compact header, the AI assessment with the suggested next step, then tabs for evidence, graph and response.
     </td>
     <td width="50%">
       <img src="docs/assets/screenshots/05-incident-correlation-timeline-attack-chain.png" alt="Correlation timeline and attack chain">
       <br>
-      <strong>Correlation Timeline & Attack Chain</strong>
+      <strong>Investigation Graph</strong>
       <br>
-      Related alerts, evidence, MITRE context and explainable incident correlation.
+      Evidence-backed relationships between the incident, hosts, MITRE techniques and AI context.
     </td>
   </tr>
 </table>
@@ -107,14 +109,14 @@ The platform provides a high-level operational view across incidents, risk postu
       <br>
       <strong>Remediation Governance</strong>
       <br>
-      Recommended actions remain governed, reviewable and human-approved.
+      A response plan by phase and governed remediation proposals that change nothing until a human approves them.
     </td>
     <td width="50%">
       <img src="docs/assets/screenshots/08-case-kanban-sla-workflow.png" alt="Case Kanban and SLA workflow">
       <br>
-      <strong>Case Kanban & SLA Workflow</strong>
+      <strong>Case Board</strong>
       <br>
-      Human-in-the-loop case management with ownership, SLA and closure readiness.
+      Where each investigation stands, with owner, SLA and missing closure items.
     </td>
   </tr>
 </table>
@@ -137,7 +139,7 @@ The platform provides a high-level operational view across incidents, risk postu
       <br>
       <strong>Detection Control Plane</strong>
       <br>
-      Operational governance for rules, exceptions, suppression and detection policies.
+      Every applied configuration is a numbered version; suppressions and exceptions are enforced by the worker without a restart.
     </td>
   </tr>
 </table>
@@ -153,7 +155,7 @@ The platform provides a high-level operational view across incidents, risk postu
       <br>
       <strong>Platform Health</strong>
       <br>
-      Runtime visibility across AI, ingestion, Wazuh, Suricata, database and workers.
+      Runtime checks across AI, ingestion, Wazuh, local or remote Suricata sensors, database and workers.
     </td>
     <td width="50%">
       <img src="docs/assets/screenshots/14-grafana-ai-soc-observability-foundation.png" alt="Grafana AI SOC observability foundation">
@@ -165,9 +167,48 @@ The platform provides a high-level operational view across incidents, risk postu
   </tr>
 </table>
 
+---
+
+### New in v1.0.0
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/17-case-detail-ai-assessment.png" alt="Case detail with AI assessment">
+      <br>
+      <strong>Case Detail</strong>
+      <br>
+      The case AI assessment, the suggested next step and the case facts at a glance.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/18-executive-overview.png" alt="Executive overview">
+      <br>
+      <strong>Executive Overview</strong>
+      <br>
+      Is the SOC under control, what needs a decision and where the risk comes from.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/20-primary-dashboard-light.png" alt="Overview in the light theme">
+      <br>
+      <strong>Light Theme</strong>
+      <br>
+      The same pages in the light theme, switched live from the sidebar.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/19-network-events-suricata.png" alt="Suricata network events">
+      <br>
+      <strong>Network Events</strong>
+      <br>
+      Suricata alerts, flows, DNS, TLS and HTTP events from local or remote sensors.
+    </td>
+  </tr>
+</table>
+
 ## Additional Product Views
 
-Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory and extended observability views.
+Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory, the command palette and extended observability views.
 
 ## How the Platform Works
 
@@ -483,8 +524,9 @@ See [Deployment Guide](docs/operations/deployment-guide.md) for a fuller operati
 
 After replacing the production `.next` build, restart `ai-soc-frontend.service`
 before testing current JS/CSS assets. Isolated preview builds do not require a
-production restart. v0.9.0 also requires API activation for its last-ADMIN safeguard;
-follow the [upgrade procedure](docs/operations/v0.9.0-upgrade.md).
+production restart. Upgrading from v0.9.0 also needs the new `regex` dependency
+and restarts of the API and the worker; follow the
+[upgrade procedure](docs/operations/v1.0.0-upgrade.md).
 
 ## Public CI Validation
 
@@ -530,6 +572,9 @@ python3 scripts/validate_public_ci_baseline.py
 - [Investigation Graph](docs/architecture/v0.7-investigation-graph.md)
 - [Governed Remediation Connectors](docs/architecture/v0.7-governed-remediation-connectors.md)
 - [Service Operations and Operation History](docs/operations/v0.7-service-operations-history.md)
+- [v1.0.0 Release Notes](docs/releases/RELEASE_NOTES_v1.0.0.md)
+- [v1.0.0 Upgrade](docs/operations/v1.0.0-upgrade.md)
+- [v1.0.0 Release Readiness](docs/validation/v1.0.0-release-readiness.md)
 - [v0.9.0 Release Notes](docs/releases/RELEASE_NOTES_v0.9.0.md)
 - [v0.9.0 UX Harmonization](docs/ux-harmonization/v0.9.0-summary.md)
 - [v0.9.0 Release Readiness](docs/validation/v0.9.0-release-readiness.md)
@@ -577,6 +622,7 @@ Existing release and validation notes:
 | v0.7.1 | Released | Llama.cpp runtime foundation, operational Qdrant memory, HTTPS-first platform access, modular `api.py` composition root and API refactor guardrails |
 | v0.8.0 | Released | Grounded Global, Incident and Case Assistant, compositional authoritative analytics, V3.2 semantic proof and fail-closed publication |
 | v0.9.0 | Released | Product-wide UX Harmonization, responsive/accessibility regression and last-enabled-ADMIN protection |
+| v1.0.0 | Released | Redesigned interface and severity palette, enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
 
 See [Roadmap](docs/product/roadmap.md).
 

@@ -49,10 +49,10 @@ Smoke tests:
 
 - [ ] API health checked
 - [ ] Login checked
-- [ ] Main dashboard checked
-- [ ] Case Queue checked
-- [ ] Kanban checked
-- [ ] Executive dashboard checked
+- [ ] Overview checked
+- [ ] Cases list checked
+- [ ] Cases board checked
+- [ ] Executive overview checked
 - [ ] Detection Quality checked
 - [ ] Health dashboard checked
 - [ ] Detection Control checked

@@ -49,26 +49,17 @@ Sovereign AI SOC is not a simple alert viewer. The repository demonstrates a lay
 
 ## Current Product Surface
 
-The frontend includes pages for:
+The navigation has five sections plus System, with tabs inside each section
+and a Ctrl/Cmd+K command palette:
 
-- Dashboard
-- Executive Dashboard
-- Incidents
-- Incident Detail / Incident Command Room
-- Cases
-- Case Detail
-- Case Kanban
-- Detection Quality
-- Network Events
-- DNS Telemetry
-- Health
-- Detection Control Plane
-- AI Providers
-- AI Data Control
-- Semantic Memory
-- Operation History
-- Users / RBAC
-- Security Audit
+- Overview: Operations and Executive
+- Incidents: Incidents, Network events and DNS telemetry, plus Incident Detail
+- Cases: List and Board, plus Case Detail
+- Detection: Quality and Control
+- Assistant (ADMIN and ANALYST)
+- System, Health: Platform health, Operation history and Observability
+- System, Settings: Users, AI providers, AI data control, Semantic memory and
+  Security audit
 
 For a cross-reference between user-facing features, implementation areas,
 documentation and validation, see [Feature Map](feature-map.md).
