@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Radar,
+  ScanSearch,
   Search,
   Settings,
   Shield,
@@ -44,6 +45,7 @@ const NAVIGATION_ICONS: Record<NavigationIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   health: HeartPulse,
   radar: Radar,
+  "scan-search": ScanSearch,
   settings: Settings,
   "shield-alert": ShieldAlert,
 };

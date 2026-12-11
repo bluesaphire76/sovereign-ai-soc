@@ -162,6 +162,19 @@ RBAC_RULES: list[tuple[str, str, set[str]]] = [
     ("GET", r"^/dns-events/recent$", ALL_ROLES),
     ("GET", r"^/dns-events/summary$", ALL_ROLES),
     ("GET", r"^/incidents/\d+/dns-evidence$", ALL_ROLES),
+
+    # Exposure management: everyone reads; analysts classify; only ADMIN
+    # starts, schedules or cancels active scans and refreshes the feeds.
+    ("GET", r"^/exposure/(summary|settings|assets|findings|scans|schedules|feeds|report)$", ALL_ROLES),
+    ("GET", r"^/exposure/assets/\d+$", ALL_ROLES),
+    ("PATCH", r"^/exposure/assets/\d+$", OPERATOR_ROLES),
+    ("PATCH", r"^/exposure/findings/\d+$", OPERATOR_ROLES),
+    ("POST", r"^/exposure/scans$", {ROLE_ADMIN}),
+    ("POST", r"^/exposure/scans/\d+/cancel$", {ROLE_ADMIN}),
+    ("POST", r"^/exposure/schedules$", {ROLE_ADMIN}),
+    ("PUT", r"^/exposure/schedules/\d+$", {ROLE_ADMIN}),
+    ("DELETE", r"^/exposure/schedules/\d+$", {ROLE_ADMIN}),
+    ("POST", r"^/exposure/feeds/sync$", {ROLE_ADMIN}),
 ]
 
 

@@ -1,0 +1,35 @@
+[Unit]
+Description=Sovereign AI SOC exposure worker (scans, inventory, vulnerability feeds)
+After=network-online.target postgresql.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ai-soc
+Group=ai-soc
+WorkingDirectory=/opt/sovereign-ai-soc
+EnvironmentFile=-/opt/sovereign-ai-soc/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/sovereign-ai-soc
+ExecStart=/opt/sovereign-ai-soc/.venv/bin/python workers/exposure_worker.py
+Restart=always
+RestartSec=15
+
+# nmap needs raw sockets for ARP discovery, SYN and OS detection: given to this
+# service only, never to the API or to the ai-soc user in general.
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+NoNewPrivileges=true
+
+# Background work: scans and feed loads yield to the SOC services.
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=2G
+
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

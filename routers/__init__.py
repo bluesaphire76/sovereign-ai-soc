@@ -13,6 +13,7 @@ from routers.cases import router as cases_router
 from routers.dashboard_metrics import router as dashboard_metrics_router
 from routers.dns_events import router as dns_events_router
 from routers.executive import router as executive_router
+from routers.exposure import router as exposure_router
 from routers.health import router as health_router
 from routers.incidents import router as incidents_router
 from routers.incident_ai_brief import router as incident_ai_brief_router
@@ -64,6 +65,7 @@ def include_app_routers(app: FastAPI) -> None:
     app.include_router(synthetic_tests_router)
     app.include_router(dns_events_router)
     app.include_router(network_events_router)
+    app.include_router(exposure_router)
     app.include_router(platform_ingest_router)
     app.include_router(remediation_router)
     app.include_router(service_operations_router)
