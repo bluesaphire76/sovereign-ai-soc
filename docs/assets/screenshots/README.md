@@ -4,7 +4,7 @@ This folder contains the product screenshots used by the Sovereign AI SOC README
 
 ## Screenshot inventory
 
-Screenshots 01-13 and 16-21 show the v1.0.0 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release.
+Screenshots 01-13 and 16-25 show the v1.0.0 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release.
 
 | # | Screenshot | Purpose |
 |---:|---|---|
@@ -29,6 +29,10 @@ Screenshots 01-13 and 16-21 show the v1.0.0 interface, in the dark theme unless 
 | 19 | [Network Events (Suricata)](19-network-events-suricata.png) | Suricata alerts, flows, DNS, TLS and HTTP events with top destinations |
 | 20 | [Primary Dashboard, Light Theme](20-primary-dashboard-light.png) | The Overview in the light theme |
 | 21 | [Command Palette](21-command-palette.png) | Ctrl/Cmd+K navigation |
+| 22 | [Exposure Overview](22-exposure-overview.png) | Exposure score, KEV, highest-risk findings, assets most at risk |
+| 23 | [Exposure Findings](23-exposure-findings.png) | Vulnerability findings with risk, KEV, EPSS, CVSS and source |
+| 24 | [Exposure Assets](24-exposure-assets.png) | Asset inventory from scans, agents and Suricata |
+| 25 | [Exposure Scans](25-exposure-scans.png) | Scan history, schedules and vulnerability feeds |
 
 ## How the v1.0.0 set was captured
 
@@ -40,7 +44,9 @@ Screenshots 01-13 and 16-21 show the v1.0.0 interface, in the dark theme unless 
   - public addresses became the documentation ranges `198.51.100.x` and
     `203.0.113.x`, and IPv6 became `2001:db8::/32`;
   - domain names became `svc-N.example.net`;
-  - user paths became generic.
+  - user paths became generic;
+  - for 22-25, device makers became `Vendor A`..., MAC addresses became
+    `02:00:5e:...` and OS guesses were reduced to their family.
 - **No change to the SOC.** No record was changed.
 - **Checks.** A capture was refused when the page text still contained a private
   pattern, and every image was reviewed before commit.

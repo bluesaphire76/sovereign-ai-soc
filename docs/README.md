@@ -2,7 +2,7 @@
 
 This is the canonical documentation entry point for the repository.
 
-The current release is v1.0.0, Redesigned Interface and Operational Hardening.
+The current release is v1.0.0, Redesigned Interface, Exposure Management and Operational Hardening.
 The documentation below describes this release unless marked historical; see
 the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
 [release readiness](validation/v1.0.0-release-readiness.md).
@@ -34,6 +34,7 @@ the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
 | Area | Documentation |
 |---|---|
 | v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md), [upgrade](operations/v1.0.0-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| Exposure management | [Exposure management](operations/exposure-management.md) and the Exposure section of the [user guide](product/user-guide.md) |
 | UX Harmonization (v0.9.0) | [v0.9.0 summary](ux-harmonization/v0.9.0-summary.md), [release notes](releases/RELEASE_NOTES_v0.9.0.md) and [upgrade](operations/v0.9.0-upgrade.md) |
 | Product surface | [Feature map](product/feature-map.md) and [Evaluation guide](product/evaluation-guide.md) |
 | Grounded AI Assistant | [Global Assistant recovery](architecture/v1.3-global-assistant-product-recovery.md), [V3.2 semantic grounding](architecture/v1.1-ai-assistant-v3-2-semantic-grounding.md) and [Part B analytics](architecture/v1.2-ai-assistant-part-b-global.md) |

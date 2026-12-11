@@ -33,7 +33,7 @@ OpenAI-compatible GPU server on the operator's own network
 OpenAI-compatible endpoints remain configurable low-level integrations but are
 not active generation paths in gateway mode.
 
-The current release is `v1.0.0 - Redesigned Interface and Operational Hardening`.
+The current release is `v1.0.0 - Redesigned Interface, Exposure Management and Operational Hardening`.
 See the [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md), the
 [release-readiness record](docs/validation/v1.0.0-release-readiness.md) and the
 [GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.0).
@@ -202,6 +202,43 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
       <strong>Network Events</strong>
       <br>
       Suricata alerts, flows, DNS, TLS and HTTP events from local or remote sensors.
+    </td>
+  </tr>
+</table>
+
+### Exposure Management
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/22-exposure-overview.png" alt="Exposure overview">
+      <br>
+      <strong>Exposure Overview</strong>
+      <br>
+      Exposure score, known exploited vulnerabilities, highest-risk findings and the assets most at risk.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/23-exposure-findings.png" alt="Exposure findings">
+      <br>
+      <strong>Vulnerability Findings</strong>
+      <br>
+      Risk ranked by CISA KEV, EPSS and CVSS, from Wazuh agents (confirmed) and network scans (version match).
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/24-exposure-assets.png" alt="Asset inventory">
+      <br>
+      <strong>Asset Inventory</strong>
+      <br>
+      Every device seen by scans, agents and Suricata, with OS, sources and open findings.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/25-exposure-scans.png" alt="Scans and feeds">
+      <br>
+      <strong>Scans and Feeds</strong>
+      <br>
+      One-shot and scheduled scans, governed and audited, and the freshness of the local NVD, KEV and EPSS copies.
     </td>
   </tr>
 </table>
@@ -572,6 +609,7 @@ python3 scripts/validate_public_ci_baseline.py
 - [Investigation Graph](docs/architecture/v0.7-investigation-graph.md)
 - [Governed Remediation Connectors](docs/architecture/v0.7-governed-remediation-connectors.md)
 - [Service Operations and Operation History](docs/operations/v0.7-service-operations-history.md)
+- [Exposure Management](docs/operations/exposure-management.md)
 - [v1.0.0 Release Notes](docs/releases/RELEASE_NOTES_v1.0.0.md)
 - [v1.0.0 Upgrade](docs/operations/v1.0.0-upgrade.md)
 - [v1.0.0 Release Readiness](docs/validation/v1.0.0-release-readiness.md)
@@ -622,7 +660,7 @@ Existing release and validation notes:
 | v0.7.1 | Released | Llama.cpp runtime foundation, operational Qdrant memory, HTTPS-first platform access, modular `api.py` composition root and API refactor guardrails |
 | v0.8.0 | Released | Grounded Global, Incident and Case Assistant, compositional authoritative analytics, V3.2 semantic proof and fail-closed publication |
 | v0.9.0 | Released | Product-wide UX Harmonization, responsive/accessibility regression and last-enabled-ADMIN protection |
-| v1.0.0 | Released | Redesigned interface and severity palette, enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
+| v1.0.0 | Released | Redesigned interface and severity palette, exposure management (inventory, scans, KEV/EPSS/CVSS risk, reports), enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
 
 See [Roadmap](docs/product/roadmap.md).
 

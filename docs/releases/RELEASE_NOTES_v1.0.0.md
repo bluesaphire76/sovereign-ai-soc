@@ -1,10 +1,11 @@
-# Sovereign AI SOC v1.0.0 - Redesigned Interface and Operational Hardening
+# Sovereign AI SOC v1.0.0 - Redesigned Interface, Exposure Management and Operational Hardening
 
 Release date: 2026-12-11.
 
-v1.0.0 delivers three things:
+v1.0.0 delivers four things:
 
 - **A redesigned web interface.** Every page starts from the decision the analyst has to take.
+- **Exposure management.** An inventory of the network, the vulnerabilities of its devices and their risk, from active scans, Wazuh agents and public vulnerability feeds kept locally.
 - **Detection Control that takes effect.** Managed suppressions and exceptions are now enforced by the worker.
 - **Resources already on the operator network.** The SOC can use an existing OpenAI-compatible GPU server for inference and Suricata sensors on other hosts.
 
@@ -44,6 +45,39 @@ The human-in-the-loop boundaries do not change:
   administration, telemetry and remediation pages each show one main table or
   list. Details and edits open in dialogs, and shared dialogs replace every
   native browser confirm and prompt.
+
+### Exposure management
+
+A new **Exposure** section (Overview, Assets, Findings, Scans) answers what on
+the network is vulnerable and how much it matters.
+
+- **Inventory.** It combines:
+  - active nmap scans (discovery, or ports, services and OS);
+  - Wazuh agents;
+  - the hosts Suricata sees talking.
+- **Findings from two sources:**
+  - *confirmed* ones from the Wazuh vulnerability detector, for hosts with an
+    agent;
+  - *version matches* from scans, comparing the service version seen on the
+    network with a local copy of the NVD feeds.
+
+  Imprecise versions such as "4" or "3.X - 4.X" are never matched. Debian and
+  Ubuntu packages, which carry backported fixes, are marked and capped at
+  medium risk.
+- **Risk** comes first from CISA KEV (known exploitation), then FIRST EPSS
+  (exploit probability), then CVSS, and is scaled by the asset criticality set
+  by an analyst. The CVSS score is shown in every view.
+- **Classification.** Analysts accept a risk or mark a false positive, with a
+  reason. Findings no longer detected become fixed by themselves.
+- **Scans.** One-shot and scheduled scans are ADMIN-only and limited to
+  `EXPOSURE_ALLOWED_CIDRS`, with an exclusion list for hosts that must never
+  be probed. Every request is recorded in the security audit. Only the new
+  `ai-soc-exposure-worker` service gets raw-socket permissions.
+- **Reports and dashboard.** Markdown, CSV and PDF reports, plus a dashboard with
+  the exposure score, a 30-day trend, the assets most at risk and the freshness
+  of the feeds.
+- **Local feeds.** NVD (about 425,000 CVEs), KEV and EPSS are downloaded and
+  matched locally. Nothing about the monitored network leaves the SOC.
 
 ### Detection Control and data protection
 
@@ -124,13 +158,22 @@ The human-in-the-loop boundaries do not change:
   `NOISE_SUPPRESSION_ENABLED=false` turns them off together with the built-in
   noise rules.
 - **New Python dependency.** `regex` is now required.
+- **Exposure management is opt-in.**
+  - It needs nmap, the new tables, the new worker unit and
+    `EXPOSURE_DEFAULT_TARGETS`.
+  - An active scan sends traffic to every host in its targets: agree on it with
+    the network owners, and exclude fragile devices.
+  - Confirmed findings also need the Wazuh vulnerability detector, which takes
+    about 25 GB of disk.
 - **Severity colours.** `severityTone("CRITICAL")` returns the new `critical`
   tone; `danger` is kept for errors. Low uses blue instead of sky.
 
 ## Validation
 
 - **Backend:** `python -m pytest -q` on Python 3.12 with the CI database
-  settings gives 1,718 passed, with the three CI deselections. New tests cover:
+  settings gives 1,761 passed, with the three CI deselections. New tests cover:
+  - exposure management: version matching, nmap parsing, feeds, risk, Wazuh
+    import, scheduling, reports and roles (43 tests);
   - remote inference;
   - CPU semantic proof;
   - managed policy enforcement;
@@ -145,13 +188,16 @@ The human-in-the-loop boundaries do not change:
 - **Live deployment:** Ubuntu 26.04 VM with remote SGLang inference, Wazuh 4.14
   and two remote Suricata sensors. Health is OK for every check except the
   optional Cloudflare tunnel, which is not configured there.
+  - A full scan of a /24 network took 4.5 minutes: 46 live hosts, 141 services.
+  - The first NVD load took about 10 minutes.
 
 Details are in the [release readiness record](../validation/v1.0.0-release-readiness.md).
 
 ## Upgrade
 
 Follow the [v0.9.0 to v1.0.0 upgrade procedure](../operations/v1.0.0-upgrade.md).
-No database schema migration is required.
+Existing tables do not change. Exposure management adds new tables, created by
+`scripts/create_exposure_tables.py`.
 
 ## Known Limitations
 
@@ -163,6 +209,9 @@ No database schema migration is required.
   themselves.
 - **Suricata ingest worker.** It reads its EVE file in batches. A line that is
   still being written when it is read can be skipped.
+- **Exposure scan findings** compare version strings with NVD ranges and must be
+  confirmed on the host. Scans cover TCP only, top 1000 ports. Recent CVEs may
+  lack NVD product data until NVD enriches them.
 - **Screenshots.** The Grafana screenshots (14 and 15) come from an earlier
   release.
 
@@ -172,4 +221,5 @@ No database schema migration is required.
 - [Upgrade v0.9.0 to v1.0.0](../operations/v1.0.0-upgrade.md)
 - [Release readiness](../validation/v1.0.0-release-readiness.md)
 - [User Guide](../product/user-guide.md)
+- [Exposure Management](../operations/exposure-management.md)
 - [Screenshots](../assets/screenshots/README.md)
