@@ -183,7 +183,9 @@ class QdrantMemoryRetentionTests(unittest.TestCase):
         ):
             result = run_retention(
                 apply=False,
-                retention_days=180,
+                # run_retention uses the real clock: a window this long keeps the
+                # fixed 2026 dates inside it, so only the two cases below apply.
+                retention_days=36500,
                 max_records=100,
                 include_open=False,
                 db_factory=FakeDb,
