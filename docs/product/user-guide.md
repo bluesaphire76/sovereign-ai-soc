@@ -12,6 +12,7 @@ The sidebar has five sections plus System. Each section has tabs for its pages.
 | Incidents | Incidents, Network events, DNS telemetry |
 | Cases | List, Board |
 | Detection | Quality, Control |
+| Exposure | Overview, Assets, Findings, Scans |
 | Assistant | Assistant (ADMIN and ANALYST) |
 | System > Health | Platform health, Operation history, Observability |
 | System > Settings | Users, AI providers, AI data control, Semantic memory, Security audit |
@@ -306,6 +307,50 @@ The page has five tabs: Inventory, Changes, Review, Versions and Services.
 - **Slow expressions.** Regular expressions have a time limit per alert. An
   expression that takes too long is paused for a few minutes and reported, here
   and in Health.
+
+## Exposure
+
+Exposure shows what on the network is vulnerable and how much it matters. Its
+data comes from three places:
+
+- active network scans;
+- the Wazuh vulnerability detector, on hosts with an agent;
+- the hosts that Suricata sees talking.
+
+It is ranked with CISA KEV, EPSS and CVSS.
+
+- **Overview.** It shows:
+  - the exposure score;
+  - assets, open findings and known exploited vulnerabilities;
+  - the highest-risk findings and the assets most at risk;
+  - a 30-day trend by severity;
+  - the last scan and the freshness of the vulnerability feeds.
+
+  The Export menu downloads the report as Markdown, CSV or PDF.
+- **Assets.** One row per device, with risk, address, vendor or host name, OS,
+  sources, open findings and known exploited ones. Opening an asset shows its
+  open services and findings.
+  - ADMIN and ANALYST can set a label, a criticality and notes. Criticality
+    scales the risk of every finding of the asset.
+  - Only ADMIN can exclude a device from port and service scans.
+- **Findings.** One row per vulnerability on a device: risk, CVE, KEV and due
+  date, EPSS, CVSS, device, package or service, and source.
+  - Agent findings are confirmed.
+  - Scan findings compare the version seen on the network with NVD ranges:
+    confirm them on the host.
+  - ADMIN and ANALYST can accept a risk or mark a false positive, with a
+    reason, and reopen it later.
+  - A finding no longer detected becomes Fixed by itself.
+- **Scans.** The history of scans with their results, the schedules, and the
+  state of the KEV, EPSS and NVD copies.
+  - Only ADMIN starts, schedules or cancels a scan. Discovery finds the live
+    devices; Standard adds ports, services and OS.
+  - Excluded devices are inventoried but never probed.
+  - An active scan sends traffic to every device in the targets: agree on it
+    with the owners of the network first.
+
+See [Exposure Management](../operations/exposure-management.md) for the risk
+formula, data sources and limits.
 
 ## AI Providers
 

@@ -2,12 +2,29 @@
 
 ## v1.0.0 - 2026-12-11
 
-Redesigned interface, enforced Detection Control and operator-network
-resources. See [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md),
+Redesigned interface, exposure management, enforced Detection Control and
+operator-network resources. See [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md),
 [upgrade](docs/operations/v1.0.0-upgrade.md) and
 [release readiness](docs/validation/v1.0.0-release-readiness.md).
 
 ### Added
+
+- Exposure management:
+  - an inventory of the devices of the monitored networks, from active nmap
+    scans (discovery, or ports, services and OS), Wazuh agents and the hosts
+    seen by Suricata;
+  - vulnerability findings from the Wazuh vulnerability detector (confirmed)
+    and from service versions matched against a local copy of the NVD feeds;
+  - risk ranked by CISA KEV, FIRST EPSS and CVSS and scaled by the asset
+    criticality;
+  - one-shot and scheduled scans, restricted to ADMIN and to
+    `EXPOSURE_ALLOWED_CIDRS`;
+  - Markdown, CSV and PDF reports and an Exposure dashboard.
+
+  New worker `ai-soc-exposure-worker.service`, which needs nmap and alone
+  receives raw-socket permissions. New tables come from
+  `scripts/create_exposure_tables.py`. See
+  [Exposure Management](docs/operations/exposure-management.md).
 
 - Redesigned web interface:
   - navigation in five sections plus System, tabs inside each section, a

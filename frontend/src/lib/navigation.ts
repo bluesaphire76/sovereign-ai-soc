@@ -7,6 +7,7 @@ export type NavigationIcon =
   | "dashboard"
   | "health"
   | "radar"
+  | "scan-search"
   | "settings"
   | "shield-alert";
 
@@ -35,7 +36,7 @@ const ALL_STANDARD_ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
 const OPERATOR_ROLES = ["ADMIN", "ANALYST"] as const;
 
 /*
- * Five primary sections plus two system sections. Pages that used to be
+ * Six primary sections plus two system sections. Pages that used to be
  * separate menu entries are reachable as tabs inside their section
  * (see SectionTabs) and from the command palette.
  */
@@ -84,6 +85,38 @@ const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
         match: "prefix",
         roles: ALL_STANDARD_ROLES,
         keywords: "control plane rules suppressions exceptions inventory versions restart",
+      },
+    ],
+  },
+  {
+    id: "exposure",
+    label: "Exposure",
+    icon: "scan-search",
+    area: "primary",
+    items: [
+      {
+        href: "/exposure",
+        label: "Overview",
+        match: "exact",
+        keywords: "exposure vulnerabilities vulnerability management cve kev epss risk report",
+      },
+      {
+        href: "/exposure/assets",
+        label: "Assets",
+        match: "prefix",
+        keywords: "inventory devices hosts ip mac vendor services ports nmap",
+      },
+      {
+        href: "/exposure/findings",
+        label: "Findings",
+        match: "prefix",
+        keywords: "vulnerabilities cve kev known exploited epss cvss nvd packages",
+      },
+      {
+        href: "/exposure/scans",
+        label: "Scans",
+        match: "prefix",
+        keywords: "scan nmap network discovery schedule feeds kev epss nvd",
       },
     ],
   },
