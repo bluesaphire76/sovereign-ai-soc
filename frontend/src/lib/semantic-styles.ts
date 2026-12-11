@@ -6,6 +6,7 @@ export type SocTone =
   | "warning"
   | "danger"
   | "executive"
+  | "critical"
   | "high"
   | "medium"
   | "low";
@@ -120,32 +121,41 @@ export const SOC_TONE_CLASSES: Record<SocTone, SocToneClassNames> = {
     panel: "border-violet-900/70 bg-violet-950/20",
     text: "text-violet-300",
   },
+  critical: {
+    badge: "border-transparent bg-soc-severity-critical text-white",
+    bar: "bg-soc-severity-critical",
+    card: "border-soc-severity-critical/60 bg-soc-severity-critical/10 text-soc-severity-critical-text",
+    dot: "bg-soc-severity-critical",
+    icon: "bg-soc-severity-critical/15 text-soc-severity-critical-text",
+    panel: "border-soc-severity-critical/60 bg-soc-severity-critical/10",
+    text: "text-soc-severity-critical-text",
+  },
   high: {
     badge: "border-orange-700 bg-orange-950 text-orange-200",
-    bar: "bg-orange-400",
+    bar: "bg-soc-severity-high",
     card: "border-orange-900/70 bg-orange-950/20 text-orange-100",
-    dot: "bg-orange-400",
+    dot: "bg-soc-severity-high",
     icon: "bg-orange-950 text-orange-300",
     panel: "border-orange-900/70 bg-orange-950/20",
     text: "text-orange-300",
   },
   medium: {
     badge: "border-amber-700 bg-amber-950 text-amber-200",
-    bar: "bg-amber-400",
+    bar: "bg-soc-severity-medium",
     card: "border-amber-900/70 bg-amber-950/20 text-amber-100",
-    dot: "bg-amber-400",
+    dot: "bg-soc-severity-medium",
     icon: "bg-amber-950 text-amber-300",
     panel: "border-amber-900/70 bg-amber-950/20",
     text: "text-amber-300",
   },
   low: {
-    badge: "border-sky-800 bg-sky-950/60 text-sky-200",
-    bar: "bg-sky-400",
-    card: "border-sky-900/70 bg-sky-950/20 text-sky-100",
-    dot: "bg-sky-500",
-    icon: "bg-sky-950 text-sky-300",
-    panel: "border-sky-900/70 bg-sky-950/20",
-    text: "text-sky-300",
+    badge: "border-blue-800 bg-blue-950/60 text-blue-200",
+    bar: "bg-soc-severity-low",
+    card: "border-blue-900/70 bg-blue-950/20 text-blue-100",
+    dot: "bg-soc-severity-low",
+    icon: "bg-blue-950 text-blue-300",
+    panel: "border-blue-900/70 bg-blue-950/20",
+    text: "text-blue-300",
   },
 };
 
@@ -174,7 +184,7 @@ export function normalizeSeverity(value: string | null | undefined): SocSeverity
 export function severityTone(value: string | null | undefined): SocTone {
   const severity = normalizeSeverity(value);
 
-  if (severity === "CRITICAL") return "danger";
+  if (severity === "CRITICAL") return "critical";
   if (severity === "HIGH") return "high";
   if (severity === "MEDIUM") return "medium";
   if (severity === "LOW") return "low";

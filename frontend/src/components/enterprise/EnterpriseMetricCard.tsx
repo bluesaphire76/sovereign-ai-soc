@@ -7,7 +7,7 @@ import {
 
 type EnterpriseMetricTone = SocTone;
 
-const ALERTING_TONES: ReadonlySet<SocTone> = new Set(["danger", "warning", "high", "medium"]);
+const ALERTING_TONES: ReadonlySet<SocTone> = new Set(["danger", "critical", "warning", "high", "medium"]);
 
 type EnterpriseMetricCardProps = {
   title: string;

@@ -87,6 +87,7 @@ def build_incident_trend(
             "total": 0,
             "high_or_critical": 0,
             "critical": 0,
+            "medium": 0,
             "risk_sum": 0,
             "risk_count": 0,
         }
@@ -115,6 +116,8 @@ def build_incident_trend(
         bucket["risk_sum"] += risk_score
         bucket["risk_count"] += 1
 
+        if 40 <= risk_score < 60:
+            bucket["medium"] += 1
         if risk_score >= 60:
             bucket["high_or_critical"] += 1
         if risk_score >= 80:
