@@ -4,6 +4,10 @@
 
 ### Added
 
+- `SURICATA_SENSOR_MODE=remote`: the Health check of the Suricata sensor can
+  follow sensors on other hosts (their EVE events reach the SOC over the
+  network) by the age of the latest event of each sensor, instead of looking
+  for a local Docker container.
 - `AI_INFERENCE_BACKEND=remote_openai`: the inference gateway can use an
   existing OpenAI-compatible GPU server on the operator network (SGLang, vLLM)
   instead of a local llama.cpp router, with bearer key file, model alias
@@ -12,6 +16,8 @@
 ### Changed
 
 - The gateway unit now `Wants=` the llama.cpp router instead of requiring it.
+- The Docker Suricata sensor check explains when the API user cannot reach the
+  Docker socket instead of reporting the sensor as stopped.
 - Platform Health, `doctor` and `validate-runtime` skip Ollama when
   `AI_OLLAMA_ENABLED=false`.
 

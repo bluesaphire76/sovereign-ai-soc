@@ -266,6 +266,18 @@ needed when evaluating real endpoint/security-event ingestion or real network
 IDS telemetry. Neither is included in the current Docker demo foundation;
 their deployment is an advanced integration task.
 
+The Health component `suricata_sensor` has two modes:
+
+- `SURICATA_SENSOR_MODE=docker` (default) inspects the local container named
+  by `SURICATA_CONTAINER_NAME`. The API user needs access to the Docker
+  socket; without it the check reports that the state is unknown.
+- `SURICATA_SENSOR_MODE=remote` is for sensors on other hosts whose EVE
+  events reach the SOC over the network. Each name in
+  `SURICATA_REMOTE_SENSORS` (the EVE `host` field, set with `sensor-name`
+  in `suricata.yaml`) must have a network event newer than
+  `SURICATA_SENSOR_STALE_AFTER_SECONDS` (default 900). A sensor on a machine
+  that is switched off is reported as silent.
+
 ## Security and secrets
 
 - Never commit `.env`, `.env.demo`, tokens, passwords, or operational
