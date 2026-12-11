@@ -117,7 +117,7 @@ ADMIN. External connector placeholders remain proposal-only.
 ## Service Operations
 
 The Detection Control Plane contains governed service status and restart
-controls. Operation History is available under System Information.
+controls. Operation History is available under Health > Operation history.
 
 - ADMIN/ANALYST: status and restart preview.
 - ADMIN: confirmed restart execution.

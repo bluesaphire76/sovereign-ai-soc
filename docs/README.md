@@ -2,9 +2,10 @@
 
 This is the canonical documentation entry point for the repository.
 
-The current release is v0.9.0, UX Harmonization. The documentation below
-describes this release unless marked historical. Authenticated public
-verification passed; see [release readiness and publication status](validation/v0.9.0-release-readiness.md).
+The current release is v1.0.0, Redesigned Interface and Operational Hardening.
+The documentation below describes this release unless marked historical; see
+the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
+[release readiness](validation/v1.0.0-release-readiness.md).
 
 ## Start Here
 
@@ -32,7 +33,8 @@ verification passed; see [release readiness and publication status](validation/v
 
 | Area | Documentation |
 |---|---|
-| UX Harmonization | [v0.9.0 summary](ux-harmonization/v0.9.0-summary.md), [release notes](releases/RELEASE_NOTES_v0.9.0.md) and [upgrade](operations/v0.9.0-upgrade.md) |
+| v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md), [upgrade](operations/v1.0.0-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| UX Harmonization (v0.9.0) | [v0.9.0 summary](ux-harmonization/v0.9.0-summary.md), [release notes](releases/RELEASE_NOTES_v0.9.0.md) and [upgrade](operations/v0.9.0-upgrade.md) |
 | Product surface | [Feature map](product/feature-map.md) and [Evaluation guide](product/evaluation-guide.md) |
 | Grounded AI Assistant | [Global Assistant recovery](architecture/v1.3-global-assistant-product-recovery.md), [V3.2 semantic grounding](architecture/v1.1-ai-assistant-v3-2-semantic-grounding.md) and [Part B analytics](architecture/v1.2-ai-assistant-part-b-global.md) |
 | AI providers, Ollama, llama.cpp and OpenRouter | [External AI provider abstraction](architecture/v0.7-external-ai-provider-abstraction.md) and [llama.cpp Runtime](architecture/v0.7.1-llama-cpp-runtime.md) |
@@ -51,7 +53,7 @@ verification passed; see [release readiness and publication status](validation/v
 - `docs/product/`: user-facing behavior, workflows, demos and roadmap.
 - `docs/architecture/`: current architecture, security model and feature design.
 - `docs/operations/`: installation, administration, observability and runbooks.
-- `docs/releases/`: published release history and approved v0.9.0 release notes.
+- `docs/releases/`: published release history, including the v1.0.0 release notes.
 - `docs/ux-harmonization/`: v0.9.0 design system, implementation plan and final summary.
 - `docs/validation/`: historical validation evidence and current validation guides.
 - `docs/diagrams/`: editable Mermaid architecture sources.

@@ -1,7 +1,7 @@
 # Roadmap
 
 This roadmap separates published releases from future work. The current release
-is `v0.9.0`, including [final public verification](../validation/v0.9.0-release-readiness.md).
+is `v1.0.0`; see its [release readiness](../validation/v1.0.0-release-readiness.md).
 
 | Version | Status | Theme | Highlights |
 |---|---:|---|---|
@@ -15,6 +15,7 @@ is `v0.9.0`, including [final public verification](../validation/v0.9.0-release-
 | v0.7.1 | Released | Runtime, memory and API hardening | Llama.cpp local runtime foundation, operational Qdrant semantic memory, HTTPS-first internal platform access, modular `api.py` composition root and permanent API refactor guardrails. |
 | v0.8.0 | Released | Grounded Assistant and authoritative analytics | Global, Incident and Case Assistant scopes, compositional typed analytics, V3.2 semantic grounding, SQL/RBAC authority and fail-closed publication. |
 | v0.9.0 | Released | UX Harmonization | Shared design system, harmonized SOC workflows, responsive/accessibility validation and last-enabled-ADMIN protection. |
+| v1.0.0 | Released | Redesigned Interface and Operational Hardening | Decision-first interface with dark/light themes and one severity palette, worker-enforced suppressions and exceptions with regex time limits, remote OpenAI-compatible inference, CPU semantic proof and remote Suricata sensors. |
 
 ## Completed Product Themes
 

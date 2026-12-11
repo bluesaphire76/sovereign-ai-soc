@@ -1,12 +1,13 @@
 # Validation Documentation
 
 The current release validation entry point is
-[v0.9.0 release readiness](v0.9.0-release-readiness.md).
+[v1.0.0 release readiness](v1.0.0-release-readiness.md).
 Other files are retained as historical release evidence, scenario definitions
 or migration validation notes.
 
 ## Current Validation
 
+- [v1.0.0 release readiness](v1.0.0-release-readiness.md)
 - [v0.9.0 release hardening and readiness](v0.9.0-release-readiness.md)
 - [UX-12 responsive, accessibility and final regression](ux-12-responsive-accessibility-regression.md)
 - [v0.9.0 UX Harmonization summary (UX approved)](../ux-harmonization/v0.9.0-summary.md)
