@@ -384,6 +384,29 @@ retention cleanup. Apply operations require confirmation.
 
 Network Events displays Suricata-derived IDS telemetry. Use it to understand network-side detections and supporting evidence without treating every network event as an incident.
 
+Top talkers ranks addresses by traffic volume, sent plus received, over the
+last hour, 24 hours or 7 days. A connection seen by two sensors is counted
+once. Select an address to show the events it sent.
+
+### Network questions in the SOC Assistant
+
+The global SOC Assistant answers these questions from the same network events,
+in English or Italian:
+
+- which IP addresses generate the most traffic;
+- which destinations are contacted most (multicast and broadcast excluded);
+- which IP addresses are involved in the most Suricata alerts;
+- which domain names are requested most (DNS, TLS and HTTP);
+- the traffic, peers and alerts of one address, or the names it requested:
+  write the address in the question.
+
+Add a period such as "yesterday" or "in the last 7 days"; without one the last
+24 hours are used, and at most 30 days. These answers are computed from the
+records and marked "Computed from records": no AI model writes them. The
+limitations under the answer name the sensors included and say when the latest
+imported event is older than the end of the period. Other network questions,
+such as why traffic changed, get the list of supported questions.
+
 ## DNS Telemetry
 
 DNS Telemetry displays endpoint DNS activity normalized from the DNS telemetry path.

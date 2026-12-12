@@ -52,6 +52,18 @@ semantic proof; rejected or unavailable generation returns deterministic
 fail-closed output. The accepted architecture permits one maximum Qwen answer
 generation and no retry, repair-generation, critic or rewrite path.
 
+Global questions about network traffic are answered from the Suricata network
+events by `services/assistant/network.py`. The question embedding computed for
+source-plan routing is compared with English and Italian example questions of
+each network analysis and with examples of the incident, case, reference and
+remediation analyses; a question counts as a network question only above a
+similarity of 0.60 and 0.08 closer to a network example than to every other
+one. An address in the question is replaced by a phrase before it is compared.
+The answer is computed by `network_analytics.py`, the queries of the Network
+events page, and returned as `deterministic_analytics` without a model call.
+`scripts/eval_network_question_routing.py` measures the routing with the
+deployed sentence encoder.
+
 ## 3. AI Data Control
 
 AI Data Control evaluates every provider request against feature, role,

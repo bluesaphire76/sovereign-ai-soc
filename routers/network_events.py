@@ -4,13 +4,21 @@ import os
 from datetime import datetime
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import text
 
 from database import engine
+from network_analytics import (
+    DEFAULT_WINDOW,
+    MAX_LIMIT,
+    address_forms,
+    coverage,
+    preset_window,
+    top_talkers,
+)
 
 try:
     import geoip2.database
@@ -46,6 +54,15 @@ def get_geoip_country_reader():
     return _GEOIP_COUNTRY_READER
 
 
+def address_spellings(value: str) -> list[str]:
+    """An address filter matches the compact and the full IPv6 spelling.
+
+    Suricata stores IPv6 addresses in full, while people type them compact.
+    """
+    try:
+        return address_forms(value.strip())
+    except ValueError:
+        return [value]
 
 
 def classify_destination_ip(value: str | None) -> dict[str, Any]:
@@ -231,12 +248,12 @@ def list_network_events(
         params["event_type"] = event_type
 
     if src_ip:
-        filters.append("src_ip = :src_ip")
-        params["src_ip"] = src_ip
+        filters.append("src_ip = ANY(:src_ips)")
+        params["src_ips"] = address_spellings(src_ip)
 
     if dest_ip:
-        filters.append("dest_ip = :dest_ip")
-        params["dest_ip"] = dest_ip
+        filters.append("dest_ip = ANY(:dest_ips)")
+        params["dest_ips"] = address_spellings(dest_ip)
 
     if hostname:
         filters.append("hostname ILIKE :hostname")
@@ -378,4 +395,45 @@ def network_events_summary() -> NetworkEventsSummary:
         top_hostnames=[dict(row) for row in top_hostnames],
         latest_event_timestamp=latest["latest_event_timestamp"],
         latest_insert_timestamp=latest["latest_insert_timestamp"],
+    )
+
+
+class TopTalkerItem(BaseModel):
+    ip: str
+    ip_scope: str
+    total_bytes: int
+    sent_bytes: int
+    received_bytes: int
+    flows: int
+
+
+class TopTalkersResponse(BaseModel):
+    window: str
+    start: datetime
+    end: datetime
+    items: list[TopTalkerItem]
+    flow_events: int
+    sensors: list[str]
+    last_event_timestamp: datetime | None = None
+
+
+@router.get("/top-talkers", response_model=TopTalkersResponse)
+def network_top_talkers(
+    window: Literal["1h", "24h", "7d"] = Query(DEFAULT_WINDOW),
+    limit: int = Query(10, ge=1, le=MAX_LIMIT),
+) -> TopTalkersResponse:
+    """IP addresses by traffic volume, each connection counted once."""
+    start, end = preset_window(window)
+    with engine.connect() as conn:
+        items = top_talkers(conn, start=start, end=end, limit=limit)
+        window_coverage = coverage(conn, start=start, end=end)
+
+    return TopTalkersResponse(
+        window=window,
+        start=start,
+        end=end,
+        items=[TopTalkerItem(**item) for item in items],
+        flow_events=window_coverage["flow_events"],
+        sensors=window_coverage["sensors"],
+        last_event_timestamp=window_coverage["last_event"],
     )

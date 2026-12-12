@@ -150,6 +150,7 @@ class JointSemanticPlanRanker:
         self._source_classes: tuple[str, ...] = ()
         self._entity_vectors: np.ndarray | None = None
         self._status_vectors: np.ndarray | None = None
+        self._registry_vectors: dict[tuple[tuple[str, str], ...], np.ndarray] = {}
         self._load_lock = threading.Lock()
         self._encode_lock = threading.Lock()
 
@@ -320,6 +321,32 @@ class JointSemanticPlanRanker:
                 key=lambda item: (-item.similarity, item.candidate_id),
             )
         )
+
+    def score_registry_for_vector(
+        self,
+        question_vector: Sequence[float],
+        candidates: Mapping[str, str],
+    ) -> dict[str, float]:
+        """Cosine similarity of an encoded question to a fixed description registry.
+
+        The registry is encoded once and cached, so routing a question costs one
+        matrix product on top of the question embedding computed for source plans.
+        """
+        if not candidates:
+            return {}
+        vector = np.asarray(question_vector, dtype=np.float32)
+        if vector.shape != (768,):
+            raise ValueError("registry scoring vector has invalid dimensions")
+        key = tuple(candidates.items())
+        vectors = self._registry_vectors.get(key)
+        if vectors is None:
+            vectors = self._encode_many(tuple(candidates.values()))
+            self._registry_vectors[key] = vectors
+        similarities = vectors @ vector
+        return {
+            candidate_id: float(similarity)
+            for candidate_id, similarity in zip(candidates, similarities)
+        }
 
     def rank_source_plans(
         self,

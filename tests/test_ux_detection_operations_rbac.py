@@ -44,6 +44,7 @@ from security.rbac import is_request_authorized
         ("GET", "/service-operations/operations", "ADMIN ANALYST VIEWER"),
         *[("GET", f"/{source}{suffix}", "ADMIN ANALYST VIEWER")
           for source in ["network-events", "dns-events"] for suffix in ["", "/summary"]],
+        ("GET", "/network-events/top-talkers", "ADMIN ANALYST VIEWER"),
     ],
 )
 def test_operational_permission_matrix(method, path, roles, role):

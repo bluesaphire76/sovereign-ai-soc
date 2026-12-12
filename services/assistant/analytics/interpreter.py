@@ -2288,6 +2288,11 @@ def start_semantic_nlu_prewarm() -> None:
             _DEFAULT_ANALYTICS_ROUTER.warm()
             and _DEFAULT_JOINT_PLAN_RANKER.warm()
         )
+        if ready:
+            # Network questions reuse the ranker encoder; encode their examples now.
+            from services.assistant.network import get_network_question_router
+
+            get_network_question_router().warm()
         with _NLU_PREWARM_LOCK:
             _NLU_PREWARM_STATE = "ready" if ready else "unavailable"
             _NLU_PREWARM_MS = max(0, int((time.monotonic() - started) * 1000))

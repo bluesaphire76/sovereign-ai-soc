@@ -13,7 +13,10 @@ export type AssistantProvenanceClass =
   | "advisory_playbook"
   | "analytical_relationship"
   | "semantic_candidate";
-export type AssistantGenerationKind = "model" | "deterministic_fallback";
+export type AssistantGenerationKind =
+  | "model"
+  | "deterministic_fallback"
+  | "deterministic_analytics";
 export type AssistantResponseLanguage = "it" | "en";
 export type AssistantRuntimeState =
   | "warming"
@@ -73,7 +76,8 @@ export type AssistantFallbackReason =
   | "global_query_ambiguous"
   | "global_time_window_ambiguous"
   | "global_query_unsupported"
-  | "global_analytics_execution_failed";
+  | "global_analytics_execution_failed"
+  | "global_network_query_unsupported";
 
 export type AssistantCapabilities = {
   enabled: boolean;

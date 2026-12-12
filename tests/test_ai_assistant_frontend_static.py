@@ -259,7 +259,12 @@ def test_v3_provenance_classes_are_readable_and_semantically_distinct() -> None:
 def test_client_contract_is_structured_and_internal_links_are_safe() -> None:
     source = CLIENT.read_text(encoding="utf-8")
 
-    assert 'export type AssistantGenerationKind = "model" | "deterministic_fallback"' in source
+    assert (
+        'export type AssistantGenerationKind =\n'
+        '  | "model"\n'
+        '  | "deterministic_fallback"\n'
+        '  | "deterministic_analytics";'
+    ) in source
     assert 'export type AssistantSemanticState' in source
     assert "blocks: AssistantResponseBlock[]" in source
     assert "!Array.isArray(response.blocks)" in source

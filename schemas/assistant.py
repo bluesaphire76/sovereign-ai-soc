@@ -16,7 +16,7 @@ AssistantProvenanceClass = Literal[
     "analytical_relationship",
     "semantic_candidate",
 ]
-AssistantGenerationKind = Literal["model", "deterministic_fallback"]
+AssistantGenerationKind = Literal["model", "deterministic_fallback", "deterministic_analytics"]
 AssistantResponseLanguage = Literal["it", "en"]
 AssistantIntent = Literal[
     "FACT_LOOKUP",
@@ -84,6 +84,7 @@ AssistantFallbackReason = Literal[
     "global_time_window_ambiguous",
     "global_query_unsupported",
     "global_analytics_execution_failed",
+    "global_network_query_unsupported",
 ]
 
 

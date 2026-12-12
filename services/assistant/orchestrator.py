@@ -69,6 +69,11 @@ from services.assistant.grounding import (
     validate_focus,
     validate_grounded_output,
 )
+from services.assistant.network import (
+    NetworkQuestionRouter,
+    answer_network_question,
+    get_network_question_router,
+)
 from services.assistant.prompting import build_assistant_messages
 from services.assistant.rendering import render_claim_output, response_blocks
 from services.assistant.retrieval import (
@@ -434,6 +439,10 @@ def _response_language(message: str) -> AssistantResponseLanguage:
         "prepara",
         "quale",
         "quali",
+        "quanta",
+        "quante",
+        "quanti",
+        "quanto",
         "questi",
         "riassumi",
         "riepiloga",
@@ -447,6 +456,13 @@ def _response_language(message: str) -> AssistantResponseLanguage:
         "suggerisci",
         "usa",
         "verifica",
+        # Network questions (Suricata traffic analytics).
+        "avvisi",
+        "connessioni",
+        "domini",
+        "ieri",
+        "oggi",
+        "traffico",
     }
     italian = strong_italian | {
         "che",
@@ -2300,6 +2316,67 @@ def _global_resolution_response(
     )
 
 
+def _network_question_response(
+    *,
+    payload: AssistantQueryRequest,
+    router: NetworkQuestionRouter,
+    question_vector: tuple[float, ...],
+    response_language: AssistantResponseLanguage,
+    db_factory: Callable[[], Any],
+    request_id: str,
+    request_started: float,
+    clock: Callable[[], float],
+) -> AssistantQueryResponse | None:
+    """Answer a global question about network traffic, or return None.
+
+    Incident and case analytics do not cover Suricata network events; without
+    this step such questions end in the generic unsupported response.
+    """
+    try:
+        decision = router.route(
+            payload.message,
+            question_vector=question_vector,
+            language=response_language,
+        )
+    except Exception as exc:
+        logger.warning(
+            "assistant_network_routing_failed request_id=%s reason=%s",
+            request_id,
+            exc.__class__.__name__,
+        )
+        return None
+    if decision.kind == "not_network":
+        return None
+    logger.info(
+        "assistant_network_route request_id=%s kind=%s analysis=%s",
+        request_id,
+        decision.kind,
+        decision.analysis.value if decision.analysis else None,
+    )
+    try:
+        return answer_network_question(
+            payload=payload,
+            decision=decision,
+            response_language=response_language,
+            db_factory=db_factory,
+            request_started=request_started,
+            clock=clock,
+        )
+    except Exception as exc:
+        logger.warning(
+            "assistant_network_query_failed request_id=%s reason=%s",
+            request_id,
+            exc.__class__.__name__,
+        )
+        return _global_resolution_response(
+            payload=payload,
+            response_language=response_language,
+            routing_status="execution_failed",
+            request_started=request_started,
+            clock=clock,
+        )
+
+
 def run_assistant_query(
     payload: AssistantQueryRequest,
     *,
@@ -2311,6 +2388,7 @@ def run_assistant_query(
     focus_router: SemanticFocusRouter | None = None,
     intent_router: SemanticIntentRouter | None = None,
     general_soc_router: GeneralSocSemanticPlanRouter | None = None,
+    network_router: NetworkQuestionRouter | None = None,
     v3_context_builder: V3AnalyticalContextBuilder | None = None,
     global_context_builder: GlobalAnalyticsContextBuilder | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -2347,6 +2425,18 @@ def run_assistant_query(
         global_soc_decision = (
             general_soc_router or get_general_soc_semantic_plan_router()
         ).route(payload.message)
+        network_response = _network_question_response(
+            payload=payload,
+            router=network_router or get_network_question_router(),
+            question_vector=global_soc_decision.query_embedding,
+            response_language=response_language,
+            db_factory=db_factory,
+            request_id=request_id,
+            request_started=request_started,
+            clock=clock,
+        )
+        if network_response is not None:
+            return network_response
         if not global_soc_decision.accepted:
             return _global_resolution_response(
                 payload=payload,
