@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Added
+
+- Network questions in the global SOC Assistant, answered from the Suricata
+  network events: the IP addresses with the most traffic, the most contacted
+  destinations, the addresses involved in the most Suricata alerts, the most
+  requested domain names, and the traffic, peers, alerts and requested names of
+  one address, over the period given in the question (24 hours by default, at
+  most 30 days).
+  - Recognition is semantic: the question embedding is compared with example
+    questions in English and Italian and with examples of the other assistant
+    analyses. Calibrated with `scripts/eval_network_question_routing.py`:
+    32 of 32 network questions routed to the right analysis, none of the 3,484
+    questions of the assistant evaluation corpora routed to the network.
+  - The answer is computed, not generated: response kind
+    `deterministic_analytics`, no language model call.
+  - A network question that these analyses cannot answer gets a list of the
+    supported questions (`global_network_query_unsupported`) instead of the
+    generic unsupported answer.
+- Top talkers on the Network events page: addresses by traffic volume over the
+  last hour, 24 hours or 7 days (`GET /network-events/top-talkers`).
+- `network_analytics.py`, the queries behind both. A connection seen by two
+  sensors is counted once: per Suricata community ID only one sensor's events
+  are used.
+
+### Changed
+
+- Assistant answers that matched no analysis no longer say that model
+  generation was not published: the model was not asked.
+- The source and destination IP filters of Network events also match IPv6
+  addresses typed in compact form.
+
 ### Fixed
 
 - The Suricata ingest worker no longer stops on events it cannot store. A

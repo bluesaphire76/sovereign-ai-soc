@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import RankedList from "@/components/telemetry/RankedList";
+import TopTalkers from "./TopTalkers";
 import {
   EnterpriseBadge,
   EnterpriseButton,
@@ -135,6 +136,7 @@ export default function NetworkEventsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [talkersRefresh, setTalkersRefresh] = useState(0);
 
   const filters = useMemo(
     () => ({
@@ -197,7 +199,10 @@ export default function NetworkEventsPage() {
           <EnterpriseIconButton
             icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
             label="Refresh network events"
-            onClick={() => void loadData()}
+            onClick={() => {
+              setTalkersRefresh((count) => count + 1);
+              void loadData();
+            }}
             disabled={refreshing}
           />
         }
@@ -327,6 +332,7 @@ export default function NetworkEventsPage() {
               </EnterpriseSection>
 
               <div className="min-w-0 space-y-4">
+                <TopTalkers refreshKey={talkersRefresh} onSelect={setSrcIp} />
                 <RankedList
                   title="Top destinations"
                   items={summary.top_destinations.map((item) => ({

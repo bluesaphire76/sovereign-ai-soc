@@ -3,7 +3,9 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  Database,
   FileWarning,
+  Info,
   ShieldCheck,
   ShieldX,
   Sparkles,
@@ -159,6 +161,14 @@ export default function AssistantAnswer({
     response.sources.map((source, index) => [source.source_id, index] as const),
   );
   const italian = response.metadata.response_language === "it";
+  const computed = response.generation_kind === "deterministic_analytics";
+  const fallback = response.generation_kind === "deterministic_fallback";
+  const fallbackReason = response.metadata.fallback_reason ?? "";
+  // The question matched no analysis: the model was never asked, so nothing failed.
+  const unmatched =
+    fallback &&
+    fallbackReason.startsWith("global_") &&
+    fallbackReason !== "global_analytics_execution_failed";
 
   return (
     <article className="space-y-4" aria-label="SOC Assistant response">
@@ -171,23 +181,23 @@ export default function AssistantAnswer({
             Generated analysis
           </h3>
           <EnterpriseBadge
-            tone={
-              response.generation_kind === "deterministic_fallback"
-                ? "warning"
-                : "primary"
-            }
+            tone={computed ? "success" : fallback ? "warning" : "primary"}
             size="compact"
             icon={
-              response.generation_kind === "deterministic_fallback" ? (
+              computed ? (
+                <Database aria-hidden="true" className="h-3 w-3" />
+              ) : fallback ? (
                 <FileWarning aria-hidden="true" className="h-3 w-3" />
               ) : (
                 <Sparkles aria-hidden="true" className="h-3 w-3" />
               )
             }
           >
-            {response.generation_kind === "deterministic_fallback"
-              ? "Deterministic fallback"
-              : "AI generated"}
+            {computed
+              ? "Computed from records"
+              : fallback
+                ? "Deterministic fallback"
+                : "AI generated"}
           </EnterpriseBadge>
           <ValidationBadge
             label="Grounding"
@@ -219,7 +229,24 @@ export default function AssistantAnswer({
           ))}
         </div>
 
-        {response.generation_kind === "deterministic_fallback" ? (
+        {computed || unmatched ? (
+          <div
+            role="status"
+            className="mt-3 flex items-start gap-2 border-l-2 border-slate-700 pl-3 text-[12px] leading-5 text-slate-400"
+          >
+            <Info
+              aria-hidden="true"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+            />
+            {computed
+              ? italian
+                ? "Risposta calcolata direttamente dagli eventi registrati: nessun modello AI è stato usato."
+                : "Computed directly from the recorded events; no AI model was used."
+              : italian
+                ? "La domanda non corrisponde a un'analisi disponibile: nessun modello AI è stato usato."
+                : "The question did not match an available analysis; no AI model was used."}
+          </div>
+        ) : fallback ? (
           <div
             role="status"
             className="mt-3 flex items-start gap-2 border-l-2 border-amber-700 pl-3 text-[12px] leading-5 text-amber-200/90"
