@@ -25,6 +25,15 @@
 - `network_analytics.py`, the queries behind both. A connection seen by two
   sensors is counted once: per Suricata community ID only one sensor's events
   are used.
+- DNS telemetry from the Suricata sensors. The Suricata ingest worker writes
+  each DNS question to `dns_events` (`source = 'suricata'`) with the response
+  code of its answer as status, so the DNS telemetry page has data without an
+  endpoint DNS collector. A query seen by two sensors, or its query and answer,
+  is one row (community ID, DNS identifier, name, type and day).
+  `scripts/backfill_dns_events_from_suricata.py` adds the DNS events imported
+  before.
+- While the assistant prepares an answer it shows animated dots, the current
+  step and the elapsed seconds, so a long answer does not look stalled.
 
 ### Changed
 

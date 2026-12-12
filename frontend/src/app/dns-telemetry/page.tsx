@@ -161,8 +161,8 @@ export default function DnsTelemetryPage() {
         title="DNS telemetry"
         description={
           summary && summary.total > 0
-            ? `${summary.total.toLocaleString("en-US")} DNS queries from monitored computers, the latest ${relativeTime(latestAt) || "at an unknown time"}.`
-            : "DNS queries made by monitored computers, collected through Wazuh."
+            ? `${summary.total.toLocaleString("en-US")} DNS queries seen by the Suricata sensors and the endpoint collectors, the latest ${relativeTime(latestAt) || "at an unknown time"}.`
+            : "DNS queries seen by the Suricata sensors and by the endpoint collectors through Wazuh."
         }
         secondaryActions={
           <EnterpriseIconButton
@@ -192,7 +192,7 @@ export default function DnsTelemetryPage() {
           <EnterpriseSection>
             <EnterpriseEmptyState
               title="No DNS queries yet"
-              description="They appear when the DNS collector runs on a monitored computer and its Wazuh agent sends the queries."
+              description="They appear when a Suricata sensor sees DNS traffic, or when the DNS collector runs on a monitored computer and its Wazuh agent sends the queries."
               className="py-14"
             />
           </EnterpriseSection>
@@ -200,7 +200,7 @@ export default function DnsTelemetryPage() {
           <div className="space-y-4">
             {stale && (
               <p role="status" className="text-sm text-orange-300">
-                No new queries since {formatDateTime(latestAt)}. Check that the DNS collector is still running.
+                No new queries since {formatDateTime(latestAt)}. Check the Suricata sensors and the DNS collector.
               </p>
             )}
 
@@ -317,7 +317,12 @@ export default function DnsTelemetryPage() {
 }
 
 function DnsEventRow({ item }: { item: DnsEventItem }) {
-  const origin = [item.source, item.collector].filter(Boolean).join(" · ");
+  // A Suricata collector is "suricata:<sensor>": show the sensor once.
+  const collector =
+    item.source && item.collector?.startsWith(`${item.source}:`)
+      ? item.collector.slice(item.source.length + 1)
+      : item.collector;
+  const origin = [item.source, collector].filter(Boolean).join(" · ");
 
   return (
     <tr className={SOC_TABLE_CLASSES.row}>
@@ -330,10 +335,28 @@ function DnsEventRow({ item }: { item: DnsEventItem }) {
           </span>
         )}
       </td>
-      <td className={SOC_TABLE_CLASSES.cell}>{item.query_type ?? "-"}</td>
+      <td className={SOC_TABLE_CLASSES.cell}>
+        {item.query_type ?? "-"}
+        {item.query_status && (
+          <span
+            className={cx(
+              SOC_TABLE_CLASSES.secondary,
+              item.query_status !== "NOERROR" && "text-orange-300"
+            )}
+          >
+            {item.query_status}
+          </span>
+        )}
+      </td>
       <td className={cx(SOC_TABLE_CLASSES.cell, "break-words")}>
-        {item.agent_name ?? "unknown"}
-        <span className={cx(SOC_TABLE_CLASSES.secondary, "font-mono")}>{item.client_ip ?? "-"}</span>
+        {item.agent_name ? (
+          <>
+            {item.agent_name}
+            <span className={cx(SOC_TABLE_CLASSES.secondary, "font-mono")}>{item.client_ip ?? "-"}</span>
+          </>
+        ) : (
+          <span className="font-mono text-[13px]">{item.client_ip ?? "unknown"}</span>
+        )}
       </td>
       <td className={cx(SOC_TABLE_CLASSES.cell, "pr-5")}>
         <span className="font-mono text-[13px]">{item.resolver_ip ?? "-"}</span>
