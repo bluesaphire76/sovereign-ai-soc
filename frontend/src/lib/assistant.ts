@@ -77,7 +77,7 @@ export type AssistantFallbackReason =
   | "global_time_window_ambiguous"
   | "global_query_unsupported"
   | "global_analytics_execution_failed"
-  | "global_network_query_unsupported";
+  | "global_domain_query_unsupported";
 
 export type AssistantCapabilities = {
   enabled: boolean;

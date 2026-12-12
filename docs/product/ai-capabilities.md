@@ -52,17 +52,29 @@ semantic proof; rejected or unavailable generation returns deterministic
 fail-closed output. The accepted architecture permits one maximum Qwen answer
 generation and no retry, repair-generation, critic or rewrite path.
 
-Global questions about network traffic are answered from the Suricata network
-events by `services/assistant/network.py`. The question embedding computed for
-source-plan routing is compared with English and Italian example questions of
-each network analysis and with examples of the incident, case, reference and
-remediation analyses; a question counts as a network question only above a
-similarity of 0.60 and 0.08 closer to a network example than to every other
-one. An address in the question is replaced by a phrase before it is compared.
-The answer is computed by `network_analytics.py`, the queries of the Network
-events page, and returned as `deterministic_analytics` without a model call.
-`scripts/eval_network_question_routing.py` measures the routing with the
-deployed sentence encoder.
+Global questions about network traffic, vulnerability exposure and the
+platform itself are recognised by `services/assistant/domain_router.py`. The
+question embedding computed for source-plan routing is compared with English
+and Italian example questions of each analysis and with examples of the
+incident, case, reference and remediation analyses. A question belongs to a
+domain only above a similarity of 0.60 and 0.08 closer to a domain example than
+to every other one; the analysis within the domains is the one whose two
+closest examples score highest. An address in the question is replaced by a
+phrase before it is compared. `scripts/eval_domain_question_routing.py`
+measures the routing with the deployed sentence encoder.
+
+The result is computed from `network_analytics.py` (the queries of the Network
+events page), the exposure management tables, the Health checks, or the
+documentation sections closest to the question (`docs/product` and
+`docs/operations`, encoded with the same model). `services/assistant/narration.py`
+then asks the model, once and without retry, to write the answer from those
+facts only. The text is published as a model answer only if every digit
+sequence in it occurs in the facts and every cited source exists; otherwise
+the computed answer is returned as `deterministic_analytics` (documentation
+excerpts as a deterministic fallback). This is a narrower check than the V3.2
+semantic proof, chosen because the facts are already computed and the exact
+list of values is always shown under the text. `AI_SOC_ASSISTANT_DOMAIN_NARRATION`
+and `AI_SOC_ASSISTANT_DOMAIN_NARRATION_MAX_OUTPUT_TOKENS` control the step.
 
 ## 3. AI Data Control
 
