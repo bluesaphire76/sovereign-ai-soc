@@ -4,22 +4,37 @@
 
 ### Added
 
-- Network questions in the global SOC Assistant, answered from the Suricata
-  network events: the IP addresses with the most traffic, the most contacted
-  destinations, the addresses involved in the most Suricata alerts, the most
-  requested domain names, and the traffic, peers, alerts and requested names of
-  one address, over the period given in the question (24 hours by default, at
-  most 30 days).
-  - Recognition is semantic: the question embedding is compared with example
-    questions in English and Italian and with examples of the other assistant
-    analyses. Calibrated with `scripts/eval_network_question_routing.py`:
-    32 of 32 network questions routed to the right analysis, none of the 3,484
-    questions of the assistant evaluation corpora routed to the network.
-  - The answer is computed, not generated: response kind
-    `deterministic_analytics`, no language model call.
-  - A network question that these analyses cannot answer gets a list of the
-    supported questions (`global_network_query_unsupported`) instead of the
-    generic unsupported answer.
+- The global SOC Assistant answers questions about network traffic,
+  vulnerability exposure and the platform itself, in English and Italian:
+  - network, from the Suricata network events: the IP addresses with the most
+    traffic, the most contacted destinations, the addresses involved in the
+    most Suricata alerts, the most requested domain names, and the traffic,
+    peers, alerts and requested names of one address, over the period given in
+    the question (24 hours by default, at most 30 days);
+  - exposure, from exposure management: the most exposed hosts by risk, the most
+    serious open vulnerabilities, a summary, and the vulnerabilities and open
+    services of one host named by address or host name;
+  - platform: its current state from the Health checks, and how its functions
+    work from the product and operations documentation (`docs/product`,
+    `docs/operations`).
+  - Recognition is semantic (`services/assistant/domain_router.py`): the
+    question embedding is compared with English and Italian example questions
+    of each analysis and with examples of the incident, case, reference and
+    remediation analyses. Calibrated with
+    `scripts/eval_domain_question_routing.py`: 53 of 53 questions routed to the
+    expected analysis, 3 of 3 unsupported questions recognised, none of the
+    3,484 questions of the assistant evaluation corpora routed to a domain.
+  - The answer is computed first. The model then writes it in a conversational
+    form from the computed facts only (or from the retrieved documentation),
+    in one generation with no retry; the text is published only if every digit
+    sequence in it (counts, sizes, scores, addresses, CVEs, dates) occurs in the
+    facts and every cited source exists. Otherwise the computed answer is shown
+    (`deterministic_analytics`). The computed list of exact values is shown
+    under the text in both cases. `AI_SOC_ASSISTANT_DOMAIN_NARRATION=false`
+    turns the model step off.
+  - A domain question these analyses cannot answer gets the list of supported
+    questions (`global_domain_query_unsupported`) instead of the generic
+    unsupported answer.
 - Top talkers on the Network events page: addresses by traffic volume over the
   last hour, 24 hours or 7 days (`GET /network-events/top-talkers`).
 - `network_analytics.py`, the queries behind both. A connection seen by two
@@ -30,6 +45,11 @@
 
 - Assistant answers that matched no analysis no longer say that model
   generation was not published: the model was not asked.
+- A question such as "what is the most exposed host based on risk?" was
+  answered with the hosts that have the most incidents; it now reaches the
+  exposure data.
+- The response language check recognises more Italian words ("piattaforma",
+  "problemi", "vulnerabilità", "traffico" and others).
 - The source and destination IP filters of Network events also match IPv6
   addresses typed in compact form.
 

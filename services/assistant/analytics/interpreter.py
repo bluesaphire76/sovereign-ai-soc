@@ -2289,10 +2289,13 @@ def start_semantic_nlu_prewarm() -> None:
             and _DEFAULT_JOINT_PLAN_RANKER.warm()
         )
         if ready:
-            # Network questions reuse the ranker encoder; encode their examples now.
-            from services.assistant.network import get_network_question_router
+            # Network, exposure and platform questions reuse the ranker encoder:
+            # encode their examples and the documentation sections now.
+            from services.assistant.domain_router import get_domain_question_router
+            from services.assistant.platform_answers import get_platform_documentation
 
-            get_network_question_router().warm()
+            get_domain_question_router().warm()
+            get_platform_documentation().warm()
         with _NLU_PREWARM_LOCK:
             _NLU_PREWARM_STATE = "ready" if ready else "unavailable"
             _NLU_PREWARM_MS = max(0, int((time.monotonic() - started) * 1000))

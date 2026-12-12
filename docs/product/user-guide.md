@@ -253,6 +253,33 @@ New playbook suggestions, remediation analysis, and AI analysis require their
 explicit Generate or Refresh controls. A queued or running operation cannot be
 submitted twice.
 
+### Network, exposure and platform questions
+
+The global SOC Assistant answers these questions in English or Italian:
+
+- Network, from the Suricata network events: which IP addresses generate the
+  most traffic; which destinations are contacted most (multicast and broadcast
+  excluded); which IP addresses are involved in the most Suricata alerts; which
+  domain names are requested most; and the traffic, peers and alerts of one
+  address, or the names it requested (write the address in the question). Add a
+  period such as "yesterday" or "in the last 7 days"; without one the last 24
+  hours are used, and at most 30 days.
+- Exposure: the most exposed hosts by risk; the most serious open
+  vulnerabilities; a summary of the exposure; and the vulnerabilities and open
+  services of one host, named by IP address or by host name as in Exposure ›
+  Assets.
+- Platform: its current state, from the checks of the Health page; and how its
+  functions work, from the product and operations documentation.
+
+The answer is computed from the platform data first. The AI model then writes
+it in a conversational form from those data only, and the text is published
+only if every number, address, identifier and date in it comes from the data;
+the list of exact values stays under the text. When the model is unavailable or
+its text does not pass that check, the computed answer is shown, marked
+"Computed from records". Documentation answers cite the sections they use.
+Other questions in these areas, such as why traffic changed, get the list of
+supported questions.
+
 ## Cases Board
 
 The Board tab of Cases gives a workflow view of cases by status: Open, Triaged,
@@ -388,24 +415,8 @@ Top talkers ranks addresses by traffic volume, sent plus received, over the
 last hour, 24 hours or 7 days. A connection seen by two sensors is counted
 once. Select an address to show the events it sent.
 
-### Network questions in the SOC Assistant
-
-The global SOC Assistant answers these questions from the same network events,
-in English or Italian:
-
-- which IP addresses generate the most traffic;
-- which destinations are contacted most (multicast and broadcast excluded);
-- which IP addresses are involved in the most Suricata alerts;
-- which domain names are requested most (DNS, TLS and HTTP);
-- the traffic, peers and alerts of one address, or the names it requested:
-  write the address in the question.
-
-Add a period such as "yesterday" or "in the last 7 days"; without one the last
-24 hours are used, and at most 30 days. These answers are computed from the
-records and marked "Computed from records": no AI model writes them. The
-limitations under the answer name the sensors included and say when the latest
-imported event is older than the end of the period. Other network questions,
-such as why traffic changed, get the list of supported questions.
+The global SOC Assistant also answers network questions from these events; see
+[Network, exposure and platform questions](#network-exposure-and-platform-questions).
 
 ## DNS Telemetry
 
