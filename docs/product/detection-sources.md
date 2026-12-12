@@ -30,6 +30,11 @@ Suricata is complementary to Wazuh: it provides packet/network detection context
 
 DNS telemetry is treated as contextual endpoint activity. It is matched by host/client IP and a selected time window only.
 
+It comes from the endpoint DNS collector through Wazuh and from the Suricata
+sensors: the Suricata ingest worker writes each DNS question it sees to the DNS
+telemetry, with the response code of its answer. Suricata rows have no process
+name and do not include encrypted DNS.
+
 Required wording:
 
 > DNS context is matched by host/client IP and selected time window only. It does not imply causal correlation with the incident.

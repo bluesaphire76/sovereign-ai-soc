@@ -420,7 +420,12 @@ The global SOC Assistant also answers network questions from these events; see
 
 ## DNS Telemetry
 
-DNS Telemetry displays endpoint DNS activity normalized from the DNS telemetry path.
+DNS Telemetry displays DNS queries from two sources: the Suricata sensors,
+which see the DNS traffic of the monitored networks, and the endpoint DNS
+collector, which reports through Wazuh. A Suricata row shows the client and the
+resolver addresses and the response code of the answer (for example NXDOMAIN),
+but not the process that made the query; a query seen by two sensors is shown
+once. Encrypted DNS (DNS over HTTPS or TLS) is not visible to Suricata.
 
 DNS data is useful as context around host activity. It is not causal evidence unless another detection explicitly supports that interpretation.
 

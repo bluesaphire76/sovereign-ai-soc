@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError
 from database import engine
+from suricata_dns import UPSERT_DNS_EVENT_SQL, dns_row
 
 
 DEFAULT_EVE_PATH = "deploy/suricata/logs/eve.json"
@@ -216,6 +217,7 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
         "skipped_invalid_json": 0,
         "skipped_unsupported_type": 0,
         "skipped_unstorable": 0,
+        "dns_telemetry": 0,
         "dry_run": dry_run,
     }
 
@@ -247,11 +249,12 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
                 continue
 
             stats["supported_events"] += 1
-            rows.append(extract_fields(sanitize_event(event)))
+            clean = sanitize_event(event)
+            rows.append((extract_fields(clean), dns_row(clean)))
 
     if not dry_run:
         with engine.begin() as conn:
-            for row in rows:
+            for row, dns in rows:
                 # A savepoint per row keeps one unstorable event from blocking
                 # the stream: without it the worker would crash on the same line
                 # after every restart. Connection errors still propagate, so the
@@ -259,6 +262,9 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
                 try:
                     with conn.begin_nested():
                         result = conn.execute(INSERT_EVENT_SQL, row)
+                        if dns is not None:
+                            # DNS telemetry: one row per question, answered or not.
+                            conn.execute(UPSERT_DNS_EVENT_SQL, dns)
                 except (DataError, IntegrityError, ValueError) as exc:
                     stats["skipped_unstorable"] += 1
                     print(
@@ -270,6 +276,8 @@ def ingest_once(path: Path, batch_size: int, dry_run: bool) -> dict:
                         flush=True,
                     )
                     continue
+                if dns is not None:
+                    stats["dns_telemetry"] += 1
                 if result.rowcount == 1:
                     stats["inserted"] += 1
                 else:
