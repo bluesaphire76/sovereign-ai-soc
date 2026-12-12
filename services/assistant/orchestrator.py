@@ -42,6 +42,11 @@ from services.ai_execution.metrics import (
     GROUNDING_REJECTIONS,
 )
 from services.assistant.context_builder import build_assistant_context
+from services.assistant.domain_answers import answer_domain_question
+from services.assistant.domain_router import (
+    DomainQuestionRouter,
+    get_domain_question_router,
+)
 from services.assistant.analytics.builder import (
     GlobalAnalyticsContextBuilder,
     GlobalAnalyticsResolutionError,
@@ -68,11 +73,6 @@ from services.assistant.grounding import (
     parse_grounded_output,
     validate_focus,
     validate_grounded_output,
-)
-from services.assistant.network import (
-    NetworkQuestionRouter,
-    answer_network_question,
-    get_network_question_router,
 )
 from services.assistant.prompting import build_assistant_messages
 from services.assistant.rendering import render_claim_output, response_blocks
@@ -259,6 +259,9 @@ class AssistantSettings:
     v3_max_output_tokens: int = 768
     v31_max_output_tokens: int = 1024
     v32_max_output_tokens: int = 1024
+    # The model writes network, exposure and platform answers from computed facts.
+    domain_narration_enabled: bool = True
+    domain_narration_max_output_tokens: int = 900
 
 
 class AssistantError(Exception):
@@ -369,6 +372,13 @@ def get_assistant_settings() -> AssistantSettings:
             minimum=512,
             maximum=2048,
         ),
+        domain_narration_enabled=_env_bool("AI_SOC_ASSISTANT_DOMAIN_NARRATION", True),
+        domain_narration_max_output_tokens=_env_int(
+            "AI_SOC_ASSISTANT_DOMAIN_NARRATION_MAX_OUTPUT_TOKENS",
+            900,
+            minimum=256,
+            maximum=2048,
+        ),
     )
 
 
@@ -456,13 +466,21 @@ def _response_language(message: str) -> AssistantResponseLanguage:
         "suggerisci",
         "usa",
         "verifica",
-        # Network questions (Suricata traffic analytics).
+        # Network, exposure and platform questions.
         "avvisi",
         "connessioni",
         "domini",
         "ieri",
         "oggi",
         "traffico",
+        "dove",
+        "esposti",
+        "esposto",
+        "funziona",
+        "mostra",
+        "piattaforma",
+        "problemi",
+        "vulnerabilità",
     }
     italian = strong_italian | {
         "che",
@@ -479,6 +497,16 @@ def _response_language(message: str) -> AssistantResponseLanguage:
         "questo",
         "stato",
         "una",
+        "ci",
+        "con",
+        "dei",
+        "del",
+        "ha",
+        "hanno",
+        "nel",
+        "nella",
+        "per",
+        "più",
     }
     if words & strong_italian:
         return "it"
@@ -2316,21 +2344,25 @@ def _global_resolution_response(
     )
 
 
-def _network_question_response(
+def _domain_question_response(
     *,
     payload: AssistantQueryRequest,
-    router: NetworkQuestionRouter,
+    router: DomainQuestionRouter,
     question_vector: tuple[float, ...],
     response_language: AssistantResponseLanguage,
     db_factory: Callable[[], Any],
+    generator: Callable[..., dict[str, Any]],
+    settings: AssistantSettings,
     request_id: str,
     request_started: float,
     clock: Callable[[], float],
 ) -> AssistantQueryResponse | None:
-    """Answer a global question about network traffic, or return None.
+    """Answer a global question about network traffic, vulnerability exposure or
+    the platform itself, or return None.
 
-    Incident and case analytics do not cover Suricata network events; without
-    this step such questions end in the generic unsupported response.
+    Incident and case analytics do not cover those data; without this step such
+    questions end in the generic unsupported response or in an unrelated
+    incident analysis.
     """
     try:
         decision = router.route(
@@ -2340,31 +2372,36 @@ def _network_question_response(
         )
     except Exception as exc:
         logger.warning(
-            "assistant_network_routing_failed request_id=%s reason=%s",
+            "assistant_domain_routing_failed request_id=%s reason=%s",
             request_id,
             exc.__class__.__name__,
         )
         return None
-    if decision.kind == "not_network":
+    if decision.kind == "not_domain":
         return None
     logger.info(
-        "assistant_network_route request_id=%s kind=%s analysis=%s",
+        "assistant_domain_route request_id=%s kind=%s analysis=%s",
         request_id,
         decision.kind,
         decision.analysis.value if decision.analysis else None,
     )
     try:
-        return answer_network_question(
+        return answer_domain_question(
             payload=payload,
             decision=decision,
             response_language=response_language,
             db_factory=db_factory,
+            generator=generator,
+            narration_enabled=settings.domain_narration_enabled,
+            narration_max_output_tokens=settings.domain_narration_max_output_tokens,
+            timeout_seconds=settings.request_timeout_seconds,
+            request_id=request_id,
             request_started=request_started,
             clock=clock,
         )
     except Exception as exc:
         logger.warning(
-            "assistant_network_query_failed request_id=%s reason=%s",
+            "assistant_domain_query_failed request_id=%s reason=%s",
             request_id,
             exc.__class__.__name__,
         )
@@ -2388,7 +2425,7 @@ def run_assistant_query(
     focus_router: SemanticFocusRouter | None = None,
     intent_router: SemanticIntentRouter | None = None,
     general_soc_router: GeneralSocSemanticPlanRouter | None = None,
-    network_router: NetworkQuestionRouter | None = None,
+    domain_router: DomainQuestionRouter | None = None,
     v3_context_builder: V3AnalyticalContextBuilder | None = None,
     global_context_builder: GlobalAnalyticsContextBuilder | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -2425,18 +2462,20 @@ def run_assistant_query(
         global_soc_decision = (
             general_soc_router or get_general_soc_semantic_plan_router()
         ).route(payload.message)
-        network_response = _network_question_response(
+        domain_response = _domain_question_response(
             payload=payload,
-            router=network_router or get_network_question_router(),
+            router=domain_router or get_domain_question_router(),
             question_vector=global_soc_decision.query_embedding,
             response_language=response_language,
             db_factory=db_factory,
+            generator=generator,
+            settings=current_settings,
             request_id=request_id,
             request_started=request_started,
             clock=clock,
         )
-        if network_response is not None:
-            return network_response
+        if domain_response is not None:
+            return domain_response
         if not global_soc_decision.accepted:
             return _global_resolution_response(
                 payload=payload,

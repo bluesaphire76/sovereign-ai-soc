@@ -1,17 +1,8 @@
-"""Network traffic questions for the global SOC assistant.
+"""Network traffic answers for the global SOC assistant.
 
-The incident and case analytics of the assistant do not cover Suricata network
-events. This module recognises questions about network traffic and answers them
-from `network_analytics`, the queries behind the Network events page, so the
-assistant and the page report the same numbers.
-
-Recognition is semantic, like the rest of the assistant: the question embedding
-(already computed for source-plan routing) is compared with a fixed registry of
-example questions. A question counts as a network question only when it is
-closer to a network example than to every example of the incident, case,
-reference and remediation analyses, by a calibrated margin. The answer is
-computed, not generated: no language model writes it, so every number in it is
-a query result.
+Computed from `network_analytics`, the queries behind the Network events page,
+so the assistant and the page report the same numbers. Routing lives in
+`services.assistant.domain_router`.
 """
 
 from __future__ import annotations
@@ -19,20 +10,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from enum import Enum
-from ipaddress import ip_address
-from typing import Any, Callable, Literal, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 import network_analytics
-from schemas.assistant import (
-    AssistantMetadata,
-    AssistantQueryRequest,
-    AssistantQueryResponse,
-    AssistantResponseBlock,
-    AssistantResponseLanguage,
-    AssistantSource,
-)
+from schemas.assistant import AssistantSource
+from services.assistant.domain_result import DomainResult
+from services.assistant.domain_router import DomainAnalysis, without_addresses
 
 
 logger = logging.getLogger(__name__)
@@ -42,322 +26,6 @@ DEFAULT_WINDOW = timedelta(hours=24)
 # Network events are kept for 30 days by the retention timer.
 MAXIMUM_WINDOW = timedelta(days=30)
 RANKING_LIMIT = 5
-
-
-class NetworkAnalysis(str, Enum):
-    TOP_TALKERS = "TOP_TALKERS"
-    TOP_DESTINATIONS = "TOP_DESTINATIONS"
-    ALERT_IPS = "ALERT_IPS"
-    TOP_NAMES = "TOP_NAMES"
-    # Questions about one address; they need the address in the question.
-    IP_ACTIVITY = "IP_ACTIVITY"
-    IP_NAMES = "IP_NAMES"
-
-
-NETWORK_EXAMPLES: Mapping[NetworkAnalysis, tuple[str, ...]] = {
-    NetworkAnalysis.TOP_TALKERS: (
-        "Which IP addresses generate the most network traffic?",
-        "Which host uses the most bandwidth or transfers the most data?",
-        "Who are the top talkers on the network?",
-        "Which device downloaded or uploaded the most data?",
-        "Quali indirizzi IP generano più traffico di rete?",
-        "Quale host consuma più banda o trasferisce più dati?",
-        "Chi sono i top talker della rete?",
-        "Quale dispositivo ha scaricato o caricato più dati?",
-    ),
-    NetworkAnalysis.TOP_DESTINATIONS: (
-        "Which destination IP addresses or servers are contacted most often?",
-        "Where do most network connections go?",
-        "Quali destinazioni o server vengono contattati più spesso?",
-        "Verso quali indirizzi IP vanno più connessioni di rete?",
-    ),
-    NetworkAnalysis.ALERT_IPS: (
-        "Which IP addresses trigger the most Suricata network alerts?",
-        "Which IP address is involved in the most IDS alerts?",
-        "Quali indirizzi IP generano più avvisi Suricata?",
-        "Quale IP è coinvolto in più allarmi IDS di rete?",
-    ),
-    NetworkAnalysis.TOP_NAMES: (
-        "Which domains or websites are requested most often?",
-        "What are the most frequent DNS queries or TLS server names?",
-        "Which websites are visited most?",
-        "Quali domini o siti web vengono richiesti più spesso?",
-        "Quali sono le query DNS più frequenti?",
-        "Quali siti web sono i più visitati?",
-    ),
-    NetworkAnalysis.IP_ACTIVITY: (
-        "How much traffic did this IP address generate and who did it talk to?",
-        "Show the network activity and connections of one IP address.",
-        "Who did this IP address communicate with?",
-        "How much data did this IP address send and receive?",
-        "Quanto traffico ha generato questo indirizzo IP e con chi ha comunicato?",
-        "Mostra l'attività di rete e le connessioni di un indirizzo IP.",
-        "Con chi ha comunicato questo indirizzo IP?",
-        "Quanti dati ha inviato e ricevuto questo indirizzo IP?",
-    ),
-    NetworkAnalysis.IP_NAMES: (
-        "Which domains or websites did this IP address request?",
-        "Which DNS names did this IP address look up?",
-        "Quali domini o siti web ha richiesto questo indirizzo IP?",
-        "Quali nomi DNS ha interrogato questo indirizzo IP?",
-    ),
-}
-
-# Network questions that the network events cannot answer.
-UNSUPPORTED_NETWORK_EXAMPLES: tuple[str, ...] = (
-    "Why did the network traffic increase or spike?",
-    "Explain the cause of this network behaviour.",
-    "Configure the Suricata sensor or the network capture.",
-    "Perché il traffico di rete è aumentato?",
-    "Spiega la causa di questo comportamento di rete.",
-    "Configura il sensore Suricata o la cattura di rete.",
-)
-
-# What the rest of the assistant answers: a network question must be closer to
-# a network example than to all of these.
-CONTRAST_EXAMPLES: tuple[str, ...] = (
-    "How many security incidents were detected this week?",
-    "Which agent or host has the most incidents?",
-    "Which detection rules fire most often?",
-    "Which MITRE ATT&CK techniques appear in the incidents?",
-    "List the open investigation cases.",
-    "Show the incidents with high risk or critical severity.",
-    "Explain what a MITRE technique or security concept means.",
-    "What remediation or containment steps should I take?",
-    "Which incidents are related or similar to this one?",
-    "Break down the alerts by recorded priority.",
-    "Rank the hosts or nodes by number of security events.",
-    "How many alerts did each agent produce?",
-    "What is the weather like today?",
-    "Quanti incidenti di sicurezza sono stati rilevati questa settimana?",
-    "Quale agente o host ha più incidenti?",
-    "Quali regole di rilevamento scattano più spesso?",
-    "Quali tecniche MITRE compaiono negli incidenti?",
-    "Elenca i casi di indagine aperti.",
-    "Mostra gli incidenti ad alto rischio o critici.",
-    "Spiega cosa significa una tecnica MITRE o un concetto di sicurezza.",
-    "Quali azioni di rimedio o contenimento devo eseguire?",
-    "Quali incidenti sono collegati o simili a questo?",
-    "Distribuisci gli allarmi per livello di priorità.",
-    "Classifica gli host per numero di eventi di sicurezza.",
-    "Quanti allarmi ha prodotto ogni agente?",
-    "Che tempo fa oggi?",
-)
-
-_UNSUPPORTED_GROUP = "NETWORK_OTHER"
-_CONTRAST_GROUP = "CONTRAST"
-
-
-def example_registry() -> dict[str, str]:
-    registry: dict[str, str] = {}
-    for analysis, examples in NETWORK_EXAMPLES.items():
-        for index, example in enumerate(examples):
-            registry[f"{analysis.value}:{index}"] = example
-    for index, example in enumerate(UNSUPPORTED_NETWORK_EXAMPLES):
-        registry[f"{_UNSUPPORTED_GROUP}:{index}"] = example
-    for index, example in enumerate(CONTRAST_EXAMPLES):
-        registry[f"{_CONTRAST_GROUP}:{index}"] = example
-    return registry
-
-
-EXAMPLE_REGISTRY = example_registry()
-
-_EDGE_CHARACTERS = "()[]{}<>,;!?\"'`«»“”‘’"
-
-
-def ip_literals(question: str) -> tuple[str, ...]:
-    """Addresses written in the question, in canonical form."""
-    found: list[str] = []
-    for token in question.split():
-        stripped = token.strip(_EDGE_CHARACTERS)
-        for candidate in (token, stripped, stripped.rstrip(".:")):
-            try:
-                parsed = ip_address(candidate)
-            except ValueError:
-                continue
-            if not parsed.is_unspecified:
-                found.append(str(parsed))
-            break
-    return tuple(dict.fromkeys(found))
-
-
-def _replace_addresses(question: str, replacement: str) -> str:
-    kept = []
-    for token in question.split():
-        if ip_literals(token):
-            if replacement:
-                kept.append(replacement)
-            continue
-        kept.append(token)
-    return " ".join(kept)
-
-
-def _without_addresses(question: str) -> str:
-    """The question without address tokens, which date parsing could misread."""
-    return _replace_addresses(question, "")
-
-
-_ADDRESS_PLACEHOLDER = {"en": "this IP address", "it": "questo indirizzo IP"}
-
-
-def address_neutral_question(question: str, language: str) -> str:
-    """The question with each address replaced by a phrase.
-
-    The digits of an address carry no meaning for the sentence encoder and
-    pull the question away from the example questions.
-    """
-    return _replace_addresses(
-        question,
-        _ADDRESS_PLACEHOLDER.get(language, _ADDRESS_PLACEHOLDER["en"]),
-    )
-
-
-RegistryScorer = Callable[[Sequence[float], Mapping[str, str]], Mapping[str, float]]
-QuestionEncoder = Callable[[str], Sequence[float]]
-
-
-@dataclass(frozen=True)
-class NetworkQuestionDecision:
-    kind: Literal["not_network", "answer", "unsupported"]
-    analysis: NetworkAnalysis | None = None
-    ip: str | None = None
-    unsupported_reason: Literal["", "other_question", "missing_address"] = ""
-    network_score: float = 0.0
-    contrast_score: float = 0.0
-    scores: Mapping[str, float] = field(default_factory=dict)
-
-
-NOT_NETWORK = NetworkQuestionDecision(kind="not_network")
-
-
-class NetworkQuestionRouter:
-    """Decides whether a global question is about network traffic."""
-
-    def __init__(
-        self,
-        *,
-        scorer: RegistryScorer | None = None,
-        encoder: QuestionEncoder | None = None,
-        minimum_similarity: float = 0.6,
-        domain_margin: float = 0.08,
-        unsupported_margin: float = 0.05,
-    ) -> None:
-        self._scorer = scorer
-        self._encoder = encoder
-        self._minimum_similarity = minimum_similarity
-        self._domain_margin = domain_margin
-        self._unsupported_margin = unsupported_margin
-
-    @staticmethod
-    def _ranker():
-        from services.assistant.analytics.joint_parser import (
-            get_joint_semantic_plan_ranker,
-        )
-
-        return get_joint_semantic_plan_ranker()
-
-    def _score(self, question_vector: Sequence[float]) -> Mapping[str, float]:
-        if self._scorer is not None:
-            return self._scorer(question_vector, EXAMPLE_REGISTRY)
-        return self._ranker().score_registry_for_vector(
-            question_vector,
-            EXAMPLE_REGISTRY,
-        )
-
-    def _encode(self, question: str) -> Sequence[float]:
-        if self._encoder is not None:
-            return self._encoder(question)
-        return self._ranker().encode_question(question)
-
-    def warm(self) -> bool:
-        """Encode the example registry ahead of the first question."""
-        try:
-            self._score(tuple([0.0] * 768))
-        except Exception:
-            return False
-        return True
-
-    def route(
-        self,
-        question: str,
-        *,
-        question_vector: Sequence[float] | None,
-        language: str = "en",
-    ) -> NetworkQuestionDecision:
-        """`question_vector` is the embedding computed for source-plan routing.
-
-        Without it the encoder is unavailable and the question is not routed.
-        A question that names an address is encoded again without the digits.
-        """
-        if not question_vector:
-            return NOT_NETWORK
-        addresses = ip_literals(question)
-        if addresses:
-            question_vector = self._encode(address_neutral_question(question, language))
-        scores = self._score(question_vector)
-        best: dict[str, float] = {}
-        for candidate_id, similarity in scores.items():
-            group = candidate_id.split(":", 1)[0]
-            best[group] = max(best.get(group, -1.0), float(similarity))
-
-        contrast = best.get(_CONTRAST_GROUP, -1.0)
-        other = best.get(_UNSUPPORTED_GROUP, -1.0)
-        ranked = sorted(
-            (
-                (best.get(analysis.value, -1.0), analysis.value, analysis)
-                for analysis in NETWORK_EXAMPLES
-            ),
-            reverse=True,
-        )
-        analysis_score, _name, analysis = ranked[0]
-        network = max(analysis_score, other)
-        if (
-            network < self._minimum_similarity
-            or network - contrast < self._domain_margin
-        ):
-            return NetworkQuestionDecision(
-                kind="not_network",
-                network_score=network,
-                contrast_score=contrast,
-                scores=dict(scores),
-            )
-
-        common = {
-            "network_score": network,
-            "contrast_score": contrast,
-            "scores": dict(scores),
-        }
-        if other - analysis_score > self._unsupported_margin:
-            return NetworkQuestionDecision(
-                kind="unsupported",
-                unsupported_reason="other_question",
-                **common,
-            )
-        if addresses:
-            return NetworkQuestionDecision(
-                kind="answer",
-                analysis=(
-                    NetworkAnalysis.IP_NAMES
-                    if analysis in {NetworkAnalysis.TOP_NAMES, NetworkAnalysis.IP_NAMES}
-                    else NetworkAnalysis.IP_ACTIVITY
-                ),
-                ip=addresses[0],
-                **common,
-            )
-        if analysis in {NetworkAnalysis.IP_ACTIVITY, NetworkAnalysis.IP_NAMES}:
-            return NetworkQuestionDecision(
-                kind="unsupported",
-                unsupported_reason="missing_address",
-                **common,
-            )
-        return NetworkQuestionDecision(kind="answer", analysis=analysis, **common)
-
-
-_DEFAULT_NETWORK_ROUTER = NetworkQuestionRouter()
-
-
-def get_network_question_router() -> NetworkQuestionRouter:
-    return _DEFAULT_NETWORK_ROUTER
 
 
 # ---------------------------------------------------------------- time window
@@ -375,7 +43,7 @@ def resolve_window(
     temporal_resolver: Any = None,
 ) -> tuple[datetime, datetime, bool]:
     """Start, end and whether the question gave the period."""
-    text = _without_addresses(question)
+    text = without_addresses(question)
     current = None
     try:
         from services.assistant.analytics.nlu_runtime import get_dependency_parser
@@ -476,6 +144,15 @@ _NOUNS = {
         "it": ("evento DNS, TLS o HTTP", "eventi DNS, TLS o HTTP"),
     },
     "client": {"en": ("client", "clients"), "it": ("client", "client")},
+    "open_vulnerability": {
+        "en": ("open vulnerability", "open vulnerabilities"),
+        "it": ("vulnerabilità aperta", "vulnerabilità aperte"),
+    },
+    "host": {"en": ("host", "hosts"), "it": ("host", "host")},
+    "exposed_service": {
+        "en": ("exposed service", "exposed services"),
+        "it": ("servizio esposto", "servizi esposti"),
+    },
 }
 
 
@@ -735,6 +412,7 @@ def _common_limitations(
     return items
 
 
+
 NETWORK_SOURCE = AssistantSource(
     source_id="S1",
     source_type="network_events",
@@ -744,99 +422,135 @@ NETWORK_SOURCE = AssistantSource(
     url="/network-events",
 )
 
+_ANALYSIS_DESCRIPTIONS = {
+    DomainAnalysis.TOP_TALKERS: "IP addresses ranked by network traffic, bytes sent plus received",
+    DomainAnalysis.TOP_DESTINATIONS: "unicast destinations ranked by number of connections",
+    DomainAnalysis.ALERT_IPS: "IP addresses ranked by the Suricata alerts they are involved in",
+    DomainAnalysis.TOP_NAMES: "DNS, TLS and HTTP names ranked by number of requests",
+    DomainAnalysis.IP_NAMES: "DNS, TLS and HTTP names requested by one IP address",
+    DomainAnalysis.IP_ACTIVITY: "traffic, peers and Suricata alerts of one IP address",
+}
 
-def answer_network_question(
+
+def _scope(item: Mapping[str, Any], language: str) -> str:
+    return _SCOPE_LABELS[language].get(str(item.get("ip_scope")), str(item.get("ip_scope")))
+
+
+def _fact_rows(analysis: DomainAnalysis, data: Any, language: str) -> list[dict[str, Any]]:
+    if analysis is DomainAnalysis.TOP_TALKERS:
+        return [
+            {
+                "rank": index,
+                "address": row["ip"],
+                "address_type": _scope(row, language),
+                "traffic": format_bytes(row["total_bytes"], language),
+                "sent": format_bytes(row["sent_bytes"], language),
+                "received": format_bytes(row["received_bytes"], language),
+                "connections": format_count(row["flows"], language),
+            }
+            for index, row in enumerate(data, start=1)
+        ]
+    if analysis is DomainAnalysis.TOP_DESTINATIONS:
+        return [
+            {
+                "rank": index,
+                "destination": row["ip"],
+                "address_type": _scope(row, language),
+                "connections": format_count(row["flows"], language),
+                "source_addresses": format_count(row["sources"], language),
+                "traffic": format_bytes(row["total_bytes"], language),
+            }
+            for index, row in enumerate(data, start=1)
+        ]
+    if analysis is DomainAnalysis.ALERT_IPS:
+        return [
+            {
+                "rank": index,
+                "address": row["ip"],
+                "address_type": _scope(row, language),
+                "alerts": format_count(row["alerts"], language),
+                "as_source": format_count(row["as_source"], language),
+                "as_destination": format_count(row["as_destination"], language),
+                "distinct_signatures": format_count(row["signatures"], language),
+                "most_frequent_signature": row["top_signature"],
+            }
+            for index, row in enumerate(data, start=1)
+        ]
+    if analysis in {DomainAnalysis.TOP_NAMES, DomainAnalysis.IP_NAMES}:
+        return [
+            {
+                "rank": index,
+                "name": row["name"],
+                "requests": format_count(row["events"], language),
+                "clients": format_count(row["clients"], language),
+            }
+            for index, row in enumerate(data, start=1)
+        ]
+    return [
+        {
+            "address": data["ip"],
+            "address_type": _scope(data, language),
+            "traffic": format_bytes(data["total_bytes"], language),
+            "sent": format_bytes(data["sent_bytes"], language),
+            "received": format_bytes(data["received_bytes"], language),
+            "connections": format_count(data["flows"], language),
+            "suricata_alerts": format_count(data["alerts"], language),
+            "peers": [
+                {
+                    "address": peer["ip"],
+                    "address_type": _scope(peer, language),
+                    "traffic": format_bytes(peer["total_bytes"], language),
+                    "connections": format_count(peer["flows"], language),
+                }
+                for peer in data["peers"]
+            ],
+            "alert_signatures": [
+                {"signature": item["signature"], "alerts": format_count(item["alerts"], language)}
+                for item in data["alert_signatures"]
+            ],
+        }
+    ]
+
+
+def network_result(
     *,
-    payload: AssistantQueryRequest,
-    decision: NetworkQuestionDecision,
-    response_language: AssistantResponseLanguage,
-    db_factory: Callable[[], Any],
-    request_started: float,
-    clock: Callable[[], float],
+    question: str,
+    analysis: DomainAnalysis,
+    ip: str | None,
+    language: str,
+    db: Any,
     now: datetime | None = None,
     parser: Any = None,
     temporal_resolver: Any = None,
-) -> AssistantQueryResponse:
-    if decision.kind == "unsupported" or decision.analysis is None:
-        return unsupported_network_response(
-            payload=payload,
-            reason=decision.unsupported_reason or "other_question",
-            response_language=response_language,
-            request_started=request_started,
-            clock=clock,
-        )
-
+) -> DomainResult:
     current = now or datetime.now(timezone.utc)
     start, end, explicit_window = resolve_window(
-        payload.message,
+        question,
         now=current,
         parser=parser,
         temporal_resolver=temporal_resolver,
     )
-    language = response_language
-    analysis = decision.analysis
-    db = db_factory()
-    try:
-        if analysis is NetworkAnalysis.TOP_TALKERS:
-            rendered = _render_top_talkers(
-                network_analytics.top_talkers(db, start=start, end=end, limit=RANKING_LIMIT),
-                start,
-                end,
-                language,
-            )
-        elif analysis is NetworkAnalysis.TOP_DESTINATIONS:
-            rendered = _render_top_destinations(
-                network_analytics.top_destinations(db, start=start, end=end, limit=RANKING_LIMIT),
-                start,
-                end,
-                language,
-            )
-        elif analysis is NetworkAnalysis.ALERT_IPS:
-            rendered = _render_alert_ips(
-                network_analytics.alert_ips(db, start=start, end=end, limit=RANKING_LIMIT),
-                start,
-                end,
-                language,
-            )
-        elif analysis is NetworkAnalysis.TOP_NAMES:
-            rendered = _render_names(
-                network_analytics.top_names(db, start=start, end=end, limit=RANKING_LIMIT),
-                start,
-                end,
-                language,
-            )
-        elif analysis is NetworkAnalysis.IP_NAMES:
-            rendered = _render_names(
-                network_analytics.top_names(
-                    db,
-                    start=start,
-                    end=end,
-                    limit=RANKING_LIMIT,
-                    ip=decision.ip,
-                ),
-                start,
-                end,
-                language,
-                ip=decision.ip,
-            )
-        else:
-            rendered = _render_ip_activity(
-                network_analytics.ip_activity(
-                    db,
-                    ip=decision.ip or "",
-                    start=start,
-                    end=end,
-                    limit=RANKING_LIMIT,
-                ),
-                start,
-                end,
-                language,
-            )
-        window_coverage = network_analytics.coverage(db, start=start, end=end)
-    finally:
-        close = getattr(db, "close", None)
-        if callable(close):
-            close()
+    if analysis is DomainAnalysis.TOP_TALKERS:
+        data = network_analytics.top_talkers(db, start=start, end=end, limit=RANKING_LIMIT)
+        rendered = _render_top_talkers(data, start, end, language)
+    elif analysis is DomainAnalysis.TOP_DESTINATIONS:
+        data = network_analytics.top_destinations(db, start=start, end=end, limit=RANKING_LIMIT)
+        rendered = _render_top_destinations(data, start, end, language)
+    elif analysis is DomainAnalysis.ALERT_IPS:
+        data = network_analytics.alert_ips(db, start=start, end=end, limit=RANKING_LIMIT)
+        rendered = _render_alert_ips(data, start, end, language)
+    elif analysis is DomainAnalysis.TOP_NAMES:
+        data = network_analytics.top_names(db, start=start, end=end, limit=RANKING_LIMIT)
+        rendered = _render_names(data, start, end, language)
+    elif analysis is DomainAnalysis.IP_NAMES:
+        data = network_analytics.top_names(db, start=start, end=end, limit=RANKING_LIMIT, ip=ip)
+        rendered = _render_names(data, start, end, language, ip=ip)
+    elif analysis is DomainAnalysis.IP_ACTIVITY:
+        data = network_analytics.ip_activity(db, ip=ip or "", start=start, end=end, limit=RANKING_LIMIT)
+        rendered = _render_ip_activity(data, start, end, language)
+    else:
+        raise ValueError(f"not a network analysis: {analysis}")
+    window_coverage = network_analytics.coverage(db, start=start, end=end)
 
     limitations = rendered.limitations + _common_limitations(
         window_coverage,
@@ -844,111 +558,27 @@ def answer_network_question(
         explicit_window=explicit_window,
         language=language,
     )
-    blocks = [
-        AssistantResponseBlock(
-            kind="direct_answer",
-            text=rendered.answer,
-            source_ids=["S1"],
-            provenance_classes=["operational_source"],
-        )
-    ]
-    if rendered.findings:
-        blocks.append(
-            AssistantResponseBlock(
-                kind="key_findings",
-                text=rendered.findings,
-                source_ids=["S1"],
-                provenance_classes=["operational_source"],
-            )
-        )
-    total_latency_ms = max(0, int((clock() - request_started) * 1000))
-    logger.info(
-        "assistant_network_query analysis=%s explicit_window=%s results=%s latency_ms=%s",
-        analysis.value,
-        explicit_window,
-        rendered.result_count,
-        total_latency_ms,
-    )
-    return AssistantQueryResponse(
-        status="ok",
-        generation_kind="deterministic_analytics",
+    facts = {
+        "data_source": "Suricata network events of the SOC platform",
+        "analysis": _ANALYSIS_DESCRIPTIONS[analysis],
+        "period": f"{format_time(start, language)} – {format_time(end, language)} (Europe/Zurich)",
+        "period_given_in_question": explicit_window,
+        "subject_address": ip,
+        "results": _fact_rows(analysis, data, language) if rendered.result_count else [],
+        "sensors": window_coverage["sensors"],
+        "notes": limitations,
+    }
+    return DomainResult(
+        analysis=analysis,
         answer=rendered.answer,
-        blocks=blocks,
-        scope=payload.scope,
-        sources=[NETWORK_SOURCE],
+        findings=rendered.findings,
         limitations=limitations,
-        metadata=AssistantMetadata(
-            generation_kind="deterministic_analytics",
-            total_latency_ms=total_latency_ms,
-            response_language=response_language,
-            source_count=1,
-            assistant_intent="FACT_LOOKUP",
-            analysis_scope="GLOBAL",
-            response_architecture="v3_2",
-            provider_generation_count=0,
-            analytics_operation=rendered.operation,
-            analytics_entity=rendered.entity,
-            analytics_definition_id=f"network_{analysis.value.lower()}",
-            analytics_result_count=rendered.result_count,
-            analytics_window_start_utc=start.astimezone(timezone.utc).isoformat(timespec="seconds"),
-            analytics_window_end_utc=end.astimezone(timezone.utc).isoformat(timespec="seconds"),
-        ),
-    )
-
-
-_SUPPORTED_QUESTIONS = {
-    "en": (
-        "I can answer these network questions from the Suricata events: which IP "
-        "addresses generate the most traffic, which destinations are contacted most, "
-        "which IP addresses are involved in the most Suricata alerts, which domain "
-        "names are requested most, and the traffic, peers, alerts or requested names "
-        "of one IP address. You can add a period, for example \"in the last 7 days\". "
-        "For anything else, open Network events in the Incidents menu."
-    ),
-    "it": (
-        "Sulla rete posso rispondere a queste domande, con gli eventi Suricata: quali "
-        "indirizzi IP generano più traffico, quali destinazioni sono le più contattate, "
-        "quali indirizzi sono coinvolti in più avvisi Suricata, quali nomi di dominio "
-        "sono i più richiesti, e il traffico, gli interlocutori, gli avvisi o i nomi "
-        "richiesti di un indirizzo IP. Puoi aggiungere un periodo, per esempio «negli "
-        "ultimi 7 giorni». Per altro apri Network events nel menu Incidents."
-    ),
-}
-
-_MISSING_ADDRESS = {
-    "en": "Which IP address do you mean? Write it in the question, for example "
-    "\"how much traffic did 10.0.0.5 generate today?\".",
-    "it": "Di quale indirizzo IP? Scrivilo nella domanda, per esempio «quanto "
-    "traffico ha generato 10.0.0.5 oggi?».",
-}
-
-
-def unsupported_network_response(
-    *,
-    payload: AssistantQueryRequest,
-    reason: str,
-    response_language: AssistantResponseLanguage,
-    request_started: float,
-    clock: Callable[[], float],
-) -> AssistantQueryResponse:
-    text = _SUPPORTED_QUESTIONS[response_language]
-    if reason == "missing_address":
-        text = f"{_MISSING_ADDRESS[response_language]} {text}"
-    total_latency_ms = max(0, int((clock() - request_started) * 1000))
-    return AssistantQueryResponse(
-        status="fallback",
-        generation_kind="deterministic_fallback",
-        answer=text,
-        blocks=[AssistantResponseBlock(kind="direct_answer", text=text)],
-        scope=payload.scope,
-        limitations=[],
-        metadata=AssistantMetadata(
-            generation_kind="deterministic_fallback",
-            total_latency_ms=total_latency_ms,
-            fallback_reason="global_network_query_unsupported",
-            response_language=response_language,
-            analysis_scope="GLOBAL",
-            response_architecture="v3_2",
-            provider_generation_count=0,
-        ),
+        facts=facts,
+        sources=[NETWORK_SOURCE],
+        result_count=rendered.result_count,
+        entity=rendered.entity,
+        operation=rendered.operation,
+        window_start=start,
+        window_end=end,
+        narrate=rendered.result_count > 0,
     )

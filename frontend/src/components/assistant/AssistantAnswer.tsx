@@ -239,9 +239,13 @@ export default function AssistantAnswer({
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
             />
             {computed
-              ? italian
-                ? "Risposta calcolata direttamente dagli eventi registrati: nessun modello AI è stato usato."
-                : "Computed directly from the recorded events; no AI model was used."
+              ? response.metadata.provider_generation_count > 0
+                ? italian
+                  ? "Il testo del modello AI non ha superato la verifica sui dati: è mostrata la risposta calcolata dai record."
+                  : "The AI model text did not pass the check against the data; the answer computed from the records is shown."
+                : italian
+                  ? "Risposta calcolata direttamente dai dati registrati: nessun modello AI è stato usato."
+                  : "Computed directly from the recorded data; no AI model was used."
               : italian
                 ? "La domanda non corrisponde a un'analisi disponibile: nessun modello AI è stato usato."
                 : "The question did not match an available analysis; no AI model was used."}
