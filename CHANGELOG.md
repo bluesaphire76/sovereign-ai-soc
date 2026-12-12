@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The Suricata ingest worker no longer stops on events it cannot store. A
+  service-version scan sends probes with NUL bytes, which Suricata copies into
+  fields such as `http_method`; PostgreSQL rejects NUL in text and JSONB, so the
+  worker crashed on the same line after every restart and network events
+  stopped. NUL and unencodable characters are now removed before insert, and an
+  event that still fails is skipped and counted in `skipped_unstorable`.
+  Database connection errors still stop the batch without advancing the offset.
+- `.env.example` explains how to set the Health freshness thresholds for
+  deployments with only one or two Wazuh agents.
+
 ## v1.0.0 - 2026-12-11
 
 Redesigned interface, exposure management, enforced Detection Control and
