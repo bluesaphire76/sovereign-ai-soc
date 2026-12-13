@@ -142,7 +142,7 @@ def list_findings(
     status: str | None = "OPEN",
     band: str | None = None,
     kev: bool | None = None,
-    source: Literal["wazuh", "scan"] | None = None,
+    source: Literal["wazuh", "scan", "check"] | None = None,
     asset_id: int | None = None,
     q: str | None = Query(None, max_length=120),
     limit: int = Query(200, ge=1, le=2000),
@@ -288,7 +288,7 @@ def update_finding(finding_id: int, payload: FindingUpdate, request: Request, cu
 
 
 class ScanRequest(BaseModel):
-    profile: Literal["discovery", "standard"] = "standard"
+    profile: Literal["discovery", "standard", "full_tcp", "config_audit", "udp"] = "standard"
     targets: list[str] | None = None
     exclusions: list[str] | None = None
 
@@ -346,7 +346,7 @@ def cancel_scan(scan_id: int, request: Request, current_user: dict = Depends(get
 
 class ScheduleBody(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
-    profile: Literal["discovery", "standard"] = "standard"
+    profile: Literal["discovery", "standard", "full_tcp", "config_audit", "udp"] = "standard"
     targets: list[str] | None = None
     exclusions: list[str] | None = None
     frequency: Literal["daily", "weekly"] = "weekly"

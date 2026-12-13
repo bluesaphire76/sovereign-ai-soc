@@ -11,6 +11,7 @@ from __future__ import annotations
 SEVERITY_FALLBACK = {"CRITICAL": 9.5, "HIGH": 7.5, "MEDIUM": 5.0, "LOW": 2.5}
 CRITICALITY_FACTOR = {"LOW": 0.85, "MEDIUM": 1.0, "HIGH": 1.1, "CRITICAL": 1.2}
 CRITICALITY_VALUES = tuple(CRITICALITY_FACTOR)
+VERSION_MATCH_CONFIDENCES = {"version_match", "version_match_distro"}
 
 
 def risk_band(score: int | float | None) -> str:
@@ -48,8 +49,9 @@ def finding_risk(
             value += 10
         elif epss >= 0.1:
             value += 5
-    if confidence != "confirmed":
-        # Version seen on the network, not confirmed on the host.
+    if confidence in VERSION_MATCH_CONFIDENCES:
+        # Version seen on the network, not confirmed on the host. Agent
+        # findings (confirmed) and check findings (observed) keep their score.
         value -= 10
     value *= CRITICALITY_FACTOR.get((criticality or "MEDIUM").upper(), 1.0)
     if confidence == "version_match_distro":

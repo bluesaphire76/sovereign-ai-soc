@@ -71,6 +71,9 @@ class ExposureService(Base):
     version = Column(String)
     extra_info = Column(String)
     cpes = Column(Text, default="[]", nullable=False)
+    # Results of the nmap scripts of the last scan that ran them on this port:
+    # {script id: {"output": text, "data": structured output}}.
+    script_results = Column(Text, default="{}", nullable=False)
     is_open = Column(Boolean, default=True, nullable=False)
     first_seen = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_seen = Column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -86,7 +89,9 @@ class ExposureFinding(Base):
     service_id = Column(Integer, ForeignKey("exposure_services.id", ondelete="SET NULL"), index=True)
 
     # wazuh: package found by the Wazuh agent (confirmed);
-    # scan: product/version seen on the network (version match, unconfirmed).
+    # scan: product/version seen on the network (version match, unconfirmed);
+    # check: exposure or configuration check (exposure_checks.py), observed
+    # on the network; cve_id holds the check id, or the CVE the check proves.
     source = Column(String, index=True, nullable=False)
     confidence = Column(String, nullable=False)
     cve_id = Column(String, index=True, nullable=False)

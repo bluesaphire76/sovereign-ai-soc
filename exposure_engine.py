@@ -21,6 +21,7 @@ from typing import Any, Iterable
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from exposure_checks import evaluate_service
 from exposure_feeds import lookup_cve_context
 from exposure_models import (
     ExposureAsset,
@@ -103,10 +104,35 @@ def record_discovery(session: Session, hosts: Iterable[ScannedHost], *, scan_id:
     return assets
 
 
-def record_services(session: Session, hosts: Iterable[ScannedHost], *, scan_id: int) -> tuple[int, list[ExposureService]]:
-    """Store ports and OS of service-scanned hosts; close ports no longer seen."""
+def _host_script_port(host: ScannedHost) -> tuple[str, int] | None:
+    """Host scripts (SMB) are kept on the SMB service of the host."""
+
+    ports = {(s.protocol, s.port) for s in host.services}
+    for key in (("tcp", 445), ("tcp", 139)):
+        if key in ports:
+            return key
+    return None
+
+
+def record_services(
+    session: Session,
+    hosts: Iterable[ScannedHost],
+    *,
+    scan_id: int,
+    scope: dict[str, set[int]] | None = None,
+    scripts_run: Iterable[str] = (),
+) -> tuple[int, list[ExposureService]]:
+    """Store ports and OS of service-scanned hosts; close ports no longer seen.
+
+    scope: the ports the scan probed per protocol (nmap <scaninfo>). Only open
+    ports inside it are closed when not seen, so a UDP or partial scan never
+    closes what another profile found. None closes every port not seen.
+    scripts_run: the nmap scripts of the profile. Their previous results on
+    the ports seen are replaced (removed when the script no longer reports).
+    """
 
     now = utc_now()
+    scripts_run = set(scripts_run)
     stored: list[ExposureService] = []
     for host in hosts:
         asset = upsert_asset(
@@ -116,6 +142,7 @@ def record_services(session: Session, hosts: Iterable[ScannedHost], *, scan_id: 
         )
         asset.last_scanned_at = now
         seen_keys = set()
+        host_script_port = _host_script_port(host)
         for item in host.services:
             seen_keys.add((item.protocol, item.port))
             service = session.execute(
@@ -134,6 +161,14 @@ def record_services(session: Session, hosts: Iterable[ScannedHost], *, scan_id: 
             service.version = item.version
             service.extra_info = item.extra_info
             service.cpes = dumps(item.cpes)
+            if scripts_run:
+                results = {k: v for k, v in loads(service.script_results, {}).items() if k not in scripts_run}
+                results.update({k: v for k, v in item.scripts.items() if k in scripts_run})
+                if host_script_port == (item.protocol, item.port):
+                    results.update({k: v for k, v in host.scripts.items() if k in scripts_run})
+                service.script_results = dumps(results)
+            elif service.script_results is None:
+                service.script_results = "{}"
             service.is_open = True
             service.last_seen = now
             service.last_scan_id = scan_id
@@ -141,10 +176,22 @@ def record_services(session: Session, hosts: Iterable[ScannedHost], *, scan_id: 
         for service in session.execute(
             select(ExposureService).where(ExposureService.asset_id == asset.id, ExposureService.is_open.is_(True))
         ).scalars():
-            if (service.protocol, service.port) not in seen_keys:
+            key = (service.protocol, service.port)
+            in_scope = scope is None or service.port in scope.get(service.protocol, set())
+            if key not in seen_keys and in_scope:
                 service.is_open = False
     session.flush()
     return len(stored), stored
+
+
+def open_services(session: Session, asset_ids: Iterable[int] | None = None) -> list[ExposureService]:
+    query = select(ExposureService).where(ExposureService.is_open.is_(True))
+    if asset_ids is not None:
+        ids = sorted(set(asset_ids))
+        if not ids:
+            return []
+        query = query.where(ExposureService.asset_id.in_(ids))
+    return list(session.execute(query).scalars())
 
 
 # --- matching service versions to CVEs -----------------------------------------
@@ -241,13 +288,19 @@ def close_unseen(session: Session, *, asset_ids: list[int], source: str, seen: s
     return closed
 
 
-def record_scan_findings(session: Session, services: list[ExposureService]) -> int:
-    """Findings from service versions seen on the network (version match)."""
+def record_scan_findings(
+    session: Session, services: list[ExposureService], asset_ids: Iterable[int] | None = None,
+) -> int:
+    """Findings from service versions seen on the network (version match).
+
+    asset_ids: the assets whose open version findings are re-evaluated (and
+    closed when no longer matched); by default the assets of the services.
+    """
 
     now = utc_now()
     new = 0
     seen: set[str] = set()
-    asset_ids = sorted({service.asset_id for service in services})
+    asset_ids = sorted(set(asset_ids) if asset_ids is not None else {service.asset_id for service in services})
     assets = {a.id: a for a in session.execute(select(ExposureAsset).where(ExposureAsset.id.in_(asset_ids))).scalars()} if asset_ids else {}
     for service in services:
         asset = assets.get(service.asset_id)
@@ -275,6 +328,65 @@ def rematch_open_services(session: Session) -> int:
 
     services = list(session.execute(select(ExposureService).where(ExposureService.is_open.is_(True))).scalars())
     return record_scan_findings(session, services) if services else 0
+
+
+# --- exposure and configuration checks ----------------------------------------------
+
+def _check_view(service: ExposureService) -> dict:
+    return {
+        "protocol": service.protocol, "port": service.port, "service_name": service.service_name,
+        "product": service.product, "version": service.version, "extra_info": service.extra_info,
+        "scripts": loads(service.script_results, {}),
+    }
+
+
+def record_check_findings(session: Session, asset_ids: Iterable[int] | None = None) -> int:
+    """Exposure and configuration findings from the inventory (exposure_checks).
+
+    asset_ids: the assets to evaluate; None evaluates every asset. Findings
+    whose condition is no longer seen on an open service are closed.
+    """
+
+    now = utc_now()
+    if asset_ids is None:
+        asset_ids = [a for a in session.execute(select(ExposureAsset.id)).scalars()]
+    asset_ids = sorted(set(asset_ids))
+    if not asset_ids:
+        return 0
+    assets = {a.id: a for a in session.execute(select(ExposureAsset).where(ExposureAsset.id.in_(asset_ids))).scalars()}
+    new = 0
+    seen: set[str] = set()
+    for service in open_services(session, asset_ids):
+        asset = assets.get(service.asset_id)
+        if asset is None:
+            continue
+        anchor = f"{service.protocol}/{service.port}"
+        for check, evidence in evaluate_service(_check_view(service), now):
+            finding, created = upsert_finding(
+                session, asset=asset, source="check", cve_id=check.cve or check.id, anchor=f"{check.id}@{anchor}",
+                now=now, service_id=service.id, confidence="observed",
+                title=check.title,
+                package_name=service.product or service.service_name,
+                package_version=service.version,
+                cvss_severity=check.severity,
+                details=dumps({
+                    "check_id": check.id, "kind": check.kind, "port": anchor, "evidence": evidence,
+                    "description": check.description, "remediation": check.remediation,
+                }),
+            )
+            seen.add(finding.fingerprint)
+            new += int(created)
+    close_unseen(session, asset_ids=asset_ids, source="check", seen=seen, now=now)
+    session.flush()
+    return new
+
+
+def refresh_asset_findings(session: Session, asset_ids: Iterable[int]) -> int:
+    """Version and check findings of the assets after a scan."""
+
+    asset_ids = sorted(set(asset_ids))
+    new = record_scan_findings(session, open_services(session, asset_ids), asset_ids=asset_ids)
+    return new + record_check_findings(session, asset_ids)
 
 
 # --- Wazuh vulnerability detector ------------------------------------------------
@@ -449,6 +561,7 @@ def service_public(service: ExposureService) -> dict:
         "id": service.id, "asset_id": service.asset_id, "protocol": service.protocol, "port": service.port,
         "state": service.state, "service_name": service.service_name, "product": service.product,
         "version": service.version, "extra_info": service.extra_info, "cpes": loads(service.cpes, []),
+        "scripts": sorted(loads(service.script_results, {})),
         "is_open": service.is_open, "first_seen": service.first_seen, "last_seen": service.last_seen,
     }
 

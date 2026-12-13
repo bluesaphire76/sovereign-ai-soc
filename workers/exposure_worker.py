@@ -30,22 +30,27 @@ from exposure_engine import (  # noqa: E402
     as_utc,
     dumps,
     loads,
+    open_services,
     recompute_risk,
+    record_check_findings,
     record_discovery,
     record_passive_inventory,
+    refresh_asset_findings,
     rematch_open_services,
-    record_scan_findings,
     record_services,
     record_wazuh_vulnerabilities,
 )
 from exposure_feeds import feed_states, mark_feed, sync_epss, sync_kev, sync_nvd  # noqa: E402
 from exposure_models import ExposureAsset, ExposureScan, ExposureSchedule  # noqa: E402
 from exposure_scanner import (  # noqa: E402
+    PROFILE_SCRIPTS,
     address_in,
     discovery_command,
     parse_nmap_xml,
+    scanned_ports,
     service_command,
 )
+from exposure_self_scan import scanner_address  # noqa: E402
 from exposure_schedule import next_run  # noqa: E402
 import exposure_wazuh  # noqa: E402
 
@@ -95,14 +100,17 @@ def run_nmap(command: list[str], scan_id: int) -> str:
 def execute_scan(scan_id: int) -> None:
     with SessionLocal() as session:
         scan = session.get(ExposureScan, scan_id)
-        scan.status = "RUNNING"
-        scan.started_at = utc_now()
-        session.commit()
         targets = loads(scan.targets, [])
         exclusions = loads(scan.exclusions, [])
         profile = scan.profile
+        # The address the probes leave from: the alert worker uses it to
+        # recognize alerts caused by this scan (exposure_self_scan).
+        summary: dict = {"scanner_ip": scanner_address(targets)}
+        scan.status = "RUNNING"
+        scan.started_at = utc_now()
+        scan.summary = dumps(summary)
+        session.commit()
 
-    summary: dict = {}
     try:
         hosts = parse_nmap_xml(run_nmap(discovery_command(targets), scan_id))
         with DB_LOCK, SessionLocal() as session:
@@ -113,7 +121,7 @@ def execute_scan(scan_id: int) -> None:
 
         services_found = 0
         new_findings = 0
-        if profile == "standard":
+        if profile != "discovery":
             probe = [
                 h.ip for h in hosts
                 if h.ip not in excluded_assets and not (exclusions and address_in(exclusions, h.ip))
@@ -121,10 +129,25 @@ def execute_scan(scan_id: int) -> None:
             summary["service_scanned"] = probe
             summary["skipped_excluded"] = sorted(set(summary["discovered"]) - set(probe))
             if probe:
-                detailed = parse_nmap_xml(run_nmap(service_command(probe), scan_id))
+                known_ports: set[int] = set()
+                if profile == "config_audit":
+                    with SessionLocal() as session:
+                        probe_ids = [a.id for a in session.execute(
+                            select(ExposureAsset).where(ExposureAsset.ip.in_(probe))
+                        ).scalars()]
+                        known_ports = {s.port for s in open_services(session, probe_ids) if s.protocol == "tcp"}
+                document = run_nmap(service_command(probe, profile, known_ports), scan_id)
+                detailed = parse_nmap_xml(document)
+                scope = scanned_ports(document)
+                summary["ports_probed"] = {protocol: len(ports) for protocol, ports in scope.items()}
                 with DB_LOCK, SessionLocal() as session:
-                    services_found, services = record_services(session, detailed, scan_id=scan_id)
-                    new_findings = record_scan_findings(session, services)
+                    services_found, _ = record_services(
+                        session, detailed, scan_id=scan_id, scope=scope, scripts_run=PROFILE_SCRIPTS.get(profile, ()),
+                    )
+                    asset_ids = [a.id for a in session.execute(
+                        select(ExposureAsset).where(ExposureAsset.ip.in_([h.ip for h in detailed]))
+                    ).scalars()]
+                    new_findings = refresh_asset_findings(session, asset_ids)
                     recompute_risk(session)
                     session.commit()
         with SessionLocal() as session:
@@ -264,9 +287,12 @@ def _refresh_inventory(state: dict) -> None:
     except Exception as exc:  # noqa: BLE001 - Wazuh can be unavailable
         log.warning("wazuh vulnerability import skipped: %s", exc)
     with SessionLocal() as session:
+        # Checks follow the inventory: new rules apply to the services already known.
+        checks = record_check_findings(session)
         risk = recompute_risk(session)
         session.commit()
-    log.info("inventory refresh: passive=%s wazuh=%s risk=%s", passive, json.dumps(wazuh), json.dumps(risk))
+    log.info("inventory refresh: passive=%s wazuh=%s checks_new=%s risk=%s",
+             passive, json.dumps(wazuh), checks, json.dumps(risk))
 
 
 def main() -> None:

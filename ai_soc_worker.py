@@ -12,6 +12,7 @@ from managed_detection_policy import (
     refresh_managed_policy,
 )
 from noise_suppression import evaluate_noise_suppression
+from exposure_self_scan import evaluate_exposure_scan_traffic
 from worker_backlog_metrics import (
     build_batch_metrics,
     build_result_counts,
@@ -532,6 +533,16 @@ def process_alert(alert):
         alert,
         aggregation_result=aggregation_result,
     )
+
+    if not noise_decision.get("should_suppress"):
+        try:
+            self_scan_decision = evaluate_exposure_scan_traffic(alert)
+        except Exception as exc:
+            print(f"[yellow]Exposure self-scan check non riuscito, continuo:[/yellow] {exc}")
+            self_scan_decision = None
+
+        if self_scan_decision:
+            noise_decision = self_scan_decision
 
     if not noise_decision.get("should_suppress"):
         managed_decision = evaluate_managed_policy(alert)

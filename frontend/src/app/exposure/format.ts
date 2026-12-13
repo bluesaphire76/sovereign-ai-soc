@@ -27,9 +27,31 @@ export const FEED_LABELS: Record<FeedName, { label: string; description: string 
   nvd: { label: "NVD", description: "CVE scores and affected version ranges" },
 };
 
-export const PROFILE_LABELS: Record<ScanProfile, { label: string; description: string }> = {
-  standard: { label: "Standard", description: "Standard: discovery, open ports, services, OS" },
-  discovery: { label: "Discovery", description: "Discovery only" },
+export const PROFILE_LABELS: Record<ScanProfile, { label: string; description: string; detail: string }> = {
+  standard: {
+    label: "Standard",
+    description: "Standard: discovery, open ports, services, OS",
+    detail: "The 1000 most common TCP ports, service versions and operating system.",
+  },
+  full_tcp: {
+    label: "Full TCP ports",
+    description: "Full TCP ports: all 65535 ports, services, OS",
+    detail:
+      "Every TCP port, so management interfaces on uncommon ports (Proxmox 8006, Docker 2375, Redis 6379...) are found too. Slower than the standard profile.",
+  },
+  config_audit: {
+    label: "Configuration audit",
+    description: "Configuration audit: safe nmap scripts on known services",
+    detail:
+      "Standard ports, management ports and the ports already known, with nmap scripts of the safe category: TLS certificates, SMBv1 and signing, SSH algorithms, VNC and RDP authentication, anonymous FTP, NFS and rsync shares, Redis.",
+  },
+  udp: {
+    label: "UDP essentials",
+    description: "UDP essentials: SNMP, IPMI, NTP, TFTP, SSDP",
+    detail:
+      "11 UDP ports (53, 69, 123, 137, 161, 500, 623, 1900, 5060, 5353, 11211). Asks SNMP with the default community 'public' and checks IPMI cipher zero.",
+  },
+  discovery: { label: "Discovery", description: "Discovery only", detail: "Live hosts only: no port is probed." },
 };
 
 export const WEEKDAYS = [
@@ -107,20 +129,25 @@ export function assetSourceLabel(source: AssetSource | string) {
   return ASSET_SOURCE_LABELS[source as AssetSource] ?? source;
 }
 
-/** "Agent · confirmed" or "Scan · version match". */
+/** "Agent · confirmed", "Scan · version match" or "Check · observed". */
 export function findingSourceLabel(finding: Pick<ExposureFinding, "source" | "confidence">) {
-  const origin = finding.source === "wazuh" ? "Agent" : "Scan";
+  const origin = finding.source === "wazuh" ? "Agent" : finding.source === "check" ? "Check" : "Scan";
   const confidence =
     finding.confidence === "confirmed"
       ? "confirmed"
-      : finding.confidence === "version_match_distro"
-        ? "distro package"
-        : "version match";
+      : finding.confidence === "observed"
+        ? "observed"
+        : finding.confidence === "version_match_distro"
+          ? "distro package"
+          : "version match";
 
   return `${origin} · ${confidence}`;
 }
 
 export function findingSourceHint(finding: Pick<ExposureFinding, "source" | "confidence">) {
+  if (finding.source === "check") {
+    return "Exposure or configuration check: the SOC scanner saw the condition on the network. It closes by itself when a later scan no longer sees it.";
+  }
   if (finding.confidence === "confirmed") return "Reported by the Wazuh agent from the installed packages.";
   if (finding.confidence === "version_match_distro") {
     return "Distribution package: the fix is often backported without a version change. Likely patched; confirm with a Wazuh agent or the package changelog.";
@@ -202,6 +229,11 @@ export function targetsLabel(targets: readonly string[], max = 2) {
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${formatCount(count)} ${count === 1 ? singular : pluralForm}`;
+}
+
+/** CVE ids link to the NVD; check ids (CHK-...) do not. */
+export function isCveId(id: string | null | undefined) {
+  return /^CVE-\d{4}-\d{4,}$/i.test(id ?? "");
 }
 
 export function nvdUrl(cve: string) {

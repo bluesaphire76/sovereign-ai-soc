@@ -12,6 +12,7 @@ import {
   findingStatusLabel,
   findingStatusTone,
   formatDay,
+  isCveId,
   nvdUrl,
   scanStatus,
 } from "./format";
@@ -177,6 +178,8 @@ export function ScanStatusBadge({ status }: { status: ScanStatus }) {
 
 /** The CVE id with a link to its NVD page, which opens in a new tab. */
 export function NvdLink({ cve, className }: { cve: string; className?: string }) {
+  if (!isCveId(cve)) return null;
+
   return (
     <a
       href={nvdUrl(cve)}
