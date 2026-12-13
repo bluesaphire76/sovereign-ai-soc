@@ -86,7 +86,7 @@ def build_markdown(summary: dict, findings: list[dict], assets: list[dict]) -> s
         "",
         "## Open findings",
         "",
-        "| Risk | CVE | KEV | EPSS | CVSS | Asset | Package / service | Source |",
+        "| Risk | CVE / check | KEV | EPSS | CVSS | Asset | Package / service | Source |",
         "|---:|---|---|---:|---:|---|---|---|",
     ]
     for finding in findings:
@@ -105,6 +105,8 @@ def build_markdown(summary: dict, findings: list[dict], assets: list[dict]) -> s
         "- Findings with source `scan` match the product version seen on the network against NVD "
         "ranges; distributions may have backported the fix. Confirm on the host.",
         "- Findings with source `wazuh` come from the Wazuh vulnerability detector on hosts with an agent.",
+        "- Findings with source `check` are exposure or configuration checks seen on the network (CHK-... ids, "
+        "or the CVE the check proves).",
         "- Risk: CISA KEV first, then EPSS, then CVSS, scaled by the asset criticality.",
         "",
     ]

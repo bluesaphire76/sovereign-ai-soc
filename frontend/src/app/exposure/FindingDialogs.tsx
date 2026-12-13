@@ -30,6 +30,7 @@ import {
   formatCvss,
   formatDay,
   formatEpss,
+  isCveId,
   nvdUrl,
 } from "./format";
 import type { AnalystFindingStatus, ExposureFinding } from "./types";
@@ -185,6 +186,10 @@ export function FindingDetailsDialog({
   onReopen: (finding: ExposureFinding) => void;
 }) {
   const description = detailText(finding.details, "description", "summary", "cve_description");
+  const isCheck = finding.source === "check";
+  const checkId = detailText(finding.details, "check_id");
+  const evidence = detailText(finding.details, "evidence");
+  const remediation = detailText(finding.details, "remediation");
   const percentile = epssPercentileLabel(finding.epss_percentile);
   const actions = canOperate ? findingMenuItems(finding, { onDecide, onReopen }) : [];
 
@@ -196,7 +201,9 @@ export function FindingDetailsDialog({
       value:
         typeof finding.cvss_score === "number"
           ? `${formatCvss(finding.cvss_score)}${finding.cvss_version ? ` (v${finding.cvss_version})` : ""}${finding.cvss_severity ? ` · ${finding.cvss_severity.toLowerCase()}` : ""}`
-          : "Not scored yet",
+          : isCheck
+            ? `Not applicable · check severity ${(finding.cvss_severity ?? "medium").toLowerCase()}`
+            : "Not scored yet",
     },
     {
       label: "EPSS",
@@ -264,6 +271,9 @@ export function FindingDetailsDialog({
             ? `${relativeTime(finding.last_seen)} · ${formatDateTime(finding.last_seen)}`
             : "-",
     },
+    ...(isCheck && checkId && checkId !== finding.cve_id ? [{ label: "Check", value: checkId, mono: true }] : []),
+    ...(evidence ? [{ label: "Evidence", value: evidence, mono: true, wide: true }] : []),
+    ...(remediation ? [{ label: "Remediation", value: remediation, wide: true }] : []),
     ...(finding.cvss_vector
       ? [{ label: "CVSS vector", value: finding.cvss_vector, mono: true, wide: true }]
       : []),
@@ -279,6 +289,7 @@ export function FindingDetailsDialog({
       className="!w-[min(44rem,calc(100vw-2rem))]"
       actions={
         <>
+          {isCveId(finding.cve_id) && (
           <a
             href={nvdUrl(finding.cve_id)}
             target="_blank"
@@ -293,6 +304,7 @@ export function FindingDetailsDialog({
             Open in NVD
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+          )}
           {actions.map((item) => (
             <EnterpriseButton key={item.label} onClick={item.onSelect} disabled={busy}>
               {item.label}

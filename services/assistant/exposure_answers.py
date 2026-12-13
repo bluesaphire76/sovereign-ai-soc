@@ -45,11 +45,13 @@ _CONFIDENCE_LABELS = {
         "confirmed": "confirmed by the Wazuh agent",
         "version_match": "service version match",
         "version_match_distro": "version match of a distribution package",
+        "observed": "exposure or configuration check seen on the network",
     },
     "it": {
         "confirmed": "confermata dall'agente Wazuh",
         "version_match": "corrispondenza della versione del servizio",
         "version_match_distro": "corrispondenza di versione di un pacchetto di distribuzione",
+        "observed": "controllo di esposizione o configurazione osservato in rete",
     },
 }
 

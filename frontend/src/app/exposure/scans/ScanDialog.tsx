@@ -14,7 +14,7 @@ import { Notice } from "../components";
 import { PROFILE_LABELS, parseTargetList } from "../format";
 import type { ExposureScan, ExposureSettings, ScanProfile } from "../types";
 
-const PROFILES: readonly ScanProfile[] = ["standard", "discovery"];
+const PROFILES: readonly ScanProfile[] = ["standard", "full_tcp", "config_audit", "udp", "discovery"];
 
 /** Shared by the scan and schedule dialogs: profile, targets and exclusions. */
 export function ScanScopeFields({
@@ -32,7 +32,7 @@ export function ScanScopeFields({
 }) {
   return (
     <>
-      <EnterpriseField label="Profile" className="sm:col-span-2">
+      <EnterpriseField label="Profile" hint={PROFILE_LABELS[profile].detail} className="sm:col-span-2">
         <select
           value={profile}
           onChange={(event) => onChange({ profile: event.target.value as ScanProfile })}

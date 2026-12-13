@@ -175,6 +175,11 @@ def _field_values(alert: Mapping[str, Any], name: str) -> list[str]:
     return direct or _scalars(_lookup(alert, f"data.{_text(name)}"))
 
 
+def field_values(alert: Mapping[str, Any], name: str) -> list[str]:
+    """The values of a field (src_ip, ip, host...) as the matcher reads them."""
+    return _field_values(alert, name)
+
+
 def _is_any(value: Any) -> bool:
     folded = _fold(value)
     return bool(folded) and (folded in ANY_VALUE or not folded.strip("*"))

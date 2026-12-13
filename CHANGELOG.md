@@ -4,6 +4,32 @@
 
 ### Added
 
+- Exposure management has three new scan profiles and checks that need no
+  product version (`docs/operations/exposure-management.md`):
+  - **Full TCP ports** probes every TCP port, so management interfaces on
+    uncommon ports are found (a test host showed the Proxmox web interface on
+    8006, which the standard profile does not probe);
+  - **Configuration audit** runs a fixed list of nmap scripts of the safe
+    category on the standard ports, management ports and the ports already
+    known: TLS certificates, SSLv2, POODLE, weak DH, Heartbleed, SSH
+    algorithms, SMBv1, SMB signing, MS17-010, VNC and RDP authentication,
+    anonymous FTP, NFS and rsync shares, Redis;
+  - **UDP essentials** probes 11 UDP ports (SNMP, IPMI, NTP, TFTP, SSDP...)
+    and asks SNMP with the default community `public`;
+  - exposure and configuration checks (`exposure_checks.py`, 33 checks) turn
+    the inventory into findings with source `check`: Telnet, Docker API
+    without TLS, IPMI, databases, VNC without password, SMB signing not
+    required, expired certificates, obsolete SSH algorithms, SNMP `public`
+    and more. They are evaluated after every scan and inventory refresh and
+    close by themselves when no longer seen;
+  - each profile only closes the ports it probed (from nmap's `scaninfo`), so
+    a UDP or standard scan no longer closes services found by another profile;
+  - alerts caused by the SOC's own scans (source address of the scanner, host
+    among the targets, during the scan or 5 minutes after) are suppressed as
+    noise with the scan number (`exposure_self_scan.py`);
+  - new column `exposure_services.script_results`, added by
+    `scripts/create_exposure_tables.py`.
+
 - The global SOC Assistant answers questions about network traffic,
   vulnerability exposure and the platform itself, in English and Italian:
   - network, from the Suricata network events: the IP addresses with the most

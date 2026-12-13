@@ -94,6 +94,7 @@ const SOURCE_OPTIONS = [
   { value: "all", label: "All" },
   { value: "wazuh", label: "Wazuh agent" },
   { value: "scan", label: "Network scan" },
+  { value: "check", label: "Exposure checks" },
 ];
 
 function queryParams(filters: Pick<Filters, "status" | "kev" | "band" | "source" | "assetId">, q: string) {
@@ -195,7 +196,7 @@ export default function ExposureFindingsPage() {
       if (status && STATUS_VALUES.includes(status)) fromUrl.status = status;
       if (params.get("kev") === "true") fromUrl.kev = true;
       if (band && RISK_BANDS.includes(band)) fromUrl.band = band;
-      if (urlSource === "wazuh" || urlSource === "scan") fromUrl.source = urlSource;
+      if (urlSource === "wazuh" || urlSource === "scan" || urlSource === "check") fromUrl.source = urlSource;
       if (Number.isInteger(urlAssetId) && urlAssetId > 0) fromUrl.assetId = urlAssetId;
       if (Object.keys(fromUrl).length > 0) setFilters((current) => ({ ...current, ...fromUrl }));
       if (q) {
@@ -328,7 +329,7 @@ export default function ExposureFindingsPage() {
             value={search}
             onChange={setSearch}
             onClear={() => setSearch("")}
-            placeholder="Search by CVE, package or asset"
+            placeholder="Search by CVE, check, package or asset"
             containerClassName="min-w-[14rem] max-w-xl flex-1"
           />
           <EnterpriseSelect

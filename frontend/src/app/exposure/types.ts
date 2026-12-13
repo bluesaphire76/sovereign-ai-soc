@@ -3,12 +3,12 @@
 export type RiskBand = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 export type Criticality = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type AssetSource = "scan" | "wazuh" | "suricata";
-export type FindingSource = "wazuh" | "scan";
-export type FindingConfidence = "confirmed" | "version_match" | "version_match_distro";
+export type FindingSource = "wazuh" | "scan" | "check";
+export type FindingConfidence = "confirmed" | "version_match" | "version_match_distro" | "observed";
 export type FindingStatus = "OPEN" | "FIXED" | "ACCEPTED" | "FALSE_POSITIVE";
 /** The statuses an analyst can set; FIXED is only set by the engine. */
 export type AnalystFindingStatus = Exclude<FindingStatus, "FIXED">;
-export type ScanProfile = "discovery" | "standard";
+export type ScanProfile = "discovery" | "standard" | "full_tcp" | "config_audit" | "udp";
 export type ScanTrigger = "manual" | "schedule";
 export type ScanStatus =
   | "QUEUED"
@@ -57,6 +57,8 @@ export type ExposureService = {
   version: string | null;
   extra_info: string | null;
   cpes: string[];
+  /** nmap scripts that reported on this port in the last scan that ran them. */
+  scripts?: string[];
   is_open: boolean;
   first_seen: string | null;
   last_seen: string | null;
