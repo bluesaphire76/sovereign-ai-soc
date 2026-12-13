@@ -220,11 +220,16 @@ the observability stack.
 - Restart execution requires ADMIN and explicit confirmation.
 - `ai_soc_api` restart is intentionally blocked because the API cannot safely
   restart itself through the same request.
-- A systemd permission error means non-interactive sudo does not match the
-  committed allowlist. Review `deploy/sudoers/ai-soc-service-operations`; do
-  not grant broad unrestricted `systemctl`.
+- Restarts and container status checks run exact commands through `sudo -n`.
+  "Requires non-interactive sudo permission for the API service user" means
+  the allowlist is not installed, or names another user or other container
+  names. Install `deploy/sudoers/ai-soc-service-operations` as
+  `/etc/sudoers.d/ai-soc-service-operations` (mode 0440) and check it with
+  `sudo visudo -cf`. Do not grant broad unrestricted `systemctl` or `docker`,
+  and do not add the API user to the `docker` group.
 - Docker-managed Wazuh/Suricata operations require the configured container
-  names to exist.
+  names to exist. A container that does not exist on this host, for example
+  Suricata running on another machine, is reported as `not_found`.
 - Operation History may contain failed/denied previews by design. Use the safe
   message/error and pre/post state; command output is truncated and redacted.
 
@@ -277,6 +282,22 @@ The Health component `suricata_sensor` has two modes:
   in `suricata.yaml`) must have a network event newer than
   `SURICATA_SENSOR_STALE_AFTER_SECONDS` (default 900). A sensor on a machine
   that is switched off is reported as silent.
+
+The Suricata ingest worker (`ai-soc-suricata-ingest`) prints the statistics of
+each batch to its journal: `inserted`, `duplicates`, `dns_telemetry` (DNS
+questions written to `dns_events`) and `skipped_unstorable`. An event that
+PostgreSQL cannot store even after NUL bytes and unencodable characters are
+removed is skipped, counted and logged with its fingerprint; the worker goes on.
+A database connection error stops the batch without advancing the offset, so
+the same lines are read again at the next run.
+
+```bash
+sudo journalctl -u ai-soc-suricata-ingest --since "-1 hour" --no-pager | tail -40
+```
+
+The DNS telemetry page is empty without an endpoint DNS collector or Suricata
+sensors. With sensors, new DNS questions appear after the worker restart;
+`scripts/backfill_dns_events_from_suricata.py` adds the ones imported before.
 
 ## Security and secrets
 

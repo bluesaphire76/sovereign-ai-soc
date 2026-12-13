@@ -116,8 +116,18 @@ ADMIN. External connector placeholders remain proposal-only.
 
 ## Service Operations
 
-The Detection Control Plane contains governed service status and restart
-controls. Operation History is available under Health > Operation history.
+Settings > Detection control > Services contains governed service status and
+restart controls for the worker, the frontend, the inference gateway, the
+Suricata ingest, the Exposure worker and the Wazuh and Suricata containers.
+Operation History is available under Health > Operation history.
+
+Restarts run exact commands through `sudo -n`. Install the allowlist once per
+host, after checking the user and container names in it:
+
+```bash
+sudo install -m 0440 deploy/sudoers/ai-soc-service-operations /etc/sudoers.d/ai-soc-service-operations
+sudo visudo -cf /etc/sudoers.d/ai-soc-service-operations
+```
 
 - ADMIN/ANALYST: status and restart preview.
 - ADMIN: confirmed restart execution.
@@ -140,6 +150,10 @@ If Suricata or DNS telemetry workers are deployed:
 sudo systemctl status ai-soc-suricata-ingest --no-pager
 sudo systemctl status ai-soc-dns-collector --no-pager
 ```
+
+The Suricata ingest worker also writes the DNS questions seen by the sensors to
+DNS telemetry, so the DNS collector is optional when Suricata sensors are in
+place.
 
 ## Configuration
 

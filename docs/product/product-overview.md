@@ -8,10 +8,17 @@ It combines deterministic SOC controls with governed AI and semantic retrieval:
 
 - Wazuh host and endpoint monitoring.
 - Suricata network IDS visibility.
-- DNS telemetry as contextual endpoint activity.
+- DNS telemetry as contextual activity, from endpoint collectors or from the
+  DNS questions seen by the Suricata sensors.
 - Raw events, security alerts, incidents and cases as separate entities.
 - Correlation-first incident creation and explainable noise suppression.
+- An investigation guide on each incident, from triage to closure, with status
+  changes that record their reason and author.
 - Advanced incident timelines and investigation relationship graphs.
+- Exposure management: asset inventory, vulnerability findings, configuration
+  checks and risk from KEV, EPSS and CVSS.
+- A contextual Assistant for incidents, cases, network traffic, exposure and the
+  platform itself.
 - Local Ollama model routing, optional llama.cpp local profiles and optional
   governed external providers such as OpenRouter.
 - AI Data Control policies, deterministic redaction and provider auditability.
@@ -49,17 +56,18 @@ Sovereign AI SOC is not a simple alert viewer. The repository demonstrates a lay
 
 ## Current Product Surface
 
-The navigation has five sections plus System, with tabs inside each section
+The navigation has six sections plus System, with tabs inside each section
 and a Ctrl/Cmd+K command palette:
 
 - Overview: Operations and Executive
 - Incidents: Incidents, Network events and DNS telemetry, plus Incident Detail
 - Cases: List and Board, plus Case Detail
-- Detection: Quality and Control
+- Detection: Quality
+- Exposure: Overview, Assets, Findings and Scans
 - Assistant (ADMIN and ANALYST)
 - System, Health: Platform health, Operation history and Observability
-- System, Settings: Users, AI providers, AI data control, Semantic memory and
-  Security audit
+- System, Settings: Detection control, Users, AI providers, AI data control,
+  Semantic memory and Security audit
 
 For a cross-reference between user-facing features, implementation areas,
 documentation and validation, see [Feature Map](feature-map.md).

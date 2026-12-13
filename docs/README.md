@@ -2,10 +2,10 @@
 
 This is the canonical documentation entry point for the repository.
 
-The current release is v1.0.0, Redesigned Interface, Exposure Management and Operational Hardening.
+The current release is v1.0.1, Guided Investigation, Assistant Answers and Exposure Checks.
 The documentation below describes this release unless marked historical; see
-the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
-[release readiness](validation/v1.0.0-release-readiness.md).
+the [release notes](releases/RELEASE_NOTES_v1.0.1.md) and
+[release readiness](validation/v1.0.1-release-readiness.md).
 
 ## Start Here
 
@@ -33,7 +33,8 @@ the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
 
 | Area | Documentation |
 |---|---|
-| v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md), [upgrade](operations/v1.0.0-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| v1.0.1 release | [Release notes](releases/RELEASE_NOTES_v1.0.1.md), [upgrade](operations/v1.0.1-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md) and [upgrade from v0.9.0](operations/v1.0.0-upgrade.md) |
 | Exposure management | [Exposure management](operations/exposure-management.md) and the Exposure section of the [user guide](product/user-guide.md) |
 | UX Harmonization (v0.9.0) | [v0.9.0 summary](ux-harmonization/v0.9.0-summary.md), [release notes](releases/RELEASE_NOTES_v0.9.0.md) and [upgrade](operations/v0.9.0-upgrade.md) |
 | Product surface | [Feature map](product/feature-map.md) and [Evaluation guide](product/evaluation-guide.md) |
@@ -54,7 +55,7 @@ the [release notes](releases/RELEASE_NOTES_v1.0.0.md) and
 - `docs/product/`: user-facing behavior, workflows, demos and roadmap.
 - `docs/architecture/`: current architecture, security model and feature design.
 - `docs/operations/`: installation, administration, observability and runbooks.
-- `docs/releases/`: published release history, including the v1.0.0 release notes.
+- `docs/releases/`: published release history, including the v1.0.1 release notes.
 - `docs/ux-harmonization/`: v0.9.0 design system, implementation plan and final summary.
 - `docs/validation/`: historical validation evidence and current validation guides.
 - `docs/diagrams/`: editable Mermaid architecture sources.

@@ -1,7 +1,7 @@
 # Sovereign AI SOC
 
-![Release](https://img.shields.io/badge/latest%20tag-v1.0.0-2563eb)
-![main](https://img.shields.io/badge/main-v1.0.0%20release-0891b2)
+![Release](https://img.shields.io/badge/latest%20tag-v1.0.1-2563eb)
+![main](https://img.shields.io/badge/main-v1.0.1%20release-0891b2)
 [![Dependency Graph](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph)
 [![CodeQL](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql)
 [![Public CI](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml)
@@ -33,10 +33,10 @@ OpenAI-compatible GPU server on the operator's own network
 OpenAI-compatible endpoints remain configurable low-level integrations but are
 not active generation paths in gateway mode.
 
-The current release is `v1.0.0 - Redesigned Interface, Exposure Management and Operational Hardening`.
-See the [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md), the
-[release-readiness record](docs/validation/v1.0.0-release-readiness.md) and the
-[GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.0).
+The current release is `v1.0.1 - Guided Investigation, Assistant Answers and Exposure Checks`.
+See the [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md), the
+[release-readiness record](docs/validation/v1.0.1-release-readiness.md) and the
+[GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.1).
 
 ## For First-Time Visitors
 
@@ -44,12 +44,12 @@ See the [release notes](docs/releases/RELEASE_NOTES_v1.0.0.md), the
 - Want to evaluate it safely? Start with [Evaluation Guide](docs/product/evaluation-guide.md).
 - Want to run it locally? Start with [External User Quickstart](docs/product/external-user-quickstart.md).
 - Want to see the architecture? Start with [Architecture](docs/architecture/architecture.md).
-- Want to evaluate v1.0.0? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.0.md)
-  and the [upgrade notes](docs/operations/v1.0.0-upgrade.md).
+- Want to evaluate v1.0.1? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
+  and the [upgrade notes](docs/operations/v1.0.1-upgrade.md).
 
 ## Product Preview
 
-The screenshots below show the v1.0.0 interface, captured from a live
+The screenshots below show the v1.0.1 interface, captured from a live
 deployment. Host names, addresses and domain names are replaced with example
 values. The dark theme is the default; a light theme can be switched on at any time.
 
@@ -86,7 +86,7 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
       <br>
       <strong>Incident Detail and AI Assessment</strong>
       <br>
-      A compact header, the AI assessment with the suggested next step, then tabs for evidence, graph and response.
+      The AI assessment with the suggested next step, below the investigation guide and above the tabs for evidence, graph and response.
     </td>
     <td width="50%">
       <img src="docs/assets/screenshots/05-incident-correlation-timeline-attack-chain.png" alt="Correlation timeline and attack chain">
@@ -169,6 +169,43 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
 
 ---
 
+### New in v1.0.1
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/26-incident-investigation-guide.png" alt="Incident investigation guide">
+      <br>
+      <strong>Investigation Guide</strong>
+      <br>
+      Triage, Investigate, Respond and Close: what to check now, with figures from the incident, and the decisions that end the stage.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/27-incident-status-dialog.png" alt="Status change dialog">
+      <br>
+      <strong>Status Changes with a Reason</strong>
+      <br>
+      Every change explains the new status and records why and by whom; Not a threat separates false positives from expected activity.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/28-dns-telemetry-suricata.png" alt="DNS telemetry from Suricata">
+      <br>
+      <strong>DNS Telemetry from Suricata</strong>
+      <br>
+      The DNS questions seen by the network sensors, with the answer status, without an endpoint collector.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/30-exposure-scan-profiles.png" alt="Exposure scan profiles">
+      <br>
+      <strong>Scan Profiles and Checks</strong>
+      <br>
+      Full TCP, configuration audit and UDP profiles, and 33 checks that turn the inventory into findings.
+    </td>
+  </tr>
+</table>
+
 ### New in v1.0.0
 
 <table>
@@ -245,7 +282,7 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
 
 ## Additional Product Views
 
-Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory, the command palette and extended observability views.
+Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory, the command palette, network top talkers and extended observability views.
 
 ## How the Platform Works
 
@@ -256,8 +293,10 @@ Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/
 5. A single-owner inference gateway serializes local standard-profile
    generation with deterministic fallback.
 6. The contextual Assistant serves global, incident and case questions through
-   typed analytics, authoritative evidence and V3.2 semantic proof.
-7. Analysts investigate through timelines, graphs, cases and Recommended Playbooks.
+   typed analytics, authoritative evidence and V3.2 semantic proof, and answers
+   network, exposure and platform questions from computed facts.
+7. Analysts investigate through timelines, graphs, cases and Recommended Playbooks,
+   guided on each incident from triage to closure.
 8. Detection and remediation changes pass through lifecycle, approval and audit controls.
 9. Health, Operation History, metrics, alerts and selected logs provide operational confidence.
 
@@ -281,18 +320,19 @@ Sovereign AI SOC demonstrates a local-first approach:
 | Area | Capability |
 |---|---|
 | Unified SOC experience | Shared semantic design system, role-aware navigation, harmonized investigation/operations/governance workspaces and responsive keyboard-accessible controls |
-| Detection sources | Wazuh host/security monitoring, Suricata network IDS visibility and DNS telemetry context |
+| Detection sources | Wazuh host/security monitoring, Suricata network IDS visibility and DNS telemetry from endpoint collectors or Suricata sensors |
 | Event model | Separation between raw events, security alerts, incidents and cases |
 | Ingestion quality | Aggregation, deduplication, watermarking, backlog tracking and noise suppression |
 | Incident creation | Correlation-first logic before incident creation, with observed-only and suppressed paths |
-| Incident workflow | Incident Command Center, lifecycle, Advanced Timeline, Investigation Graph, Similar Incidents, Recommended Playbooks and evidence context |
+| Incident workflow | Investigation guide from triage to closure, status changes with a recorded reason and author, lifecycle, Advanced Timeline, Investigation Graph, Similar Incidents, Recommended Playbooks and evidence context |
 | Case workflow | Ownership, SLA posture, closure readiness, linked incidents, persisted AI jobs, semantic closure context, graph and Kanban |
 | AI providers | Single-owner local llama.cpp standard-profile generation over a Unix socket; other provider configurations are inactive in gateway mode |
-| AI Assistant | Global, Incident and Case Assistant scopes with closed typed analytics, SQL authority, V3.2 semantic grounding and fail-closed publication |
+| AI Assistant | Global, Incident and Case Assistant scopes with closed typed analytics, SQL authority, V3.2 semantic grounding and fail-closed publication; network, exposure and platform answers computed first and narrated only from the computed facts |
 | AI Data Control | Per-feature role/provider policy, deterministic redaction, previews and audit-safe decision history |
 | Semantic memory | Qdrant knowledge base, historical incidents, Detection Control and approved/final Case Closure memory |
 | Remediation workflow | LLM-backed intelligence, persistent proposals, approvals, dry-run, rollback readiness, replay and safe internal conversions |
-| Detection engineering | Detection Quality plus Detection Control inventory, lifecycle, validation, versioning, rollback, exceptions and noise operations |
+| Exposure management | Asset inventory from scans, agents and Suricata; findings from the Wazuh vulnerability detector, NVD version matching and 33 configuration checks; risk from KEV, EPSS and CVSS; standard, full TCP, configuration audit and UDP scan profiles |
+| Detection engineering | Detection Quality plus Detection Control inventory, lifecycle, validation, versioning, rollback, exceptions (also drafted from an incident) and noise operations |
 | Executive workflow | Executive dashboard, executive insights, decision brief and concise management reporting |
 | Reporting | Incident reports, case reports, evidence packs, executive PDFs and professional export naming |
 | Governance | Backend-default-deny RBAC, Security Audit, last-enabled-ADMIN protection, user management, semantic-memory boundaries and Operation History |
@@ -329,6 +369,7 @@ and [V3.2 Hybrid Semantic Grounding](docs/architecture/v1.1-ai-assistant-v3-2-se
 - LLM-backed remediation intelligence with governance labels, approval requirements, dry-run, rollback readiness and replay simulation.
 - Controlled SOAR support for allowlisted internal workflow actions such as remediation tasks, notes, case actions and audit records.
 - Executive insights and report enrichment for management-ready summaries.
+- Network, exposure and platform answers in the global Assistant: computed first, then written by the model from the computed facts only, and published only when every value in the text comes from them.
 - Runtime observability, timeout handling, deterministic fallback and visible LLM profile/model metadata when the local model is unavailable or routed by task.
 - External-provider policy, deterministic redaction and audit-safe data-control decisions.
 
@@ -346,7 +387,7 @@ Sovereign AI SOC combines host, security and network visibility:
 
 - **Wazuh** provides endpoint/security monitoring, host context, agent state, rules, levels and security findings.
 - **Suricata** provides network IDS visibility through normalized network events.
-- **DNS telemetry** provides endpoint DNS context matched by host/client IP and time window. DNS context is contextual telemetry only and does not imply causal correlation with an incident.
+- **DNS telemetry** provides DNS context matched by host/client IP and time window, from endpoint collectors or from the DNS questions seen by the Suricata sensors. DNS context is contextual telemetry only and does not imply causal correlation with an incident.
 - **Internal normalization** separates raw events, security alerts, incidents and cases so that each workflow has a clear responsibility.
 
 See [Detection Sources](docs/product/detection-sources.md).
@@ -561,9 +602,10 @@ See [Deployment Guide](docs/operations/deployment-guide.md) for a fuller operati
 
 After replacing the production `.next` build, restart `ai-soc-frontend.service`
 before testing current JS/CSS assets. Isolated preview builds do not require a
-production restart. Upgrading from v0.9.0 also needs the new `regex` dependency
-and restarts of the API and the worker; follow the
-[upgrade procedure](docs/operations/v1.0.0-upgrade.md).
+production restart. Upgrading from v1.0.0 also needs the updated sudoers
+allowlist for service restarts, one new exposure column and restarts of the API
+and the workers; follow the [upgrade procedure](docs/operations/v1.0.1-upgrade.md).
+From v0.9.0, apply the [v1.0.0 upgrade](docs/operations/v1.0.0-upgrade.md) first.
 
 ## Public CI Validation
 
@@ -610,6 +652,9 @@ python3 scripts/validate_public_ci_baseline.py
 - [Governed Remediation Connectors](docs/architecture/v0.7-governed-remediation-connectors.md)
 - [Service Operations and Operation History](docs/operations/v0.7-service-operations-history.md)
 - [Exposure Management](docs/operations/exposure-management.md)
+- [v1.0.1 Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
+- [v1.0.1 Upgrade](docs/operations/v1.0.1-upgrade.md)
+- [v1.0.1 Release Readiness](docs/validation/v1.0.1-release-readiness.md)
 - [v1.0.0 Release Notes](docs/releases/RELEASE_NOTES_v1.0.0.md)
 - [v1.0.0 Upgrade](docs/operations/v1.0.0-upgrade.md)
 - [v1.0.0 Release Readiness](docs/validation/v1.0.0-release-readiness.md)
@@ -661,6 +706,7 @@ Existing release and validation notes:
 | v0.8.0 | Released | Grounded Global, Incident and Case Assistant, compositional authoritative analytics, V3.2 semantic proof and fail-closed publication |
 | v0.9.0 | Released | Product-wide UX Harmonization, responsive/accessibility regression and last-enabled-ADMIN protection |
 | v1.0.0 | Released | Redesigned interface and severity palette, exposure management (inventory, scans, KEV/EPSS/CVSS risk, reports), enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
+| v1.0.1 | Released | Guided incident investigation with reasoned status changes, Assistant answers on network, exposure and platform, DNS telemetry from Suricata and top talkers, exposure scan profiles and configuration checks, Detection control in Settings with exceptions from incidents, Suricata ingest and service restart fixes |
 
 See [Roadmap](docs/product/roadmap.md).
 

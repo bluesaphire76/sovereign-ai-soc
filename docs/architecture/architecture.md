@@ -21,7 +21,8 @@ Editable Mermaid source: [high-level-architecture.mmd](../diagrams/high-level-ar
 | Qdrant | Local semantic memory for knowledge-base chunks, historical incidents, Detection Control and approved/final Case Closure context. |
 | Wazuh | Host and endpoint security monitoring source. |
 | Suricata | Network IDS source normalized into network events. |
-| DNS telemetry | Endpoint DNS context normalized into `dns_events`. |
+| DNS telemetry | DNS context normalized into `dns_events`, from the endpoint DNS collector and from the DNS questions seen by the Suricata sensors. |
+| Exposure management | Asset inventory, governed nmap scans run by a dedicated worker, Wazuh vulnerability import, local NVD/KEV/EPSS feeds, configuration checks and risk. |
 | AI provider layer | Ollama by default; optional local llama.cpp profiles; optional OpenAI-compatible providers such as OpenRouter under explicit data-control policy. |
 | Nginx | TLS reverse proxy and security headers for production-style demo deployments. |
 | Detection Control | Governed rules, exceptions, suppression, lifecycle, versioning and rollback. |
@@ -112,8 +113,9 @@ The repository includes deployment artifacts for:
 - Nginx reverse proxy and security headers.
 - FastAPI API service.
 - Next.js frontend service.
-- Suricata EVE ingest worker.
+- Suricata EVE ingest worker, which also writes Suricata DNS questions to DNS telemetry.
 - DNS collector worker.
+- Exposure worker (the only unit with raw-socket permissions, for nmap).
 - PostgreSQL lab runtime.
 - Qdrant local vector knowledge base.
 - Ollama default local runtime.

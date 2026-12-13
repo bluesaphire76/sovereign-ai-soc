@@ -4,18 +4,18 @@ This guide follows the user-facing pages present in `frontend/src/app`.
 
 ## Navigation
 
-The sidebar has five sections plus System. Each section has tabs for its pages.
+The sidebar has six sections plus System. Each section has tabs for its pages.
 
 | Section | Tabs |
 |---|---|
 | Overview | Operations, Executive |
 | Incidents | Incidents, Network events, DNS telemetry |
 | Cases | List, Board |
-| Detection | Quality, Control |
+| Detection | Quality |
 | Exposure | Overview, Assets, Findings, Scans |
 | Assistant | Assistant (ADMIN and ANALYST) |
 | System > Health | Platform health, Operation history, Observability |
-| System > Settings | Users, AI providers, AI data control, Semantic memory, Security audit |
+| System > Settings | Detection control, Users, AI providers, AI data control, Semantic memory, Security audit |
 
 Pages and tabs follow your role: entries you cannot use are not shown.
 

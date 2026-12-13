@@ -4,9 +4,10 @@ New to the repository? Read the
 [External User Quickstart](docs/external-user-quickstart.md) first for the
 shortest safe path, component requirements, and project boundaries.
 
-Existing v0.9.x deployments: follow the [v1.0.0 upgrade procedure](docs/operations/v1.0.0-upgrade.md)
-and [release readiness](docs/validation/v1.0.0-release-readiness.md). v0.8.x
-deployments first follow the [v0.9.0 upgrade procedure](docs/operations/v0.9.0-upgrade.md).
+Existing v1.0.0 deployments: follow the [v1.0.1 upgrade procedure](docs/operations/v1.0.1-upgrade.md)
+and [release readiness](docs/validation/v1.0.1-release-readiness.md). v0.9.x
+deployments first follow the [v1.0.0 upgrade procedure](docs/operations/v1.0.0-upgrade.md),
+and v0.8.x deployments the [v0.9.0 upgrade procedure](docs/operations/v0.9.0-upgrade.md).
 After replacing the production Next.js build used by `next start`, restart
 `ai-soc-frontend.service` before validating current JS/CSS assets. Isolated
 preview builds do not require that production restart.
