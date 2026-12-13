@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="Sovereign AI SOC API",
-    version="1.0.0",
+    version="1.0.1",
     lifespan=assistant_lifespan,
 )
 

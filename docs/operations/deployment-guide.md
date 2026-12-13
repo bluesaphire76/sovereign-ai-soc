@@ -159,6 +159,8 @@ Suricata ingest:
 - `deploy/systemd/ai-soc-suricata-ingest.service`
 - `workers/suricata_ingest_worker.py`
 - `scripts/ingest_suricata_eve.py`
+- DNS questions are also written to `dns_events` (`suricata_dns.py`);
+  `scripts/backfill_dns_events_from_suricata.py` adds those imported before.
 
 DNS collector:
 
@@ -182,8 +184,15 @@ sudo systemctl status ai-soc-suricata-ingest --no-pager
 sudo systemctl status ai-soc-dns-collector --no-pager
 ```
 
-The UI/API managed-operation path is allowlisted and audited. See
-[Service Operations and Operation History](v0.7-service-operations-history.md).
+The UI/API managed-operation path is allowlisted and audited. Restarts from
+Settings > Detection control > Services need the sudoers allowlist:
+
+```bash
+sudo install -m 0440 deploy/sudoers/ai-soc-service-operations /etc/sudoers.d/ai-soc-service-operations
+sudo visudo -cf /etc/sudoers.d/ai-soc-service-operations
+```
+
+See [Service Operations and Operation History](v0.7-service-operations-history.md).
 
 ## Validation
 

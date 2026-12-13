@@ -1,7 +1,7 @@
 # Roadmap
 
 This roadmap separates published releases from future work. The current release
-is `v1.0.0`; see its [release readiness](../validation/v1.0.0-release-readiness.md).
+is `v1.0.1`; see its [release readiness](../validation/v1.0.1-release-readiness.md).
 
 | Version | Status | Theme | Highlights |
 |---|---:|---|---|
@@ -16,6 +16,7 @@ is `v1.0.0`; see its [release readiness](../validation/v1.0.0-release-readiness.
 | v0.8.0 | Released | Grounded Assistant and authoritative analytics | Global, Incident and Case Assistant scopes, compositional typed analytics, V3.2 semantic grounding, SQL/RBAC authority and fail-closed publication. |
 | v0.9.0 | Released | UX Harmonization | Shared design system, harmonized SOC workflows, responsive/accessibility validation and last-enabled-ADMIN protection. |
 | v1.0.0 | Released | Redesigned Interface, Exposure Management and Operational Hardening | Decision-first interface with dark/light themes and one severity palette, exposure management with KEV/EPSS/CVSS risk, worker-enforced suppressions and exceptions with regex time limits, remote OpenAI-compatible inference, CPU semantic proof and remote Suricata sensors. |
+| v1.0.1 | Released | Guided Investigation, Assistant Answers and Exposure Checks | Investigation guide on the incident page with reasoned status changes, Assistant answers on network traffic, exposure and the platform, DNS telemetry from Suricata and top talkers, full TCP, configuration audit and UDP scan profiles with 33 configuration checks, Detection control in Settings with exceptions drafted from incidents, Suricata ingest and service restart fixes. |
 
 ## Completed Product Themes
 

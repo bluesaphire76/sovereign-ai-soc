@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.0.1 - 2026-12-13
+
+Guided incident investigation, an Assistant that answers network, exposure and
+platform questions, DNS telemetry from Suricata, new exposure scan profiles and
+checks, Detection control back in Settings, and fixes to the Suricata ingest and
+to service restarts. See [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md),
+[upgrade](docs/operations/v1.0.1-upgrade.md) and
+[release readiness](docs/validation/v1.0.1-release-readiness.md).
 
 ### Added
 
