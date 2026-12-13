@@ -40,6 +40,17 @@ VALID_INCIDENT_STATUSES = {
     "ESCALATED",
 }
 
+# Author recorded when a request carries no signed-in user, as in local tools.
+DEFAULT_ANALYST = "local_analyst"
+
+
+def _signed_in_username(request: Request) -> str | None:
+    actor = security_audit_actor(request)
+    username = actor.get("username") if isinstance(actor, dict) else None
+    if not username:
+        return None
+    return str(username).strip() or None
+
 
 @router.get("/incidents")
 def list_incidents(
@@ -234,6 +245,7 @@ def update_incident_status(
             raise HTTPException(status_code=404, detail="Incident not found")
 
         old_status = incident.status or "NEW"
+        comment = (payload.comment or "").strip() or None
 
         if old_status != requested_status:
             audit = IncidentAudit(
@@ -241,8 +253,8 @@ def update_incident_status(
                 event_type="STATUS_CHANGE",
                 old_value=old_status,
                 new_value=requested_status,
-                comment=payload.comment,
-                created_by="local_analyst",
+                comment=comment,
+                created_by=_signed_in_username(request) or DEFAULT_ANALYST,
             )
 
             db.add(audit)
@@ -266,7 +278,7 @@ def update_incident_status(
                 details={
                     "old_status": old_status,
                     "new_status": requested_status,
-                    "comment_present": bool(payload.comment),
+                    "comment_present": bool(comment),
                 },
             )
 
@@ -554,7 +566,9 @@ def create_incident_note(
         if not incident:
             raise HTTPException(status_code=404, detail="Incident not found")
 
-        created_by = payload.created_by or "local_analyst"
+        # The signed-in user is the author; the payload's name only counts
+        # without one, so a client cannot write notes in someone else's name.
+        created_by = _signed_in_username(request) or payload.created_by or DEFAULT_ANALYST
 
         note = IncidentNote(
             incident_id=incident.id,

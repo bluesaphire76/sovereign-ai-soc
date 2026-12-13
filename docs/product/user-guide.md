@@ -83,16 +83,46 @@ Typical workflow:
 1. Review severity, status, risk and AI/correlation indicators.
 2. Filter or scan for high-risk items.
 3. Open an incident detail page.
-4. Validate evidence and recommended actions.
-5. Update status or create a case if investigation is needed.
+4. Follow the investigation guide at the top of the page: it lists what to
+   look at in the current stage and the decisions that end it.
+5. Record each decision with its reason; group related incidents in a case
+   when the investigation is wider than one incident.
 
 ## Incident Detail / Incident Command Room
 
 Incident Detail is the primary analyst workspace for an incident.
 
 - **Header.** Severity, risk, status, host and MITRE techniques, with the
-  Export menu.
-- **AI assessment card.** Below the header: the AI triage written when the
+  Export menu, "Change status" (any status, with its meaning) and "Create
+  case".
+- **Investigation guide.** Below the header. It shows four stages, Triage,
+  Investigate, Respond and Close, with the current one highlighted and the
+  ones the incident went straight past marked as skipped. For the current
+  stage it lists what to look at; each step opens the right tab, the AI
+  assessment, the assistant or the note field, and is ticked once opened in
+  this browser (notes are ticked when one exists). Next to the steps are the
+  decisions that end the stage:
+
+  | Stage | Status | Decisions |
+  |---|---|---|
+  | Triage: is this a real threat? | New | Investigate; Not a threat; Triaged, investigate later |
+  | Investigate: what happened, how far, still going on? | Triaged, Investigating, Escalated | Threat contained; Resolved; Not a threat; Escalate |
+  | Respond: remove the cause | Contained | Resolved; Back to investigation |
+  | Close: record the outcome | Resolved | Close incident; Back to investigation |
+  | Closed | Closed, False positive | Reopen |
+
+  Every decision opens a dialog that shows the status change and asks for the
+  reason, which is saved in the lifecycle audit with the signed-in user's
+  name. The reason is required when the incident is escalated, contained,
+  resolved, closed, marked as a false positive or reopened. "Not a threat"
+  asks for the verdict: **false positive** (the detection is wrong) sets False
+  positive; **expected activity** (real, but authorised or harmless) closes
+  the incident with a reason that starts with "Expected activity". A closed
+  incident shows its outcome, author and reason; for a false positive or
+  expected activity, administrators are offered "Stop similar incidents",
+  which drafts a detection exception. Viewers see the steps but not the
+  decisions. "Hide steps" keeps only the stage bar, and is remembered.
+- **AI assessment card.** Below the guide: the AI triage written when the
   alert arrived, the recommended handling and the suggested next step. The
   full analysis is one click away.
 - **Tabs.** Overview, AI analysis, Evidence, Graph, Response, Activity and Raw
@@ -114,7 +144,8 @@ Key areas:
 - Suricata network evidence where available.
 - Endpoint DNS context where available.
 - Governed Remediation proposals, approval state and internal conversion links.
-- Analyst notes and audit context.
+- Analyst notes and audit context. Notes and status changes record the
+  signed-in user as their author.
 - Report and evidence pack exports.
 
 DNS context is contextual telemetry only. It is matched by host/client IP and selected time window; it does not imply causal correlation with the incident.

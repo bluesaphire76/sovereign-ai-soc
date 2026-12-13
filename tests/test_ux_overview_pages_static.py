@@ -153,7 +153,7 @@ def test_incident_detail_leads_with_ai_assessment_and_tabs() -> None:
     assert "window.location.hash" in source
     assert "window.history.replaceState" in source
     assert "INCIDENT_ASSISTANT_ANCHOR" in source
-    assert "Create case" in source and "Apply status" in source
+    assert "Create case" in source and 'label="Change status"' in source
 
     # Remediation detail endpoints can generate a plan with the AI model, so
     # they load only when the analyst opens the panels that show them.
