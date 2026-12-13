@@ -4,6 +4,16 @@
 
 ### Added
 
+- Incident Detail has an investigation guide (`docs/product/user-guide.md`):
+  four stages, Triage, Investigate, Respond and Close, with what to look at in
+  the current one (each step opens the right tab) and the decisions that end
+  it. Every status change goes through a dialog that explains the new status
+  and asks for the reason, required when an incident is escalated, contained,
+  resolved, closed, marked as a false positive or reopened. "Not a threat"
+  separates false positives from expected activity. A closed incident shows
+  its outcome; for harmless ones administrators can draft a detection
+  exception from there. The status drop-down in the header is replaced by a
+  "Change status" menu that explains each status.
 - Exposure management has three new scan profiles and checks that need no
   product version (`docs/operations/exposure-management.md`):
   - **Full TCP ports** probes every TCP port, so management interfaces on
@@ -99,6 +109,10 @@
 
 ### Fixed
 
+- Incident status changes and analyst notes record the signed-in user as
+  their author instead of `local_analyst`; a note can no longer be written
+  in another user's name through the request body. Blank status change
+  comments are no longer stored.
 - The Suricata ingest worker no longer stops on events it cannot store. A
   service-version scan sends probes with NUL bytes, which Suricata copies into
   fields such as `http_method`; PostgreSQL rejects NUL in text and JSONB, so the

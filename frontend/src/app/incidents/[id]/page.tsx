@@ -45,6 +45,19 @@ import {
 } from "@/lib/semantic-styles";
 import ContextualAssistantPanel from "../../../components/assistant/ContextualAssistantPanel";
 import IncidentTimeline, { IncidentKeyEvents } from "../../../components/incidents/IncidentTimeline";
+import IncidentStatusDialog from "@/components/incidents/IncidentStatusDialog";
+import IncidentWorkflowGuide, {
+  type GuideTab,
+  type IncidentGuideContext,
+} from "@/components/incidents/IncidentWorkflowGuide";
+import {
+  INCIDENT_STATUSES,
+  STATUS_INFO,
+  directTransition,
+  normalizeStatus,
+  type IncidentStatus,
+  type IncidentTransition,
+} from "@/lib/incident-workflow";
 import InvestigationGraph from "../../../components/investigation-graph/InvestigationGraph";
 import GovernedRemediationPanel, {
   type GovernedRemediationRecommendation,
@@ -560,17 +573,6 @@ type HierarchicalAiItem = {
 };
 
 type RemediationPhase = "Validate" | "Contain" | "Remediate" | "Close";
-
-const INCIDENT_STATUSES = [
-  "NEW",
-  "TRIAGED",
-  "INVESTIGATING",
-  "CONTAINED",
-  "RESOLVED",
-  "CLOSED",
-  "FALSE_POSITIVE",
-  "ESCALATED",
-];
 
 const AI_REMEDIATION_HEADINGS = [
   "suggested remediation",
@@ -2015,11 +2017,11 @@ function AnalystNotesPanel({
 
       {canOperate && (
         <div className="space-y-2">
-          <label htmlFor="incident-note-draft" className="sr-only">
+          <label htmlFor={INCIDENT_NOTE_DRAFT_ID} className="sr-only">
             New analyst note
           </label>
           <textarea
-            id="incident-note-draft"
+            id={INCIDENT_NOTE_DRAFT_ID}
             value={noteDraft}
             onChange={(event) => onNoteDraftChange(event.target.value)}
             placeholder="Write an analyst note..."
@@ -3102,6 +3104,9 @@ const INCIDENT_TAB_IDS: readonly IncidentTabId[] = [
 
 const INCIDENT_TABS_ID_PREFIX = "incident";
 const INCIDENT_ASSISTANT_ANCHOR = "incident-assistant";
+const INCIDENT_ASSESSMENT_ANCHOR = "incident-ai-assessment";
+const INCIDENT_NOTE_DRAFT_ID = "incident-note-draft";
+const INCIDENT_TABS_ANCHOR = "incident-views";
 const LLM_BRIEF_SOURCES = new Set(["local_ai", "external_ai"]);
 
 function isIncidentTab(value: string): value is IncidentTabId {
@@ -3184,8 +3189,9 @@ function IncidentAiAssessment({
 
   return (
     <section
+      id={INCIDENT_ASSESSMENT_ANCHOR}
       aria-labelledby="incident-ai-assessment-heading"
-      className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-5"
+      className="scroll-mt-6 rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -3655,6 +3661,7 @@ function IncidentWorkspace({
   canOperate,
   isViewer,
   currentUser,
+  creatingCase,
   aiBrief,
   aiBriefLoading,
   aiBriefError,
@@ -3698,6 +3705,8 @@ function IncidentWorkspace({
   onExecuteApprovedAction,
   onGovernedRemediationChanged,
   onRequestRemediationDetails,
+  onCreateCase,
+  onRequestTransition,
 }: {
   incident: IncidentDetail;
   auditEvents: AuditEvent[];
@@ -3707,6 +3716,7 @@ function IncidentWorkspace({
   canOperate: boolean;
   isViewer: boolean;
   currentUser: AuthUser | null;
+  creatingCase: boolean;
   aiBrief?: IncidentAiBriefPreview | null;
   aiBriefLoading?: boolean;
   aiBriefError?: string | null;
@@ -3750,6 +3760,8 @@ function IncidentWorkspace({
   onExecuteApprovedAction: (actionId: string) => void;
   onGovernedRemediationChanged: () => void;
   onRequestRemediationDetails: () => void;
+  onCreateCase: () => void;
+  onRequestTransition: (transition: IncidentTransition) => void;
 }) {
   const [tab, setTab] = useState<IncidentTabId>("overview");
 
@@ -3779,6 +3791,32 @@ function IncidentWorkspace({
       anchor?.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
     }, 50);
   }, [selectTab]);
+
+  const showAssessment = useCallback(() => {
+    const anchor = document.getElementById(INCIDENT_ASSESSMENT_ANCHOR);
+    anchor?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const writeNote = useCallback(() => {
+    selectTab("activity");
+    window.setTimeout(() => {
+      const field = document.getElementById(INCIDENT_NOTE_DRAFT_ID);
+      field?.scrollIntoView({ behavior: "smooth", block: "center" });
+      field?.focus({ preventScroll: true });
+    }, 50);
+  }, [selectTab]);
+
+  const openGuideTab = useCallback(
+    (next: GuideTab) => {
+      selectTab(next);
+      window.setTimeout(() => {
+        document
+          .getElementById(INCIDENT_TABS_ANCHOR)
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    },
+    [selectTab]
+  );
 
   const analysis = (incident.ai_analysis ?? "").trim();
   const sections = analysis ? parseAiAnalysis(analysis) : [];
@@ -3827,8 +3865,45 @@ function IncidentWorkspace({
     { id: "raw", label: "Raw data" },
   ];
 
+  const isAdmin = currentUser?.role === "ADMIN";
+  const topPlaybook = playbookRecommendations?.recommendations?.[0] ?? null;
+  const guideContext: IncidentGuideContext = {
+    assessmentDecision: assessmentDecision(incident),
+    relatedCount: relatedCorrelationEvents.length,
+    correlationWindowMinutes: parsedCorrelationSummary?.window_minutes ?? null,
+    networkCount: networkEvidence?.summary.total ?? 0,
+    dnsCount: dnsEvidence?.summary.total ?? 0,
+    notesCount: notes.length,
+    recommendedCheck: recommendedChecks(incident, aiBrief)[0] ?? null,
+    topPlaybook: topPlaybook ? topPlaybook.title || topPlaybook.source || null : null,
+  };
+
   return (
     <div className="space-y-6">
+      <IncidentWorkflowGuide
+        incidentId={incident.id}
+        status={incident.status}
+        auditEvents={auditEvents}
+        host={incident.agent ?? null}
+        canOperate={canOperate}
+        isAdmin={isAdmin}
+        context={guideContext}
+        exceptionHref={
+          isAdmin
+            ? `/settings/detection-control?exception_from_incident=${encodeURIComponent(
+                String(incident.id)
+              )}#inventory`
+            : null
+        }
+        creatingCase={creatingCase}
+        onOpenTab={openGuideTab}
+        onShowAssessment={showAssessment}
+        onAskAssistant={askAssistant}
+        onWriteNote={writeNote}
+        onCreateCase={onCreateCase}
+        onTransition={onRequestTransition}
+      />
+
       <IncidentAiAssessment
         incident={incident}
         aiBrief={aiBrief}
@@ -3841,7 +3916,7 @@ function IncidentWorkspace({
         onAskAssistant={askAssistant}
       />
 
-      <div>
+      <div id={INCIDENT_TABS_ANCHOR} className="scroll-mt-6">
         <EnterpriseTabs
           items={tabs}
           value={tab}
@@ -4151,7 +4226,11 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
   const [creatingCase, setCreatingCase] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [statusDraft, setStatusDraft] = useState("NEW");
+  // The status changes through a dialog that asks for the reason: the guide
+  // offers the usual decisions, the header menu any status.
+  const [statusTransition, setStatusTransition] = useState<IncidentTransition | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   // Dry run, rollback readiness, remediation audit trail and replay are only
   // fetched when the analyst opens them: each request can make the backend
   // generate a remediation plan with the AI model.
@@ -4188,7 +4267,6 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
       ]);
 
       setIncident(data);
-      setStatusDraft(data.status ?? "NEW");
       setAuditEvents(auditData);
       setNotes(notesData);
       setNetworkEvidence(networkEvidenceData);
@@ -4201,26 +4279,37 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
     }
   }, [incidentId]);
 
-  async function updateStatus(status: string) {
+  function requestTransition(transition: IncidentTransition) {
     if (!canOperate) return;
+    setStatusError(null);
+    setStatusTransition(transition);
+  }
+
+  async function updateStatus(status: IncidentStatus, comment: string | null) {
+    if (!canOperate || statusSaving) return;
     try {
-      setError(null);
+      setStatusSaving(true);
+      setStatusError(null);
 
       const response = await authFetch(`/incidents/${incidentId}/status`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, comment }),
       });
 
       if (!response.ok) {
-        throw new Error(`API error ${response.status}`);
+        const body = await response.json().catch(() => null);
+        throw new Error(String(body?.detail ?? `API error ${response.status}`));
       }
 
+      setStatusTransition(null);
       await loadIncident();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      setStatusError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setStatusSaving(false);
     }
   }
 
@@ -4307,10 +4396,8 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          note,
-          created_by: "local_analyst",
-        }),
+        // The API records the signed-in user as the author.
+        body: JSON.stringify({ note }),
       });
 
       if (!response.ok) {
@@ -4715,7 +4802,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
   );
 
   const mitreTags = useMemo(() => parseMitreTags(incident?.mitre), [incident]);
-  const currentStatus = incident?.status ?? "NEW";
+  const currentStatus = normalizeStatus(incident?.status);
 
   function exportReport(format: "markdown" | "json") {
     const extension = format === "markdown" ? "md" : "json";
@@ -4742,7 +4829,9 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
           incident ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <IncidentRiskScore score={incident.risk_score} />
-              <EnterpriseStatusBadge value={currentStatus} size="compact" />
+              <EnterpriseStatusBadge value={currentStatus} size="compact">
+                {STATUS_INFO[currentStatus].label}
+              </EnterpriseStatusBadge>
               {incident.agent && (
                 <Link
                   href={`/incidents?host=${encodeURIComponent(incident.agent)}`}
@@ -4809,36 +4898,20 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
         primaryAction={
           canOperate && incident ? (
             <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="incident-status-select" className="sr-only">
-                Incident status
-              </label>
-              <select
-                id="incident-status-select"
-                value={statusDraft}
-                onChange={(event) => setStatusDraft(event.target.value)}
-                className={cx(
-                  SOC_CONTROL_CLASSES.input,
-                  SOC_CONTROL_CLASSES.focus,
-                  "h-8 px-2 text-sm"
+              {/* The guide offers the usual decisions; this menu reaches any status. */}
+              <EnterpriseMenu
+                label="Change status"
+                items={INCIDENT_STATUSES.filter((status) => status !== currentStatus).map(
+                  (status) => ({
+                    label: STATUS_INFO[status].label,
+                    hint: STATUS_INFO[status].meaning,
+                    onSelect: () => requestTransition(directTransition(currentStatus, status)),
+                  })
                 )}
-              >
-                {INCIDENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {formatCorrelationLabel(status)}
-                  </option>
-                ))}
-              </select>
-              {statusDraft !== currentStatus && (
-                <EnterpriseButton
-                  tone="secondary"
-                  size="xs"
-                  onClick={() => updateStatus(statusDraft)}
-                >
-                  Apply status
-                </EnterpriseButton>
-              )}
+              />
+              {/* Secondary: the guide's decision is the page's main action. */}
               <EnterpriseButton
-                tone="primary"
+                tone="secondary"
                 size="xs"
                 disabled={creatingCase}
                 onClick={createCaseFromIncident}
@@ -4875,6 +4948,7 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
             canOperate={canOperate}
             isViewer={isViewer}
             currentUser={currentUser}
+            creatingCase={creatingCase}
             aiBrief={aiBrief}
             aiBriefLoading={aiBriefLoading}
             aiBriefError={aiBriefError}
@@ -4918,9 +4992,27 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
             onExecuteApprovedAction={executeControlledWorkflowAction}
             onGovernedRemediationChanged={loadIncident}
             onRequestRemediationDetails={() => setRemediationDetailsRequested(true)}
+            onCreateCase={createCaseFromIncident}
+            onRequestTransition={requestTransition}
           />
         )}
       </div>
+
+      {statusTransition && (
+        <IncidentStatusDialog
+          key={statusTransition.id}
+          transition={statusTransition}
+          currentStatus={currentStatus}
+          busy={statusSaving}
+          error={statusError}
+          onConfirm={updateStatus}
+          onCancel={() => {
+            if (statusSaving) return;
+            setStatusTransition(null);
+            setStatusError(null);
+          }}
+        />
+      )}
     </AppShell>
   );
 }
