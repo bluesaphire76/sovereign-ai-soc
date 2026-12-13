@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import {
   Component,
   useCallback,
+  useEffectEvent,
   useEffect,
   useMemo,
   useRef,
@@ -45,6 +46,8 @@ import {
   buildEntryRows,
   domainForManagedRule,
   emptyForm,
+  EXCEPTION_FROM_INCIDENT_PARAM,
+  incidentExceptionForm,
   inventoryItemForm,
   proposedConfigItems,
   ruleForm,
@@ -54,6 +57,7 @@ import {
   type DetectionControlInventory,
   type EntryFilters,
   type EntryRow,
+  type IncidentForException,
   type ManagedRule,
   type ManagedRulesResponse,
   type RuleFormState,
@@ -386,6 +390,60 @@ export default function DetectionControlPlanePage() {
 
     return () => window.clearTimeout(timer);
   }, [currentUser, canView, loadData]);
+
+  // "Create exception" on an incident opens this page with the incident id:
+  // the editor opens with a draft built from that incident.
+  const incidentDraftHandled = useRef(false);
+  const draftExceptionFromIncident = useEffectEvent(async (user: AuthUser) => {
+    const params = new URLSearchParams(window.location.search);
+    const incidentId = params.get(EXCEPTION_FROM_INCIDENT_PARAM);
+
+    if (!incidentId || incidentDraftHandled.current) return;
+    incidentDraftHandled.current = true;
+
+    // A refresh must not draft it again.
+    params.delete(EXCEPTION_FROM_INCIDENT_PARAM);
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+    );
+
+    if (user.role !== "ADMIN") {
+      setEntryNotice({
+        text: "Only administrators can create exceptions. Ask one to create it from the incident.",
+        tone: "warning",
+      });
+      return;
+    }
+
+    if (!/^\d+$/.test(incidentId)) return;
+
+    try {
+      const response = await authFetch(`/incidents/${incidentId}`, { cache: "no-store" });
+
+      if (!response.ok) throw new Error(`Incident #${incidentId} could not be loaded (${response.status}).`);
+
+      const incident = (await response.json()) as IncidentForException;
+
+      setValidationResult(null);
+      openEditor(incidentExceptionForm(incident, user.username || ""), null);
+    } catch (err) {
+      setEntryNotice({
+        text: err instanceof Error ? err.message : `Incident #${incidentId} could not be loaded.`,
+        tone: "danger",
+      });
+    }
+  });
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const timer = window.setTimeout(() => void draftExceptionFromIncident(currentUser), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [currentUser]);
 
   const entryRows = useMemo(
     () => buildEntryRows(inventory, managedRules?.items || []),

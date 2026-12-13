@@ -49,9 +49,18 @@
   before.
 - While the assistant prepares an answer it shows animated dots, the current
   step and the elapsed seconds, so a long answer does not look stalled.
+- **Create exception** on an incident (ADMIN) opens Detection control with a
+  draft exception for the same Wazuh rule on the same host, to stop a confirmed
+  false positive from opening new incidents once the Exceptions version is
+  applied.
+- The Services tab of Detection control also restarts the Suricata ingest and
+  the Exposure worker.
 
 ### Changed
 
+- Detection control (rules, exceptions, noise suppressions, their inventory,
+  versions and the service restarts) is in the Settings menu again, as
+  **Settings > Detection control**, instead of Detection > Control.
 - Assistant answers that matched no analysis no longer say that model
   generation was not published: the model was not asked.
 - A question such as "what is the most exposed host based on risk?" was
@@ -73,6 +82,13 @@
   Database connection errors still stop the batch without advancing the offset.
 - `.env.example` explains how to set the Health freshness thresholds for
   deployments with only one or two Wazuh agents.
+- Service restarts from the GUI could not work on a standard installation: the
+  sudoers allowlist named a development user instead of `ai-soc`, and the Wazuh
+  manager container was inspected and restarted with `docker` directly, which
+  the API user may not use. Container commands now go through `sudo -n` with
+  the exact commands of `deploy/sudoers/ai-soc-service-operations`, which
+  covers every restartable service, and a missing permission is reported as
+  such.
 
 ## v1.0.0 - 2026-12-11
 

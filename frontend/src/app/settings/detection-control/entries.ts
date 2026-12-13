@@ -241,6 +241,67 @@ export function emptyForm(owner = ""): RuleFormState {
   };
 }
 
+/** The incident fields an exception is drafted from (GET /incidents/{id}). */
+export type IncidentForException = {
+  id: number;
+  agent: string | null;
+  rule: string | null;
+  level: number | null;
+  raw_alert: string | null;
+};
+
+/** The query parameter the incident page uses to open a prefilled exception. */
+export const EXCEPTION_FROM_INCIDENT_PARAM = "exception_from_incident";
+
+function textOf(value: unknown) {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+/**
+ * A draft exception that keeps alerts like the one of an incident from opening
+ * new incidents: the same Wazuh rule on the same host. Nothing is saved until an
+ * administrator completes the reason and saves the entry, and the worker uses it
+ * only after a new Exceptions version is applied.
+ */
+export function incidentExceptionForm(incident: IncidentForException, owner: string): RuleFormState {
+  let alert: Record<string, unknown> = {};
+
+  try {
+    const parsed: unknown = JSON.parse(incident.raw_alert || "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) alert = parsed as Record<string, unknown>;
+  } catch {
+    // A missing or malformed raw alert leaves the stored columns.
+  }
+
+  const rule = (alert.rule && typeof alert.rule === "object" ? alert.rule : {}) as Record<string, unknown>;
+  const agent = (alert.agent && typeof alert.agent === "object" ? alert.agent : {}) as Record<string, unknown>;
+  const ruleId = textOf(rule.id);
+  const host = textOf(agent.name) || textOf(incident.agent);
+  const description = textOf(rule.description) || textOf(incident.rule);
+  const criteria: Record<string, string> = {};
+
+  if (ruleId) criteria.rule_id = ruleId;
+  else if (description) criteria.rule_description = description;
+  if (host) criteria.host = host;
+
+  const subject = description || (ruleId ? `rule ${ruleId}` : `incident #${incident.id}`);
+
+  return {
+    name: `Exception: ${subject}${host ? ` on ${host}` : ""}`.slice(0, 200),
+    type: "EXCEPTION",
+    scope: host ? `host:${host}` : "",
+    matcher_kind: "JSON",
+    matcher_value: JSON.stringify(criteria, null, 2),
+    reason: `False positive confirmed on incident #${incident.id}: `,
+    owner,
+    enabled: true,
+    description: `Drafted from incident #${incident.id}${
+      incident.level !== null && incident.level !== undefined ? ` (Wazuh level ${incident.level})` : ""
+    }. Narrow the fields if only part of these alerts is expected.`,
+    metadata: { source_incident_id: incident.id },
+  };
+}
+
 export function ruleForm(rule: ManagedRule): RuleFormState {
   return {
     name: rule.name,
