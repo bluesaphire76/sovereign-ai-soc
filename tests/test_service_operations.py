@@ -388,3 +388,89 @@ def test_failed_restart_returns_safe_error_and_persists_failure():
         assert events == ["SERVICE_RESTART_REQUESTED", "SERVICE_RESTART_FAILED"]
     finally:
         db.close()
+
+
+def test_docker_restart_goes_through_sudo_with_the_exact_allowlisted_command(monkeypatch):
+    import service_operations
+
+    monkeypatch.setattr(service_operations.os, "geteuid", lambda: 1000)
+    db = db_session()
+    runner = FakeRunner(
+        [
+            completed(["sudo"], stdout="running\n"),
+            completed(["sudo"]),
+            completed(["sudo"]),
+            completed(["sudo"], stdout="running\n"),
+        ]
+    )
+
+    try:
+        result = restart_service(
+            db,
+            service_key="wazuh_manager",
+            reason="Load the new local rules.",
+            confirm=True,
+            related_config_version_id=None,
+            current_user=admin(),
+            runner=runner,
+        )
+
+        status_call, permission_call, restart_call, _ = runner.calls
+        assert status_call[1:] == ["-n", "docker", "inspect", "--format", "{{.State.Status}}", "single-node-wazuh.manager-1"]
+        assert permission_call[1:] == ["-n", "-l", "docker", "restart", "single-node-wazuh.manager-1"]
+        assert restart_call[1:] == ["-n", "docker", "restart", "single-node-wazuh.manager-1"]
+        assert result["status"] == "success"
+        assert result["post_status"] == "running"
+    finally:
+        db.close()
+
+
+def test_docker_status_without_sudo_permission_names_the_allowlist(monkeypatch):
+    import service_operations
+
+    monkeypatch.setattr(service_operations.os, "geteuid", lambda: 1000)
+    runner = FakeRunner([completed(["sudo"], returncode=1, stderr="sudo: a password is required")])
+
+    status = get_service_status(
+        None,
+        service_key="wazuh_manager",
+        current_user=admin(),
+        runner=runner,
+        record_operation=False,
+    )
+
+    assert status["status"] == "unsupported"
+    assert "deploy/sudoers/ai-soc-service-operations" in status["safe_error"]
+
+
+def test_suricata_ingest_and_exposure_worker_are_restartable_services():
+    from service_operations import SERVICE_REGISTRY
+
+    for key, unit in (
+        ("ai_soc_suricata_ingest", "ai-soc-suricata-ingest"),
+        ("ai_soc_exposure_worker", "ai-soc-exposure-worker"),
+    ):
+        service = SERVICE_REGISTRY[key]
+        assert service.kind == "systemd"
+        assert service.unit == unit
+        assert service.restart_allowed is True
+
+
+def test_sudoers_allowlist_covers_exactly_the_restartable_services():
+    from pathlib import Path
+
+    from service_operations import SERVICE_REGISTRY
+
+    text = (Path(__file__).resolve().parents[1] / "deploy" / "sudoers" / "ai-soc-service-operations").read_text()
+    grants = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+    for service in SERVICE_REGISTRY.values():
+        if service.kind == "systemd":
+            granted = f"/usr/bin/systemctl restart {service.unit}," in grants
+            assert granted is service.restart_allowed, service.key
+        else:
+            assert f"/usr/bin/docker restart {service.container}" in grants
+            assert f"/usr/bin/docker inspect --format {{{{.State.Status}}}} {service.container}," in grants
+
+    assert "NOPASSWD: ALL" not in grants
+    assert "docker *" not in grants and "systemctl *" not in grants

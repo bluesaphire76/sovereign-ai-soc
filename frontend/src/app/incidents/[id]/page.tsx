@@ -63,6 +63,7 @@ import {
   RefreshCw,
   Server,
   ShieldCheck,
+  ShieldOff,
   Sparkles,
 } from "lucide-react";
 
@@ -4783,6 +4784,18 @@ function IncidentDetailPageContent({ incidentId }: { incidentId: string }) {
               onClick={loadIncident}
               disabled={refreshing}
             />
+            {currentUser?.role === "ADMIN" && incident ? (
+              <EnterpriseButton
+                href={`/settings/detection-control?exception_from_incident=${encodeURIComponent(
+                  String(incident.id)
+                )}#inventory`}
+                size="xs"
+                icon={<ShieldOff aria-hidden="true" className="h-3.5 w-3.5" />}
+                title="Draft an exception so that alerts like this one, for example a confirmed false positive, stop opening incidents"
+              >
+                Create exception
+              </EnterpriseButton>
+            ) : null}
             <EnterpriseMenu
               label="Export"
               icon={<FileDown aria-hidden="true" className="h-3.5 w-3.5" />}

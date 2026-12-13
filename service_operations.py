@@ -38,8 +38,12 @@ SENSITIVE_OUTPUT_PATTERN = re.compile(
     r"(?i)\b((?:password|token|authorization|secret|api[_-]?key)[\w.-]*\s*[=:]\s*)\S+"
 )
 SYSTEMD_RESTART_PERMISSION_MESSAGE = (
-    "Systemd restart requires non-interactive sudo permission for the API service user. "
-    "Configure sudoers for the allowlisted systemctl restart command."
+    "Restarting this service requires non-interactive sudo permission for the API service user. "
+    "Install the allowlist in deploy/sudoers/ai-soc-service-operations."
+)
+DOCKER_PERMISSION_MESSAGE = (
+    "Container commands require non-interactive sudo permission for the API service user. "
+    "Install the allowlist in deploy/sudoers/ai-soc-service-operations."
 )
 
 
@@ -129,6 +133,31 @@ SERVICE_REGISTRY: dict[str, ServiceDefinition] = {
             "Use host-level operations for this high-impact service."
         ),
     ),
+    "ai_soc_suricata_ingest": ServiceDefinition(
+        key="ai_soc_suricata_ingest",
+        display_name="AI SOC Suricata ingest",
+        kind="systemd",
+        unit="ai-soc-suricata-ingest",
+        risk_level="medium",
+        description="Imports the Suricata sensor events into network events and DNS telemetry.",
+        impact=(
+            "Network events and DNS telemetry stop updating while the service restarts; "
+            "it resumes from the saved position of each sensor file."
+        ),
+        post_restart_check="Network events should show new records within a minute.",
+        command_family="systemd",
+    ),
+    "ai_soc_exposure_worker": ServiceDefinition(
+        key="ai_soc_exposure_worker",
+        display_name="AI SOC Exposure worker",
+        kind="systemd",
+        unit="ai-soc-exposure-worker",
+        risk_level="medium",
+        description="Runs exposure scans and refreshes the KEV, EPSS and NVD feeds.",
+        impact="A scan in progress stops and has to be started again.",
+        post_restart_check="Exposure scans should accept new requests after restart.",
+        command_family="systemd",
+    ),
     "ai_soc_frontend": ServiceDefinition(
         key="ai_soc_frontend",
         display_name="AI SOC Frontend",
@@ -205,6 +234,8 @@ def _sanitize_output(value: str | bytes | None) -> str:
 
 def _safe_error(result: CommandResult) -> str | None:
     if _is_non_interactive_auth_error(result.stdout) or _is_non_interactive_auth_error(result.stderr):
+        if "docker" in result.args:
+            return DOCKER_PERMISSION_MESSAGE
         return SYSTEMD_RESTART_PERMISSION_MESSAGE
 
     if result.unsupported:
@@ -425,16 +456,31 @@ def _map_docker_status(status: str) -> str:
     return SERVICE_STATUS_UNKNOWN
 
 
+def _as_root(args: list[str]) -> list[str]:
+    """The command as root: directly when the API runs as root, otherwise through
+    non-interactive sudo, which the allowlist in deploy/sudoers limits to exact commands."""
+    if os.geteuid() == 0:
+        return args
+
+    return [_command_path("sudo") or "sudo", "-n", *args]
+
+
+def _docker_status_command(service: ServiceDefinition) -> list[str]:
+    # The Docker socket belongs to root: the API user reaches it only through sudo,
+    # never through membership of the docker group.
+    return _as_root(["docker", "inspect", "--format", "{{.State.Status}}", service.container or ""])
+
+
 def _docker_status(service: ServiceDefinition, runner: CommandRunner | None = None) -> ServiceStatus:
     assert service.container
     result = _run_command(
-        ["docker", "inspect", "--format", "{{.State.Status}}", service.container],
+        _docker_status_command(service),
         timeout=STATUS_TIMEOUT_SECONDS,
         runner=runner,
     )
     checked_at = utc_now()
 
-    if result.unsupported:
+    if result.unsupported or _is_non_interactive_auth_error(result.stderr):
         return ServiceStatus(
             service_key=service.key,
             display_name=service.display_name,
@@ -547,7 +593,7 @@ def _restart_command(service: ServiceDefinition) -> list[str]:
         return [sudo, "-n", systemctl, "restart", service.unit]
 
     if service.kind == "docker" and service.container:
-        return ["docker", "restart", service.container]
+        return _as_root(["docker", "restart", service.container])
 
     return []
 
@@ -564,17 +610,20 @@ def _restart_permission_error(
     service: ServiceDefinition,
     runner: CommandRunner | None = None,
 ) -> str | None:
-    if service.kind != "systemd" or os.geteuid() == 0:
+    if service.kind not in {"systemd", "docker"} or os.geteuid() == 0:
         return None
 
+    tool = "systemctl" if service.kind == "systemd" else "docker"
+    missing_permission = (
+        SYSTEMD_RESTART_PERMISSION_MESSAGE if service.kind == "systemd" else DOCKER_PERMISSION_MESSAGE
+    )
     sudo = _command_path("sudo")
-    systemctl = _command_path("systemctl")
 
     if runner is None and not sudo:
-        return SYSTEMD_RESTART_PERMISSION_MESSAGE
+        return missing_permission
 
-    if runner is None and not systemctl:
-        return "systemctl command is not available in this runtime."
+    if runner is None and not _command_path(tool):
+        return f"{tool} command is not available in this runtime."
 
     restart_command = _restart_command(service)
 
@@ -590,7 +639,7 @@ def _restart_permission_error(
     if permission_check.ok:
         return None
 
-    return _safe_error(permission_check) or SYSTEMD_RESTART_PERMISSION_MESSAGE
+    return _safe_error(permission_check) or missing_permission
 
 
 def _operation_to_dict(row: ServiceOperation | None) -> dict[str, Any] | None:

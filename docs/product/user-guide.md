@@ -321,7 +321,20 @@ Detection Control Plane provides:
 ADMIN approval is required for activation, disablement, configuration apply or
 rollback and service restart execution.
 
-The page has five tabs: Inventory, Changes, Review, Versions and Services.
+Open it from **Settings > Detection control**. The page has five tabs:
+Inventory, Changes, Review, Versions and Services.
+
+- **Exception from an incident.** On an incident, **Create exception** (ADMIN)
+  opens the entry editor with a draft: the same Wazuh rule on the same host,
+  matched on the alert fields. Complete the reason, narrow the fields if only
+  part of these alerts is expected, save, then apply a new Exceptions version:
+  from then on matching alerts are recorded without opening incidents.
+- **Restart after a change.** The Services tab restarts one allowlisted service
+  (worker, frontend, inference gateway, Suricata ingest, Exposure worker, Wazuh
+  manager) after a configuration change that needs it, with a reason and an
+  ADMIN confirmation. The API service user needs the sudoers allowlist in
+  `deploy/sudoers/ai-soc-service-operations`; without it the tab reports the
+  missing permission instead of restarting.
 
 - **Enforced by the worker.** The active noise-suppression and exception
   versions are applied by the worker, which reloads them at every polling

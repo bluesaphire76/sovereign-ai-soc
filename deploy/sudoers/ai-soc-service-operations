@@ -1,11 +1,23 @@
-# AI SOC governed service restart permissions.
+# AI SOC governed service operations (Detection control > Services).
 #
 # Install with:
 #   sudo install -m 0440 deploy/sudoers/ai-soc-service-operations /etc/sudoers.d/ai-soc-service-operations
 #   sudo visudo -cf /etc/sudoers.d/ai-soc-service-operations
 #
-# Keep this list narrow. The GUI/backend still enforce their own service allowlist,
-# but sudoers must not grant generic systemctl access.
+# Keep this list narrow. The GUI and the backend enforce their own service
+# allowlist (service_operations.SERVICE_REGISTRY), but sudoers must grant only
+# these exact commands: never generic systemctl or docker access, and never
+# membership of the docker group. The API itself (ai-soc-api) is not listed:
+# it cannot restart itself safely from a request.
+#
+# Replace ai-soc if the services run as another user, and the container names
+# if your Wazuh or Suricata containers are named differently.
 
-lele ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-worker, /usr/bin/systemctl restart ai-soc-worker.service
-lele ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-frontend, /usr/bin/systemctl restart ai-soc-frontend.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-worker, /usr/bin/systemctl restart ai-soc-worker.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-frontend, /usr/bin/systemctl restart ai-soc-frontend.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-inference-gateway, /usr/bin/systemctl restart ai-soc-inference-gateway.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-suricata-ingest, /usr/bin/systemctl restart ai-soc-suricata-ingest.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-exposure-worker, /usr/bin/systemctl restart ai-soc-exposure-worker.service
+
+ai-soc ALL=(root) NOPASSWD: /usr/bin/docker inspect --format {{.State.Status}} single-node-wazuh.manager-1, /usr/bin/docker restart single-node-wazuh.manager-1
+ai-soc ALL=(root) NOPASSWD: /usr/bin/docker inspect --format {{.State.Status}} ai-soc-suricata, /usr/bin/docker restart ai-soc-suricata

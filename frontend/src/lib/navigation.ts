@@ -79,13 +79,6 @@ const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     area: "primary",
     items: [
       { href: "/detection-quality", label: "Quality", match: "prefix", keywords: "synthetic tests coverage" },
-      {
-        href: "/settings/detection-control",
-        label: "Control",
-        match: "prefix",
-        roles: ALL_STANDARD_ROLES,
-        keywords: "control plane rules suppressions exceptions inventory versions restart",
-      },
     ],
   },
   {
@@ -165,6 +158,16 @@ const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     icon: "settings",
     area: "system",
     items: [
+      {
+        // Exceptions, noise suppressions and the rules that open incidents, with
+        // their inventory, review, versions and the governed service restarts.
+        href: "/settings/detection-control",
+        label: "Detection control",
+        match: "prefix",
+        roles: ALL_STANDARD_ROLES,
+        keywords:
+          "rules exceptions suppressions false positives incident policy inventory versions services restart",
+      },
       {
         href: "/admin/users",
         label: "Users",
