@@ -67,7 +67,7 @@ services:
       - ai_soc_observability
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: ai-soc-cadvisor
     restart: unless-stopped
     privileged: true
