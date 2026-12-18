@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- The observability stack runs cAdvisor v0.61.1 from
+  `ghcr.io/google/cadvisor`, where cAdvisor publishes its images since
+  v0.53.0; `gcr.io/cadvisor/cadvisor` stopped at v0.55.1. The previous
+  v0.52.1 image carried three critical vulnerabilities in its Go
+  dependencies (CVE-2024-41110 in the Docker client, CVE-2026-33186 in gRPC
+  and CVE-2025-68121 in the Go standard library) and 65 high ones; a Trivy
+  scan of v0.61.1 finds no critical and 32 high. Flags, port and
+  Prometheus job are unchanged. To update a running stack, pull the image
+  and recreate only the `cadvisor` service.
+
 ## v1.0.1 - 2026-12-13
 
 Guided incident investigation, an Assistant that answers network, exposure and
