@@ -87,7 +87,7 @@ export default function SoarActivityPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [summary, setSummary] = useState<SoarSummary | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
-  const [alerts, setAlerts] = useState<{ view: AlertView; items: SoarAlert[] } | null>(null);
+  const [alerts, setAlerts] = useState<Partial<Record<AlertView, SoarAlert[]>>>({});
   const [alertView, setAlertView] = useState<AlertView>("open");
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export default function SoarActivityPage() {
       ]);
       setSummary(summaryData);
       setProposals(proposalData.items);
-      setAlerts({ view: alertView, items: alertData.items });
+      setAlerts((current) => ({ ...current, [alertView]: alertData.items }));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -167,7 +167,7 @@ export default function SoarActivityPage() {
     }
   }
 
-  const visibleAlerts = alerts?.view === alertView ? alerts.items : null;
+  const visibleAlerts = alerts[alertView] ?? null;
   const pipeline = summary?.alert_pipeline;
 
   return (
