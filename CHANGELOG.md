@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Added
+
+- SOAR > Activity, for ADMIN and ANALYST, gathers what waits for an
+  administrator: the remediation proposals to approve or reject, and the alerts
+  about the platform itself. Only ADMIN decides, and the menu shows how many
+  items are waiting. Alertmanager, which until now discarded every alert, sends
+  them to the SOC (`POST /soar/alerts/ingest`, accepted only from the SOC host).
+  An alert stays until it is validated, also when it has ended; every validation
+  is recorded in Security Audit.
+- Alerts for free disk space on the SOC host, below 20% and below 10%, and for
+  the exporter that measures it. A full disk stops PostgreSQL, and with it the
+  whole SOC, without any message in the interface.
+- `Watchdog`, an alert that always fires and works as a heartbeat: when
+  Prometheus or Alertmanager stops, SOAR > Activity says so after 15 minutes.
+
+### Fixed
+
+- Health and `/metrics` read the whole `network_events` table to find the newest
+  event: with millions of rows one Prometheus scrape took longer than the time
+  between two scrapes, and the queries piled up. The new index
+  `idx_network_events_latest` serves them and the Network events page.
+
+### Upgrade
+
+- Run `scripts/create_soar_tables.py` and
+  `scripts/create_network_events_table.py`, which add the table `soar_alerts`
+  and the index. Building the index blocks new network events for as long as it
+  takes: seconds for a few million rows.
+- Restart Alertmanager and Prometheus to load the new configuration and rules.
+
 ### Security
 
 - The observability stack runs cAdvisor v0.61.1 from

@@ -47,6 +47,8 @@ denied by default and generate `RBAC_DENIED` audit events.
 | Read remediation catalogs/proposals/history | Yes | Yes | Yes |
 | Create/edit/submit/cancel/convert proposals | Yes | Yes | No |
 | Approve/reject remediation proposals | Yes | No | No |
+| Read SOAR activity (requests and platform alerts) | Yes | Yes | No |
+| Validate platform alerts | Yes | No | No |
 | Execute approved allowlisted internal SOAR workflow action | Yes | Yes | No |
 | Read Health, service status and Operation History | Yes | Yes | Yes |
 | Request service restart preview | Yes | Yes | No |
@@ -62,6 +64,10 @@ denied by default and generate `RBAC_DENIED` audit events.
 - `POST /auth/login`
 - `GET /health`
 - explicitly configured public report/static prefixes, where applicable
+
+`POST /soar/alerts/ingest` has no user session either, but it is not public: it
+accepts only processes on the SOC host, such as Alertmanager, and refuses
+requests forwarded by the reverse proxy.
 
 All other API routes require authentication.
 
@@ -100,6 +106,7 @@ Privileged groups include:
 - Qdrant backfill/retention apply operations;
 - Detection Control approval, apply, rollback, disable and direct rule writes;
 - remediation proposal approval/rejection;
+- platform alert validation;
 - allowlisted service restart execution.
 
 ## Additional Object-Level Rules

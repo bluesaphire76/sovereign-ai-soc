@@ -9,7 +9,8 @@ export type NavigationIcon =
   | "radar"
   | "scan-search"
   | "settings"
-  | "shield-alert";
+  | "shield-alert"
+  | "workflow";
 
 export type NavigationItem = {
   href: string;
@@ -36,7 +37,7 @@ const ALL_STANDARD_ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
 const OPERATOR_ROLES = ["ADMIN", "ANALYST"] as const;
 
 /*
- * Six primary sections plus two system sections. Pages that used to be
+ * Seven primary sections plus two system sections. Pages that used to be
  * separate menu entries are reachable as tabs inside their section
  * (see SectionTabs) and from the command palette.
  */
@@ -110,6 +111,21 @@ const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
         label: "Scans",
         match: "prefix",
         keywords: "scan nmap network discovery schedule feeds kev epss nvd",
+      },
+    ],
+  },
+  {
+    id: "soar",
+    label: "SOAR",
+    icon: "workflow",
+    area: "primary",
+    items: [
+      {
+        href: "/soar",
+        label: "Activity",
+        match: "exact",
+        roles: OPERATOR_ROLES,
+        keywords: "soar approvals approve requests alerts validate remediation response disk",
       },
     ],
   },

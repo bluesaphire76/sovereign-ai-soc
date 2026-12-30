@@ -1,8 +1,10 @@
 global:
   resolve_timeout: 5m
 
+# Every alert goes to the SOAR section of the SOC, where an administrator
+# validates it. The API takes alerts only from this host, so there is no secret.
 route:
-  receiver: ai-soc-null
+  receiver: ai-soc-soar
   group_by:
     - alertname
     - service
@@ -12,12 +14,17 @@ route:
   repeat_interval: 4h
 
   routes:
+    # Heartbeat of the alert chain: the SOC reports silence after 15 minutes.
     - matchers:
-        - severity="critical"
-      receiver: ai-soc-critical-null
-      repeat_interval: 1h
+        - alertname="Watchdog"
+      receiver: ai-soc-soar
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
 
 receivers:
-  - name: ai-soc-null
-
-  - name: ai-soc-critical-null
+  - name: ai-soc-soar
+    webhook_configs:
+      - url: http://127.0.0.1:8008/soar/alerts/ingest
+        send_resolved: true
+        max_alerts: 200

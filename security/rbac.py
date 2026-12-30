@@ -15,6 +15,8 @@ PUBLIC_AUTH_PATHS = {
     "/health",
     "/metrics",
     "/metrics/ai-inference",
+    # No user session: the route itself accepts only processes on this host.
+    "/soar/alerts/ingest",
     "/docs",
     "/docs/oauth2-redirect",
     "/openapi.json",
@@ -78,6 +80,10 @@ RBAC_RULES: list[tuple[str, str, set[str]]] = [
     ("POST", r"^/remediation/proposals/(from-ai-recommendation|from-playbook)$", OPERATOR_ROLES),
     ("POST", r"^/remediation/proposals/\d+/(submit|cancel|convert)$", OPERATOR_ROLES),
     ("POST", r"^/remediation/proposals/\d+/(approve|reject)$", {ROLE_ADMIN}),
+
+    # SOAR activity: analysts follow the queue, only ADMIN validates it.
+    ("GET", r"^/soar/(summary|alerts)$", OPERATOR_ROLES),
+    ("POST", r"^/soar/alerts/\d+/validate$", {ROLE_ADMIN}),
     ("PATCH", r"^/incidents/\d+/status$", OPERATOR_ROLES),
     ("POST", r"^/incidents/\d+/(notes|case|ai-brief)$", OPERATOR_ROLES),
 

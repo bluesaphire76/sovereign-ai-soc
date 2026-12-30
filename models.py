@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Index, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, text
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -574,6 +574,48 @@ class RemediationProposalEvent(Base):
     comment = Column(Text)
     metadata_json = Column(Text)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class SoarAlert(Base):
+    """A platform alert sent by Alertmanager, open until an administrator validates it.
+
+    Each fingerprint has at most one open row: an alert that keeps coming back
+    raises its counter instead of adding a line to the queue.
+    """
+
+    __tablename__ = "soar_alerts"
+    __table_args__ = (
+        Index(
+            "uq_soar_alerts_open_fingerprint",
+            "fingerprint",
+            unique=True,
+            postgresql_where=text("validated_at IS NULL"),
+            sqlite_where=text("validated_at IS NULL"),
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    fingerprint = Column(String, index=True, nullable=False)
+
+    alert_name = Column(String, nullable=False)
+    severity = Column(String, nullable=False)
+    service = Column(String)
+    status = Column(String, nullable=False)
+    summary = Column(Text)
+    description = Column(Text)
+
+    occurrences = Column(Integer, default=1, nullable=False)
+    first_started_at = Column(DateTime(timezone=True), nullable=False)
+    last_started_at = Column(DateTime(timezone=True), nullable=False)
+    resolved_at = Column(DateTime(timezone=True))
+
+    validated_by_user_id = Column(Integer)
+    validated_by_username = Column(String)
+    validated_at = Column(DateTime(timezone=True), index=True)
+    validation_note = Column(Text)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class InvestigationSessionRecord(Base):

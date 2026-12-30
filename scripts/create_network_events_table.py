@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS network_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_network_events_timestamp ON network_events(event_timestamp);
+-- Newest events first, as the event list and the Health page ask for them. The
+-- index above sorts empty timestamps on the other side and cannot serve them.
+CREATE INDEX IF NOT EXISTS idx_network_events_latest
+    ON network_events(event_timestamp DESC NULLS LAST, id DESC);
 CREATE INDEX IF NOT EXISTS idx_network_events_type ON network_events(event_type);
 CREATE INDEX IF NOT EXISTS idx_network_events_src_ip ON network_events(src_ip);
 CREATE INDEX IF NOT EXISTS idx_network_events_dest_ip ON network_events(dest_ip);
