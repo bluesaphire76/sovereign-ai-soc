@@ -13,7 +13,7 @@ The sidebar has seven sections plus System. Each section has tabs for its pages.
 | Cases | List, Board |
 | Detection | Quality |
 | Exposure | Overview, Assets, Findings, Scans |
-| SOAR | Activity (ADMIN and ANALYST) |
+| SOAR | Activity, Devices (ADMIN and ANALYST) |
 | Assistant | Assistant (ADMIN and ANALYST) |
 | System > Health | Platform health, Operation history, Observability |
 | System > Settings | Detection control, Users, AI providers, AI data control, Semantic memory, Security audit |
@@ -145,6 +145,7 @@ Key areas:
 - Suricata network evidence where available.
 - Endpoint DNS context where available.
 - Governed Remediation proposals, approval state and internal conversion links.
+- Network actions requested for the incident, for ADMIN and ANALYST.
 - Analyst notes and audit context. Notes and status changes record the
   signed-in user as their author.
 - Report and evidence pack exports.
@@ -429,11 +430,19 @@ formula, data sources and limits.
 SOAR > Activity gathers what waits for an administrator. Analysts can follow it;
 only ADMIN decides. For administrators the menu shows how many items are waiting.
 
-- **Approval requests.** The remediation proposals submitted from an incident or
-  a case, with the action, its target, the risk and the reason.
-  - Approving records the decision. It does not change a firewall, an endpoint
-    or a service.
+- **Approval requests.** There are two kinds:
+  - *Actions on a device*, such as blocking an address on a router. Each one shows
+    its dry run: what the device would do, found without changing anything. To
+    approve, an administrator types their password. **The network changes at
+    once**, and the action ends by itself when its time is over.
+  - *Remediation proposals* submitted from an incident or a case. Approving
+    records the decision. It does not change a firewall, an endpoint or a
+    service.
   - Rejecting needs a reason, which the analyst reads in the request.
+- **Actions on devices.** What the SOC changed on the network, when it ends, and
+  the history. "In force" means that the device itself showed it. "End now" gives
+  the traffic back before the time is over. "Close by hand" appears when a device
+  does not confirm the end: use it only after you checked on the device.
 - **Alerts.** Problems of the platform itself, sent by Prometheus and
   Alertmanager: disk space running low, a stopped worker, a growing backlog.
   - An alert stays under "To validate" until an administrator validates it, also
@@ -445,7 +454,25 @@ only ADMIN decides. For administrators the menu shows how many items are waiting
   Alertmanager has been silent for 15 minutes. Until they are back, no alert can
   reach the page.
 
-See [Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md)
+To ask for an action, use **Request an action** here, or **Response > Network
+actions** in the incident: there the addresses come from the fields of the alert,
+and the result appears in the timeline. If the dry run warns that the log line has
+another address, read the line before you decide: an attacker can make the SOC
+record a false source.
+
+SOAR > Devices lists the routers, switches and firewalls that the SOC can read.
+
+- A new device is read only. An administrator can allow actions; each action
+  still needs an approval.
+- **Find an address** asks the devices where a host is connected: its MAC address,
+  its name and its port.
+- **Skills** shows what the SOC can do on each type of device, with its limits.
+- **Protected addresses** lists what no action can touch: the SOC, its gateway and
+  DNS servers, the devices, and the addresses chosen by your administrator.
+
+See [Network devices](../operations/network-devices.md) to connect a device and to
+let an AI assistant ask for actions, and
+[Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md)
 for the alert rules and the delivery.
 
 ## AI Providers

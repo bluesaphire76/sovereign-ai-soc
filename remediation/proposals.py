@@ -21,6 +21,7 @@ from models import (
     RemediationProposalEvent,
     SecurityAuditEvent,
 )
+from soar.evidence import address_doubts, alert_addresses, read_alert
 
 from .catalog import (
     ACTION_CREATE_CASE_ACTION,
@@ -1105,9 +1106,17 @@ def _infer_action_type_from_text(text: str) -> str:
     return ACTION_GENERATE_REMEDIATION_PLAN
 
 
-def _extract_ipv4(text: str) -> str | None:
-    match = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text)
-    return match.group(0) if match else None
+def _alert_source_ip(db, incident_id: int | None) -> tuple[str | None, list[str]]:
+    """The source address in the fields of the alert, with the reasons to doubt it.
+
+    Never an address found in the text of the recommendation: the AI can repeat
+    what an attacker wrote in a log line.
+    """
+    incident = db.query(Incident).filter(Incident.id == incident_id).first() if incident_id else None
+    for address, role in alert_addresses(read_alert(incident)).items():
+        if role == "Source" and ":" not in address:
+            return address, address_doubts(incident, address)
+    return None, []
 
 
 def create_from_ai_recommendation(
@@ -1142,13 +1151,15 @@ def create_from_ai_recommendation(
         "description": description,
         "evidence_reference": _clean_text(payload.get("evidence_reference") or "AI recommendation"),
     }
+    reason = _clean_text(payload.get("reason") or "Converted from analyst-selected AI recommendation.")
 
     if action_type == ACTION_PREPARE_IP_BLOCK:
-        source_ip = _extract_ipv4(text)
+        source_ip, doubts = _alert_source_ip(db, payload.get("incident_id"))
         if not source_ip:
             action_type = ACTION_GENERATE_REMEDIATION_PLAN
         else:
             proposal_payload["source_ip"] = source_ip
+            reason = " ".join([reason, *doubts])
 
     if action_type in DETECTION_DRAFT_ACTIONS and not payload.get("payload_json"):
         action_type = ACTION_GENERATE_REMEDIATION_PLAN
@@ -1166,7 +1177,7 @@ def create_from_ai_recommendation(
         "ai_feature_key": payload.get("ai_feature_key") or "remediation_proposal_conversion",
         "ai_decision_id": payload.get("ai_decision_id"),
         "ai_data_policy_decision_id": payload.get("ai_data_policy_decision_id"),
-        "reason": _clean_text(payload.get("reason") or "Converted from analyst-selected AI recommendation."),
+        "reason": reason,
         "business_justification": payload.get("business_justification"),
         "expected_impact": payload.get("expected_impact"),
         "payload_json": {

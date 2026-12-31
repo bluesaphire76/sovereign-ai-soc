@@ -72,7 +72,9 @@ PYTHONPATH=. .venv/bin/python scripts/validate_qdrant_playbook_expansion.py
 The platform intentionally does not perform autonomous destructive response.
 Firewall, EDR, identity, ticketing and external SOAR integrations remain
 disabled/proposal-only unless a separate governed connector is implemented and
-explicitly approved.
+explicitly approved. The first one is SOAR on
+[network devices](../operations/network-devices.md): each action needs an
+administrator and ends by itself. The demo has no device and no executor.
 
 ## Recommended Demo Narrative
 

@@ -158,6 +158,17 @@ SERVICE_REGISTRY: dict[str, ServiceDefinition] = {
         post_restart_check="Exposure scans should accept new requests after restart.",
         command_family="systemd",
     ),
+    "ai_soc_soar_executor": ServiceDefinition(
+        key="ai_soc_soar_executor",
+        display_name="AI SOC SOAR executor",
+        kind="systemd",
+        unit="ai-soc-soar-executor",
+        risk_level="medium",
+        description="Reads the network devices and does the actions approved in SOAR.",
+        impact="Actions in force stay in force; new ones and those that end wait for the restart.",
+        post_restart_check="The warning about the executor should disappear from SOAR > Devices.",
+        command_family="systemd",
+    ),
     "ai_soc_frontend": ServiceDefinition(
         key="ai_soc_frontend",
         display_name="AI SOC Frontend",

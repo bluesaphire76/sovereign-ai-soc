@@ -58,7 +58,8 @@ These are candidate directions, not implemented commitments:
 - Case collaboration enhancements.
 - Scheduled report generation.
 - Production adapters for provider types beyond OpenAI-compatible endpoints.
-- Governed real ticketing, EDR, firewall or SOAR connectors.
+- Governed real ticketing, EDR or external SOAR connectors, and skills for more
+  network devices, such as Cisco IOS XE.
 - Published container images and fuller deployment orchestration.
 - Stronger cost/token accounting and provider usage reporting.
 - Additional automated documentation and API schema generation.

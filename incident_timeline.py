@@ -45,6 +45,7 @@ TIMELINE_CATEGORIES = (
     "NOISE_SUPPRESSION_MATCH",
     "EXCEPTION_MATCH",
     "SERVICE_OPERATION",
+    "NETWORK_ACTION",
     "REPORT_EXPORTED",
     "UNKNOWN",
 )
@@ -725,6 +726,8 @@ def _audit_category(row: IncidentAudit) -> str:
         return "AI_ANALYSIS"
     if event_type == "NOTE_ADDED":
         return "ANALYST_NOTE"
+    if event_type == "NETWORK_ACTION":
+        return "NETWORK_ACTION"
 
     return "UNKNOWN"
 
@@ -747,7 +750,7 @@ def _audit_item(incident: Incident, row: IncidentAudit) -> dict[str, Any]:
         entity_refs=_base_incident_entities(incident),
         evidence_refs=[{"type": "incident_audit", "id": row.id}],
         is_key_event=(
-            category in {"AI_COMMAND_BRIEF", "AI_ANALYSIS"}
+            category in {"AI_COMMAND_BRIEF", "AI_ANALYSIS", "NETWORK_ACTION"}
             or (category == "INCIDENT_STATUS_CHANGE" and new_value in KEY_STATUSES)
         ),
         details={

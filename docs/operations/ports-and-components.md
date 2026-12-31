@@ -22,6 +22,7 @@ existing services.
 | Grafana Alloy | `127.0.0.1:12345` | Optional log collector UI/health | Forwards selected Docker/journal logs to Loki. |
 | cAdvisor | `127.0.0.1:8082` | Optional container metrics | Scraped by Prometheus. |
 | node-exporter | `127.0.0.1:9100` | Optional host metrics | Scraped by Prometheus. |
+| SOAR executor | no listener | Optional, for actions on network devices | Connects to the devices on TCP 22 or 443. MikroTik routers read `/soar/blocklist` through nginx. |
 | ntfy bridge | `127.0.0.1:8011` | Optional Alertmanager notification bridge | Requires an intentionally untracked local environment file. |
 
 Wazuh and Suricata use deployment-specific ports and integrations and are

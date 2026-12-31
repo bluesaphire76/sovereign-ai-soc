@@ -618,6 +618,118 @@ class SoarAlert(Base):
     updated_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class SoarDevice(Base):
+    """A router, switch or firewall that the SOC may read and, if enabled, act on."""
+
+    __tablename__ = "soar_devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, nullable=False)
+    skill = Column(String, nullable=False)
+    address = Column(String, unique=True, nullable=False)
+    port = Column(Integer, nullable=False)
+    username = Column(String)
+    enabled = Column(Boolean, default=True, nullable=False)
+    # Reading a device does not give the right to change it.
+    actions_enabled = Column(Boolean, default=False, nullable=False)
+
+    # The key or certificate of the device. The SOC logs in only after an
+    # administrator confirmed it, and stops if the device shows another one.
+    identity = Column(String)
+    identity_seen = Column(String)
+    identity_confirmed_by_username = Column(String)
+    identity_confirmed_at = Column(DateTime(timezone=True))
+
+    status = Column(String, default="NEW", nullable=False)
+    status_detail = Column(Text)
+    facts_json = Column(Text)
+    check_requested_at = Column(DateTime(timezone=True))
+    last_checked_at = Column(DateTime(timezone=True))
+    last_ok_at = Column(DateTime(timezone=True))
+
+    # Devices that download the block list identify themselves with a token.
+    list_token_hash = Column(String)
+    # The token of a new setup. The one before works until the device uses this.
+    new_list_token_hash = Column(String)
+    list_read_at = Column(DateTime(timezone=True))
+
+    created_by_username = Column(String)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class SoarAction(Base):
+    """One change on one device: asked for, tried without effect, approved, in force, ended."""
+
+    __tablename__ = "soar_actions"
+    __table_args__ = (
+        Index(
+            "uq_soar_actions_open_target",
+            "device_id",
+            "action",
+            "target",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+            sqlite_where=text("closed_at IS NULL"),
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    # The name stays readable after the device is deleted.
+    device_id = Column(Integer, ForeignKey("soar_devices.id", ondelete="SET NULL"), index=True)
+    device_name = Column(String, nullable=False)
+    skill = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    target = Column(String, index=True, nullable=False)
+    minutes = Column(Integer, nullable=False)
+    reason = Column(Text, nullable=False)
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="SET NULL"), index=True)
+    requested_via = Column(String, default="WEB", nullable=False)
+
+    state = Column(String, index=True, nullable=False)
+    # Something an administrator should look at while the action is open.
+    problem = Column(Text)
+    # Why it ended, or why it failed.
+    outcome = Column(Text)
+
+    # What the dry run found: {"ok", "steps", "problems", "warnings", "place"}.
+    dry_run_json = Column(Text)
+    dry_run_ok = Column(Boolean)
+    dry_run_at = Column(DateTime(timezone=True))
+
+    requested_by_user_id = Column(Integer, index=True)
+    requested_by_username = Column(String)
+    decided_by_username = Column(String)
+    decided_at = Column(DateTime(timezone=True))
+    decision_note = Column(Text)
+    approval_expires_at = Column(DateTime(timezone=True))
+    removed_by_username = Column(String)
+
+    applied_at = Column(DateTime(timezone=True))
+    expires_at = Column(DateTime(timezone=True))
+    verified_at = Column(DateTime(timezone=True))
+    next_check_at = Column(DateTime(timezone=True))
+    closed_at = Column(DateTime(timezone=True), index=True)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class SoarLookup(Base):
+    """A question to the devices: where is this address connected?"""
+
+    __tablename__ = "soar_lookups"
+
+    id = Column(Integer, primary_key=True, index=True)
+    address = Column(String, nullable=False)
+    status = Column(String, default="PENDING", index=True, nullable=False)
+    result_json = Column(Text)
+    requested_by_user_id = Column(Integer, index=True)
+    requested_by_username = Column(String)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    finished_at = Column(DateTime(timezone=True))
+
+
 class InvestigationSessionRecord(Base):
     __tablename__ = "investigation_sessions"
 

@@ -18,6 +18,7 @@ ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-frontend, /usr/bin
 ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-inference-gateway, /usr/bin/systemctl restart ai-soc-inference-gateway.service
 ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-suricata-ingest, /usr/bin/systemctl restart ai-soc-suricata-ingest.service
 ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-exposure-worker, /usr/bin/systemctl restart ai-soc-exposure-worker.service
+ai-soc ALL=(root) NOPASSWD: /usr/bin/systemctl restart ai-soc-soar-executor, /usr/bin/systemctl restart ai-soc-soar-executor.service
 
 ai-soc ALL=(root) NOPASSWD: /usr/bin/docker inspect --format {{.State.Status}} single-node-wazuh.manager-1, /usr/bin/docker restart single-node-wazuh.manager-1
 ai-soc ALL=(root) NOPASSWD: /usr/bin/docker inspect --format {{.State.Status}} ai-soc-suricata, /usr/bin/docker restart ai-soc-suricata

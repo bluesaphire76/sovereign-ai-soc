@@ -17,6 +17,8 @@ PUBLIC_AUTH_PATHS = {
     "/metrics/ai-inference",
     # No user session: the route itself accepts only processes on this host.
     "/soar/alerts/ingest",
+    # No user session: each router shows its own token, from its own address.
+    "/soar/blocklist",
     "/docs",
     "/docs/oauth2-redirect",
     "/openapi.json",
@@ -81,9 +83,21 @@ RBAC_RULES: list[tuple[str, str, set[str]]] = [
     ("POST", r"^/remediation/proposals/\d+/(submit|cancel|convert)$", OPERATOR_ROLES),
     ("POST", r"^/remediation/proposals/\d+/(approve|reject)$", {ROLE_ADMIN}),
 
-    # SOAR activity: analysts follow the queue, only ADMIN validates it.
-    ("GET", r"^/soar/(summary|alerts)$", OPERATOR_ROLES),
+    # SOAR: analysts follow the queue, read the devices and ask for actions.
+    # Only ADMIN validates alerts, manages devices and decides on actions.
+    ("GET", r"^/soar/(summary|alerts|skills|devices|actions)$", OPERATOR_ROLES),
+    ("GET", r"^/soar/skills/[a-z_]+$", OPERATOR_ROLES),
+    ("GET", r"^/soar/(actions|lookups)/\d+$", OPERATOR_ROLES),
+    ("GET", r"^/soar/incidents/\d+/addresses$", OPERATOR_ROLES),
+    ("POST", r"^/soar/(actions|lookups)$", OPERATOR_ROLES),
+    ("POST", r"^/soar/actions/\d+/dry-run$", OPERATOR_ROLES),
+    ("POST", r"^/soar/devices/\d+/check$", OPERATOR_ROLES),
     ("POST", r"^/soar/alerts/\d+/validate$", {ROLE_ADMIN}),
+    ("POST", r"^/soar/actions/\d+/(approve|reject|remove|close)$", {ROLE_ADMIN}),
+    ("POST", r"^/soar/devices$", {ROLE_ADMIN}),
+    ("PATCH", r"^/soar/devices/\d+$", {ROLE_ADMIN}),
+    ("DELETE", r"^/soar/devices/\d+$", {ROLE_ADMIN}),
+    ("POST", r"^/soar/devices/\d+/(identity|setup)$", {ROLE_ADMIN}),
     ("PATCH", r"^/incidents/\d+/status$", OPERATOR_ROLES),
     ("POST", r"^/incidents/\d+/(notes|case|ai-brief)$", OPERATOR_ROLES),
 

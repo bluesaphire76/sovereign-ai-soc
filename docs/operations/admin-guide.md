@@ -118,11 +118,23 @@ SOAR > Activity lists the proposals waiting for a decision and the platform
 alerts sent by Alertmanager. Only ADMIN validates them; every validation is
 recorded in Security Audit as `SOAR_ALERT_VALIDATED`.
 
+## Actions on Network Devices
+
+SOAR > Devices holds the routers, switches and firewalls that the SOC can read.
+Only ADMIN adds a device, confirms its key, allows actions on it, and approves or
+ends an action. An approval asks for the password again, because it changes the
+network. Set `SOAR_PROTECTED_TARGETS` before you allow the first action.
+
+[Network devices](network-devices.md) covers the installation of the executor, the
+connection of each type of device, the MCP server and what to do when something
+goes wrong.
+
 ## Service Operations
 
 Settings > Detection control > Services contains governed service status and
 restart controls for the worker, the frontend, the inference gateway, the
-Suricata ingest, the Exposure worker and the Wazuh and Suricata containers.
+Suricata ingest, the Exposure worker, the SOAR executor and the Wazuh and
+Suricata containers.
 Operation History is available under Health > Operation history.
 
 Restarts run exact commands through `sudo -n`. Install the allowlist once per

@@ -59,6 +59,7 @@ import {
   type IncidentTransition,
 } from "@/lib/incident-workflow";
 import InvestigationGraph from "../../../components/investigation-graph/InvestigationGraph";
+import IncidentNetworkActions from "../../../components/soar/IncidentNetworkActions";
 import GovernedRemediationPanel, {
   type GovernedRemediationRecommendation,
 } from "../../../components/remediation/GovernedRemediationPanel";
@@ -4042,6 +4043,8 @@ function IncidentWorkspace({
                   onChanged={onGovernedRemediationChanged}
                 />
               </EnterpriseSection>
+
+              {canOperate && <IncidentNetworkActions incidentId={incident.id} />}
 
               {canOperate && (
                 <EnterpriseSection
