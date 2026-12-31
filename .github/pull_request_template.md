@@ -27,6 +27,7 @@ Describe the change.
 - [ ] Qdrant Semantic Memory / Recommended Playbooks
 - [ ] Investigation Timeline / Graph
 - [ ] Governed Remediation
+- [ ] SOAR / network devices / MCP server
 - [ ] Service Operations / Operation History
 - [ ] Health dashboard
 - [ ] Observability / Alertmanager / Loki / Alloy
@@ -59,6 +60,7 @@ Smoke tests:
 - [ ] AI provider/data policy checked
 - [ ] Semantic Memory / Recommended Playbooks checked
 - [ ] Operation History checked
+- [ ] SOAR Activity and Devices checked
 - [ ] Report export checked
 
 ## Security Review
@@ -70,6 +72,7 @@ Smoke tests:
 - [ ] Authentication/authorization impact reviewed
 - [ ] External service/data transfer impact reviewed
 - [ ] AI/Qdrant/remediation decision boundaries preserved
+- [ ] Actions on network devices still need an administrator, an end and a check on the device
 - [ ] Documentation validators passed
 - [ ] Not security relevant
 

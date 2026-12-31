@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="760" viewBox="0 0 1240 760" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="850" viewBox="0 0 1240 850" role="img" aria-labelledby="title desc">
   <title id="title">AI capabilities flow</title>
-  <desc id="desc">Deterministic evidence and Qdrant semantic memory flow through AI data control and provider policy into incident analysis, command brief, recommended playbooks, guarded remediation suggestions, case analysis, detection quality guidance, report enrichment and human approval.</desc>
+  <desc id="desc">Deterministic evidence and Qdrant semantic memory flow through AI data control and the local AI gateway into incident analysis, command brief, recommended playbooks, guarded remediation suggestions, case analysis, detection quality guidance, report enrichment and human approval. An optional AI assistant outside the SOC can ask, through the MCP server, for an action on a network device: it also needs human approval.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L0,6 L9,3 z" fill="#a78bfa"/>
@@ -24,7 +24,7 @@
       .guard { stroke: #f59e0b; stroke-width: 1.35; fill: none; marker-end: url(#actionArrow); }
     </style>
   </defs>
-  <rect class="bg" width="1240" height="760"/>
+  <rect class="bg" width="1240" height="850"/>
   <text class="title" x="48" y="54">AI Capabilities Flow</text>
   <text class="subtitle" x="48" y="80">AI assists analysis and remediation only through policy, evidence boundaries and analyst approval.</text>
 
@@ -39,8 +39,8 @@
   <text class="label" x="365" y="287">AI Data Control</text>
   <text class="small" x="365" y="308">Redaction and policy</text>
   <rect class="ai" x="510" y="260" width="170" height="62"/>
-  <text class="label" x="595" y="287">AI Provider</text>
-  <text class="small" x="595" y="308">Local or governed route</text>
+  <text class="label" x="595" y="287">AI Gateway</text>
+  <text class="small" x="595" y="308">Local runtime, one queue</text>
 
   <rect class="ai" x="280" y="118" width="170" height="62"/>
   <text class="label" x="365" y="145">Incident AI Analysis</text>
@@ -70,7 +70,7 @@
   <text class="small" x="595" y="478">Owner, SLA, closure</text>
   <rect class="action" x="740" y="430" width="170" height="62"/>
   <text class="label" x="825" y="457">Report Enrichment</text>
-  <text class="small" x="825" y="478">Evidence and executive</text>
+  <text class="small" x="825" y="478">Stored AI analysis</text>
   <rect class="action" x="970" y="430" width="170" height="62"/>
   <text class="label" x="1055" y="457">Executive Insights</text>
   <text class="small" x="1055" y="478">Management summary</text>
@@ -92,6 +92,13 @@
   <text class="label" x="1055" y="587">Human Approval</text>
   <text class="small" x="1055" y="608">Validate, decide, act</text>
 
+  <rect class="node" x="280" y="745" width="170" height="62"/>
+  <text class="label" x="365" y="772">AI Assistant (MCP)</text>
+  <text class="small" x="365" y="793">Optional, outside the SOC</text>
+  <rect class="guardrail" x="510" y="745" width="170" height="62"/>
+  <text class="label" x="595" y="772">Network Action</text>
+  <text class="small" x="595" y="793">Fixed list, dry run</text>
+
   <path class="guard" d="M220 291 H280"/>
   <path class="guard" d="M220 401 H250 V291 H280"/>
   <path class="edge" d="M450 291 H510"/>
@@ -103,10 +110,9 @@
   <path class="edge" d="M910 227 H970"/>
   <path class="edge" d="M1055 258 V285 H1165 V591 H1140"/>
 
-  <path class="edge2" d="M680 291 H710 V461 H740"/>
   <path class="edge2" d="M680 291 H710 V591 H740"/>
-  <path class="edge2" d="M680 291 H710 V681 H680"/>
-  <path class="edge2" d="M595 322 V430"/>
+  <path class="edge" d="M595 322 V376 H365 V430"/>
+  <path class="edge" d="M595 322 V376 H265 V575 H280"/>
   <path class="edge2" d="M450 461 H510"/>
   <path class="edge2" d="M680 461 H740"/>
   <path class="edge2" d="M910 461 H970"/>
@@ -118,4 +124,6 @@
   <path class="edge2" d="M910 591 H970"/>
   <path class="edge2" d="M220 401 H250 V681 H510"/>
   <path class="edge2" d="M680 681 H930 V591 H970"/>
+  <path class="guard" d="M450 776 H510"/>
+  <path class="guard" d="M680 776 H1055 V622"/>
 </svg>

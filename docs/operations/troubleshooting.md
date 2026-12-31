@@ -102,18 +102,22 @@ apply operations.
   include backend and frontend dependencies. It builds images but does not
   start containers.
 
-## Ollama, llama.cpp and local AI issues
+## Inference gateway, llama.cpp and local AI issues
 
-- Check whether Ollama is reachable at the configured URL, commonly
-  `http://127.0.0.1:11434`.
-- A reachable runtime still needs the configured model to be installed.
+- All AI text comes from the inference gateway. Check it first:
+  `sudo systemctl status ai-soc-inference-gateway --no-pager`, then the AI
+  components in Health. The commands are in
+  [AI Inference Gateway](ai-inference-gateway.md).
+- With `AI_INFERENCE_BACKEND=llama_cpp_router`, confirm `LLAMA_CPP_ENABLED`,
+  `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_BASE_URL`, the health of the router and the
+  `ai-soc-standard` alias.
+- With `AI_INFERENCE_BACKEND=remote_openai`, confirm that the GPU server answers
+  and that `/v1/models` lists the configured model.
+- The gateway does not use Ollama. The Docker demo starts Ollama but has no
+  gateway, so there the AI features show deterministic text or say that the AI is
+  not available.
 - Model selection and download are manual operator actions. CI, the installer,
   and packaging validation do not download models.
-- llama.cpp is optional and disabled by default. If enabled, confirm
-  `LLAMA_CPP_ENABLED`, `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_BASE_URL`, router
-  health and the configured `fast`, `standard` and `quality` model names.
-- If `LLAMA_CPP_AUTO_PROFILE_SWITCH` is enabled, check the profile switch lock
-  and whether the router can unload/load the requested local model.
 - CPU inference is supported and may be noticeably slower. A GPU improves
   performance but is not required for the basic local demo.
 - Deterministic workflows and fallback output remain available when local AI is
@@ -121,23 +125,17 @@ apply operations.
 
 ## External AI provider and AI Data Control issues
 
-- External providers are disabled by default. A configured API key alone does
-  not enable a request.
-- Check, in order:
-  1. `AI_EXTERNAL_PROVIDERS_ENABLED`;
-  2. provider enabled/configured state;
-  3. provider feature allowlist;
-  4. provider redaction mode;
-  5. AI Data Control feature mode, provider allowlist and role allowlist;
-  6. any required confirmation.
-- Use the AI Data Control evaluation/redaction preview before changing policy.
+- An external provider is never used, even if it is enabled and every policy allows
+  it: all AI text comes from the inference gateway, which uses only the runtime
+  behind it.
 - Provider test is ADMIN-only and requires explicit confirmation. It sends a
-  harmless connectivity prompt, not incident data.
-- `ProviderNotAllowedByPolicy`, `ExternalProvidersGloballyDisabled`,
-  `ProviderDisabled`, `ProviderNotConfigured` and blocking redaction modes are
-  safe denials, not transport failures.
-- Review Health and Security Audit for safe provider metadata. Do not print or
-  paste the API key.
+  harmless connectivity prompt, not incident data, to the runtime behind the
+  gateway. For any other provider it answers `GatewayFixedProviderPolicy`.
+- If an AI feature is refused with `FeatureDisabled`, its mode in AI Data Control is
+  **AI off**.
+- The evaluation and redaction previews of AI Data Control show what a policy would
+  do. They send nothing.
+- Do not print or paste API keys.
 
 ## PostgreSQL and Qdrant issues
 
@@ -211,8 +209,9 @@ Lifecycle changes use dry-run mode unless `--apply` is provided:
 The scripts do not invoke `sudo`. Apply mode may require privileges configured
 for the local systemd units. If the API or frontend is inactive, inspect the
 unit status and logs using the normal administrative process for your host.
-These commands do not manage PostgreSQL, Qdrant, Ollama, Wazuh, Suricata, or
-the observability stack.
+They act together on the inference gateway, the API, the worker and the frontend.
+They do not manage PostgreSQL, Qdrant, Ollama, Wazuh, Suricata, or the observability
+stack.
 
 ## Service Operations and Operation History issues
 
@@ -232,6 +231,23 @@ the observability stack.
   Suricata running on another machine, is reported as `not_found`.
 - Operation History may contain failed/denied previews by design. Use the safe
   message/error and pre/post state; command output is truncated and redacted.
+
+## SOAR, network device and MCP issues
+
+- **"The SOAR executor is not running":** check
+  `sudo systemctl status ai-soc-soar-executor` and
+  `sudo journalctl -u ai-soc-soar-executor -n 50`. Approvals are refused until it
+  runs again, and a switch port that the SOC turned off stays off.
+- **SOAR > Activity says that alerts no longer arrive:** Prometheus or
+  Alertmanager stopped, or Alertmanager cannot reach the API. Check
+  `http://127.0.0.1:9090/-/ready` and `http://127.0.0.1:9093/-/ready`.
+- **Every action on a device is refused:** SOAR > Devices > Protected addresses
+  shows a value of `SOAR_PROTECTED_TARGETS` that is not an address. Correct it and
+  restart `ai-soc-api` and `ai-soc-soar-executor`.
+- **A device shows "Key changed", refuses the login or does not download the block
+  list:** see the table in [Network devices](network-devices.md#when-something-goes-wrong).
+- **An AI assistant does not see the tools of the SOC:** see
+  [MCP server](mcp-server.md#when-the-mcp-server-does-not-work).
 
 ## Observability after a manual start
 

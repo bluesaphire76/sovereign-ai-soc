@@ -22,7 +22,8 @@ installer. Database schema initialization, the first admin account and demo
 data remain explicit operator steps.
 
 In short, it includes the API, frontend, PostgreSQL, Qdrant, and Ollama. It
-does not include Wazuh, Suricata, Grafana, Prometheus, Loki, or Alertmanager.
+does not include Wazuh, Suricata, Grafana, Prometheus, Loki, or Alertmanager,
+and it has no AI inference gateway: see [AI in the demo](#ai-in-the-demo).
 
 The Ubuntu guided installer also validates this packaging foundation and
 detects the separate observability configuration:
@@ -37,13 +38,18 @@ Alloy, and the optional ntfy bridge remain a separate stack. The installer
 validates them where safe but starts no containers. It also does not start
 Wazuh or Suricata.
 
-## Why Ollama is included
+## AI in the demo
 
-Local AI is a core product capability rather than an optional visual add-on.
-AI-assisted triage, incident analysis, the command brief, recommended actions
-and analyst decision support require a model runtime. Including Ollama keeps
-that execution local and preserves the product's data-sovereignty and
-local-first design.
+All AI text of the platform comes from the
+[AI inference gateway](ai-inference-gateway.md), a service in front of a llama.cpp
+router or of a GPU server. The demo Compose file does not include it. In the demo
+the AI features therefore show deterministic text or say that the AI is not
+available. To see AI text, install the platform on a host with the gateway.
+
+The demo starts Ollama from the time when it was the default runtime. Today it is
+only one of the providers listed in AI Providers: downloading a model does not turn
+on the AI text. Health looks for Ollama on `127.0.0.1`, while in the demo it runs in
+a container of its own: an error in its row does not matter.
 
 The Compose file persists downloaded models in `ollama_demo_models`. It never
 downloads a model automatically.
@@ -51,7 +57,8 @@ downloads a model automatically.
 ## Intentionally excluded
 
 The demo Compose file does not include Wazuh, Suricata, Grafana, Prometheus,
-Loki, Alertmanager, production Nginx or Cloudflare integration. These
+Loki, Alertmanager, the AI inference gateway, the exposure worker, the SOAR
+executor, production Nginx or Cloudflare integration. These
 components are valuable in a fuller deployment, but they add privileged,
 host-network, telemetry and operational concerns that would obscure this
 small, safe packaging baseline.
@@ -59,6 +66,10 @@ small, safe packaging baseline.
 The ingest worker is also omitted because its normal workflow requires Wazuh
 and persistent database schema. It can be packaged later with the telemetry
 stack and explicit lifecycle controls.
+
+SOAR > Activity and SOAR > Devices open in the demo, but without the executor no
+action on a network device can be approved. Without Prometheus and Alertmanager no
+platform alert arrives.
 
 ## Configuration
 
@@ -91,13 +102,11 @@ The demo uses the real application settings:
 - `AI_OLLAMA_BASE_URL=http://ollama:11434`;
 - `AI_SOC_LLM_FAST`, `AI_SOC_LLM_STANDARD` and `AI_SOC_LLM_QUALITY`.
 
-All demo profiles default to `qwen3.5:4b` so a basic evaluation needs only one
-local model. Operators can select different profile models in their untracked
-demo environment file.
+All demo profiles name `qwen3.5:4b`. These values describe the Ollama provider in
+AI Providers; the inference gateway does not read them.
 
-External AI providers are not configured by the committed demo profile.
-OpenRouter or another OpenAI-compatible provider must remain an explicit local
-operator choice with provider allowlists, API key handling and AI Data Control.
+External AI providers are not configured by the committed demo profile, and no AI
+feature uses them.
 
 Qdrant is included, but useful semantic features still require a populated
 collection. Run knowledge/playbook indexing explicitly after the application
@@ -152,6 +161,8 @@ The build option creates only local API and frontend images. It does not run
 containers, pull Ollama models, push images or prune Docker state.
 
 ## Explicit model setup
+
+This step is optional and does not turn on the AI text.
 
 Models are not downloaded by Compose, CI or the packaging validator. After an
 operator has started the demo stack, pull the selected model explicitly:

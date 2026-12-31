@@ -1,7 +1,7 @@
 # Sovereign AI SOC
 
 ![Release](https://img.shields.io/badge/latest%20tag-v1.0.1-2563eb)
-![main](https://img.shields.io/badge/main-v1.0.1%20release-0891b2)
+![main](https://img.shields.io/badge/main-v1.0.1%20%2B%20SOAR%20%26%20MCP-0891b2)
 [![Dependency Graph](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph)
 [![CodeQL](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql)
 [![Public CI](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml)
@@ -12,7 +12,9 @@
 ![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C)
 ![Wazuh](https://img.shields.io/badge/Wazuh-endpoint%20monitoring-2563eb)
 ![Suricata](https://img.shields.io/badge/Suricata-network%20IDS-b91c1c)
-![Local AI](https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20llama.cpp-0f766e)
+![Local AI](https://img.shields.io/badge/Local%20AI-llama.cpp%20%7C%20GPU%20server-0f766e)
+![SOAR](https://img.shields.io/badge/SOAR-MikroTik%20%7C%20Cisco%20%7C%20FortiGate-7c3aed)
+![MCP](https://img.shields.io/badge/MCP-server-2563eb)
 ![Human-in-the-loop](https://img.shields.io/badge/Human--in--the--loop-by%20design-7c3aed)
 ![Grafana](https://img.shields.io/badge/Grafana-Observability-F46800)
 ![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C)
@@ -23,7 +25,8 @@
 Sovereign AI SOC is a local-first, human-governed security operations platform
 combining Wazuh, Suricata, correlation-first detection, governed AI providers,
 Qdrant Semantic Memory, investigation intelligence, Detection Control,
-remediation governance, case workflow, reporting and observability.
+remediation governance, approved actions on network devices, case workflow,
+reporting and observability.
 
 It is built for teams that want AI-assisted SOC workflows without making
 external AI providers mandatory. Active generation goes through a single-owner
@@ -38,12 +41,27 @@ See the [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md), the
 [release-readiness record](docs/validation/v1.0.1-release-readiness.md) and the
 [GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.1).
 
+`main` already has more, not in a release yet:
+
+- **SOAR on network devices.** Block an address or isolate a switch port on MikroTik,
+  Cisco and FortiGate. An administrator approves each action, and each one ends by
+  itself.
+- **An MCP server.** An AI assistant such as Claude Code reads the SOC and asks for
+  actions. It cannot approve them.
+- **SOAR > Activity.** One page for what waits for an administrator, including the
+  alerts about the platform itself.
+
+See [SOAR and MCP](#soar-and-mcp) and "Unreleased" in the [changelog](CHANGELOG.md),
+which has the upgrade steps.
+
 ## For First-Time Visitors
 
 - Want to understand the product? Start with [Product Overview](docs/product/product-overview.md).
 - Want to evaluate it safely? Start with [Evaluation Guide](docs/product/evaluation-guide.md).
 - Want to run it locally? Start with [External User Quickstart](docs/product/external-user-quickstart.md).
 - Want to see the architecture? Start with [Architecture](docs/architecture/architecture.md).
+- Want to act on routers and switches? Start with [Network Devices](docs/operations/network-devices.md).
+- Want to connect an AI assistant? Start with [MCP Server](docs/operations/mcp-server.md).
 - Want to evaluate v1.0.1? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
   and the [upgrade notes](docs/operations/v1.0.1-upgrade.md).
 
@@ -52,6 +70,7 @@ See the [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md), the
 The screenshots below show the v1.0.1 interface, captured from a live
 deployment. Host names, addresses and domain names are replaced with example
 values. The dark theme is the default; a light theme can be switched on at any time.
+The SOAR images are newer: they show `main` with sample data.
 
 Sovereign AI SOC is a local-first, human-in-the-loop security operations platform that combines detection, AI-assisted investigation, case workflow, governance and observability.
 
@@ -163,6 +182,45 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
       <strong>Grafana Observability</strong>
       <br>
       Historical metrics for the AI SOC platform, infrastructure and runtime components.
+    </td>
+  </tr>
+</table>
+
+---
+
+### SOAR on Network Devices (on `main`)
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/31-soar-activity.png" alt="SOAR activity">
+      <br>
+      <strong>SOAR Activity</strong>
+      <br>
+      What waits for an administrator, with the dry run of each action, and what is in force on the network. One request comes from an AI assistant.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/32-soar-approval.png" alt="Approval of an action">
+      <br>
+      <strong>Approval with a Password</strong>
+      <br>
+      What changes, for how long, how it ends and what the dry run found on the device, before the administrator types their password.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/34-soar-request-from-incident.png" alt="Request an action from an incident">
+      <br>
+      <strong>Request from an Incident</strong>
+      <br>
+      An analyst asks for a block. The SOC offers the addresses in the fields of the alert, not those in the text of a log or of the AI.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/33-soar-devices.png" alt="SOAR devices">
+      <br>
+      <strong>Devices and Skills</strong>
+      <br>
+      Routers, switches and firewalls, the port where a host is connected, and what the SOC may do on each type of device.
     </td>
   </tr>
 </table>
@@ -282,7 +340,7 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
 
 ## Additional Product Views
 
-Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory, the command palette, network top talkers and extended observability views.
+Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/screenshots), including technical evidence, control plane inventory, the command palette, network top talkers, the platform alerts and extended observability views.
 
 ## How the Platform Works
 
@@ -297,8 +355,13 @@ Additional screenshots are available in [`docs/assets/screenshots`](docs/assets/
    network, exposure and platform questions from computed facts.
 7. Analysts investigate through timelines, graphs, cases and Recommended Playbooks,
    guided on each incident from triage to closure.
-8. Detection and remediation changes pass through lifecycle, approval and audit controls.
-9. Health, Operation History, metrics, alerts and selected logs provide operational confidence.
+8. An analyst, or an AI assistant through the MCP server, asks to block an address or
+   isolate a port. After a dry run and the approval of an administrator, the SOAR
+   executor acts on the device, checks the result there and ends the action on time.
+9. Detection and remediation changes pass through lifecycle, approval and audit controls.
+10. Health, Operation History, metrics and selected logs provide operational confidence.
+    Alerts about the platform itself wait in SOAR > Activity until an administrator
+    validates them.
 
 ## Why Sovereign AI SOC
 
@@ -307,12 +370,13 @@ SOC teams need faster interpretation, clearer evidence handling and better decis
 Sovereign AI SOC demonstrates a local-first approach:
 
 - Security telemetry and semantic memory can stay in the local environment.
-- AI generation runs through the local llama.cpp standard profile owned by the
-  inference gateway.
-- External providers require explicit enablement, allowlisting, redaction and
-  AI Data Control approval.
+- AI generation runs through the inference gateway, on the local llama.cpp standard
+  profile or on a GPU server inside your network.
+- The gateway never calls an external AI provider: their settings and policies exist,
+  but are not in use.
 - Deterministic ingestion, suppression and correlation decide what becomes an incident.
 - Analysts remain in control of escalation, response, case closure and reporting.
+- Containment on the network starts only after an administrator approves it.
 - Reports and evidence packs are generated locally for audit and executive communication.
 
 ## Key Capabilities
@@ -326,25 +390,28 @@ Sovereign AI SOC demonstrates a local-first approach:
 | Incident creation | Correlation-first logic before incident creation, with observed-only and suppressed paths |
 | Incident workflow | Investigation guide from triage to closure, status changes with a recorded reason and author, lifecycle, Advanced Timeline, Investigation Graph, Similar Incidents, Recommended Playbooks and evidence context |
 | Case workflow | Ownership, SLA posture, closure readiness, linked incidents, persisted AI jobs, semantic closure context, graph and Kanban |
-| AI providers | Single-owner local llama.cpp standard-profile generation over a Unix socket; other provider configurations are inactive in gateway mode |
+| AI providers | Single-owner inference gateway over a Unix socket, in front of the local llama.cpp standard profile or of a GPU server on your network; other provider configurations are inactive in gateway mode |
 | AI Assistant | Global, Incident and Case Assistant scopes with closed typed analytics, SQL authority, V3.2 semantic grounding and fail-closed publication; network, exposure and platform answers computed first and narrated only from the computed facts |
 | AI Data Control | Per-feature role/provider policy, deterministic redaction, previews and audit-safe decision history |
 | Semantic memory | Qdrant knowledge base, historical incidents, Detection Control and approved/final Case Closure memory |
 | Remediation workflow | LLM-backed intelligence, persistent proposals, approvals, dry-run, rollback readiness, replay and safe internal conversions |
+| SOAR on network devices (on `main`) | Block an address on a MikroTik router, quarantine it on a FortiGate, isolate a port on a Cisco SG300, SG350 or CBS switch; dry run, approval with a password, automatic end, protected addresses, result read back from the device |
+| MCP server (on `main`) | Ten tools for an AI assistant such as Claude Code: nine read incidents, devices, alerts and requests, one asks for an action that an administrator must approve |
 | Exposure management | Asset inventory from scans, agents and Suricata; findings from the Wazuh vulnerability detector, NVD version matching and 33 configuration checks; risk from KEV, EPSS and CVSS; standard, full TCP, configuration audit and UDP scan profiles |
 | Detection engineering | Detection Quality plus Detection Control inventory, lifecycle, validation, versioning, rollback, exceptions (also drafted from an incident) and noise operations |
 | Executive workflow | Executive dashboard, executive insights, decision brief and concise management reporting |
 | Reporting | Incident reports, case reports, evidence packs, executive PDFs and professional export naming |
 | Governance | Backend-default-deny RBAC, Security Audit, last-enabled-ADMIN protection, user management, semantic-memory boundaries and Operation History |
-| Observability | Expanded Health, Prometheus/Grafana metrics, Alertmanager/optional ntfy notifications and Loki/Grafana Alloy selected-log troubleshooting |
+| Observability | Expanded Health, Prometheus/Grafana metrics, Alertmanager alerts validated in SOAR > Activity, optional ntfy notifications and Loki/Grafana Alloy selected-log troubleshooting |
 
 ## AI Capabilities
 
 AI is used across the workflow, not only for triage.
 
 Active generative features use the local-only Unix socket
-`/run/ai-soc/inference-gateway.sock`. The gateway owns llama.cpp readiness,
-enforces `ai-soc-standard`, and serializes work by analyst-aware priority.
+`/run/ai-soc/inference-gateway.sock`. The gateway checks that the model is ready,
+uses one fixed model (`ai-soc-standard` with llama.cpp) and serializes work by
+analyst-aware priority.
 The Contextual Assistant supports Global, Incident and Case scopes through the
 shared `/assistant/query` architecture. Operational facts remain SQL-authoritative,
 analytical results retain typed derivation provenance, and Qdrant remains
@@ -371,7 +438,7 @@ and [V3.2 Hybrid Semantic Grounding](docs/architecture/v1.1-ai-assistant-v3-2-se
 - SOAR activity page where administrators approve requests and validate platform alerts, such as disk space running low.
 - Actions on network devices (MikroTik, Cisco Small Business, FortiGate prepared but off): block an address or isolate a port for a limited time, after a dry run and the approval of an administrator with their password.
 - MCP server that lets an AI assistant read the SOC and ask for such an action, never approve or apply one.
-- Executive insights and report enrichment for management-ready summaries.
+- The stored AI analysis in incident and case reports, in the evidence pack and in the executive PDF.
 - Network, exposure and platform answers in the global Assistant: computed first, then written by the model from the computed facts only, and published only when every value in the text comes from them.
 - Runtime observability, timeout handling, deterministic fallback and visible LLM profile/model metadata when the local model is unavailable or routed by task.
 - External-provider policy, deterministic redaction and audit-safe data-control decisions.
@@ -384,6 +451,39 @@ administrator approves one by one; EDR, identity, ticketing and external SOAR
 connectors remain disabled/proposal-only.
 
 See [AI Capabilities](docs/product/ai-capabilities.md) for the full model.
+
+## SOAR and MCP
+
+On `main` after v1.0.1. Both parts are optional and stay off until you set them up.
+
+![SOAR on network devices](docs/assets/architecture/soar-network-actions.svg)
+
+1. **Ask.** An analyst asks from an incident or from SOAR > Activity. An AI assistant
+   can ask too, through the MCP server. The request names an action of a fixed list,
+   an address, a duration and a reason. Nobody writes a command.
+2. **Try.** The SOAR executor asks the device what would happen, without changing
+   anything. Protected addresses, such as the SOC and its gateway, are refused at
+   every step.
+3. **Approve.** An administrator reads the dry run and types their password.
+4. **Act.** The executor, the only service with the credentials of the devices, starts
+   the action and reads it back from the device. Only then the page says "In force".
+   A MikroTik router downloads its block list by itself, so the SOC never gets the
+   right to change its configuration.
+5. **End.** Every action has an end. An administrator can end it earlier.
+
+| Device | Action | Longest | Tested on |
+|---|---|---|---|
+| MikroTik, RouterOS 7.18 or later | Block an address | 24 hours | Virtual routers, RouterOS 7.18 and 7.25 |
+| Cisco SG300, SG350, CBS | Isolate the port of a host | 4 hours | Simulated device only |
+| FortiGate (off by default) | Quarantine an address | 24 hours | Simulated device only |
+
+What an AI assistant reads through the MCP server goes to the provider of its model:
+with a cloud model, incidents and addresses leave your network.
+
+Read more: [Network Devices](docs/operations/network-devices.md),
+[MCP Server](docs/operations/mcp-server.md) and
+[SOAR on Network Devices](docs/architecture/soar-network-actions.md) (architecture,
+trust boundaries and limits).
 
 ## Detection Sources
 
@@ -420,8 +520,12 @@ The core runtime is local:
 - PostgreSQL operational datastore.
 - Qdrant local semantic memory.
 - Wazuh and Suricata signal sources.
-- Local AI runtime through the llama.cpp router and fixed standard GGUF alias.
-- Optional governed OpenAI-compatible providers such as OpenRouter.
+- Local AI runtime through the inference gateway, in front of the llama.cpp router or
+  of a GPU server on your network.
+- Optional SOAR executor, which connects only to the network devices you add.
+- Optional MCP server, started by an AI assistant over SSH, without a network port.
+- Optional governed OpenAI-compatible providers such as OpenRouter, inactive in
+  gateway mode.
 - Prometheus, Grafana, Alertmanager, Loki and Grafana Alloy.
 - Local report and evidence pack generation.
 - Nginx and systemd deployment for production-style demo environments.
@@ -451,11 +555,12 @@ A concise product demo can follow this path:
 6. Inspect Correlation Visualization to show why deterministic policy created the incident.
 7. Review endpoint DNS context or Suricata evidence where available.
 8. Create/review a Governed Remediation proposal and its approval boundary.
-9. Open Detection Control to show lifecycle, versions, exceptions/noise and semantic context.
-10. Create or open a case and review SLA, graph, playbooks and closure context.
-11. Open AI Providers, AI Data Control and Semantic Memory.
-12. Open Health, Operation History and Grafana observability.
-13. Generate reports and close with Security Audit/RBAC.
+9. Open SOAR > Activity to show what waits for an administrator and the platform alerts.
+10. Open Detection Control to show lifecycle, versions, exceptions/noise and semantic context.
+11. Create or open a case and review SLA, graph, playbooks and closure context.
+12. Open AI Providers, AI Data Control and Semantic Memory.
+13. Open Health, Operation History and Grafana observability.
+14. Generate reports and close with Security Audit/RBAC.
 
 See [Demo Guide](docs/product/demo-guide.md) for presenter talking points.
 
@@ -498,9 +603,9 @@ After the repository-local preparation succeeds, use one reviewed demo path:
 
 This prepares a local lab workflow, not a production deployment. Wazuh and
 Suricata are optional for synthetic demo data and required only when evaluating
-their real telemetry. The llama.cpp gateway is the active local AI path and
-requires an operator-managed local model for the complete AI-assisted
-experience. A GPU is not required.
+their real telemetry. The inference gateway is the active local AI path and
+requires an operator-managed llama.cpp model, or a GPU server on your network, for
+the complete AI-assisted experience. A GPU is not required.
 
 See [INSTALL.md](INSTALL.md), [Evaluation Guide](docs/product/evaluation-guide.md)
 and [Demo Guide](docs/product/demo-guide.md) for the complete workflow.
@@ -516,11 +621,12 @@ validation artifact with `./ai-soc demo-validate --write-report`.
 
 `demo-status` is read-only. `demo-up`, `demo-down` and `demo-restart`
 default to a dry run and modify service state only when `--apply` is passed.
-They manage only the local `ai-soc-api` and `ai-soc-frontend` application
-services, not Wazuh, Suricata, PostgreSQL, Qdrant, Grafana, Prometheus,
-Alertmanager, Loki, Ollama, llama.cpp or Docker Compose. If systemd
-permissions are required, the lifecycle helper fails safely and prints the
-manual commands.
+They act together on the four application services of the host
+(`ai-soc-inference-gateway`, `ai-soc-api`, `ai-soc-worker` and `ai-soc-frontend`),
+and `--apply` needs all four units. They do not touch Wazuh, Suricata, PostgreSQL,
+Qdrant, Grafana, Prometheus, Alertmanager, Loki, Ollama, llama.cpp or Docker
+Compose. If systemd permissions are required, the lifecycle helper fails safely
+and prints the manual commands.
 
 Before publishing or sharing a release, run the read-only release checker:
 
@@ -538,7 +644,9 @@ state. `--write-report` stores ignored local Markdown and JSON artifacts under
 `reports/validation/`; `--strict` turns every warning into a blocking result.
 
 The controlled Docker demo foundation includes the API, frontend, PostgreSQL,
-Qdrant and Ollama without claiming a full production deployment:
+Qdrant and Ollama without claiming a full production deployment. It has no
+inference gateway, so the AI features show deterministic text or say that the AI is
+not available:
 
 ```bash
 ./ai-soc package-validate
@@ -611,6 +719,8 @@ production restart. Upgrading from v1.0.0 also needs the updated sudoers
 allowlist for service restarts, one new exposure column and restarts of the API
 and the workers; follow the [upgrade procedure](docs/operations/v1.0.1-upgrade.md).
 From v0.9.0, apply the [v1.0.0 upgrade](docs/operations/v1.0.0-upgrade.md) first.
+From v1.0.1 to `main`, follow "Upgrade" under Unreleased in the
+[changelog](CHANGELOG.md): new Python packages, new tables and one new index.
 
 ## Public CI Validation
 
@@ -658,6 +768,9 @@ python3 scripts/validate_public_ci_baseline.py
 - [Service Operations and Operation History](docs/operations/v0.7-service-operations-history.md)
 - [Exposure Management](docs/operations/exposure-management.md)
 - [Network Devices](docs/operations/network-devices.md)
+- [MCP Server](docs/operations/mcp-server.md)
+- [SOAR on Network Devices: Architecture](docs/architecture/soar-network-actions.md)
+- [AI Inference Gateway](docs/operations/ai-inference-gateway.md)
 - [v1.0.1 Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
 - [v1.0.1 Upgrade](docs/operations/v1.0.1-upgrade.md)
 - [v1.0.1 Release Readiness](docs/validation/v1.0.1-release-readiness.md)
@@ -713,6 +826,7 @@ Existing release and validation notes:
 | v0.9.0 | Released | Product-wide UX Harmonization, responsive/accessibility regression and last-enabled-ADMIN protection |
 | v1.0.0 | Released | Redesigned interface and severity palette, exposure management (inventory, scans, KEV/EPSS/CVSS risk, reports), enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
 | v1.0.1 | Released | Guided incident investigation with reasoned status changes, Assistant answers on network, exposure and platform, DNS telemetry from Suricata and top talkers, exposure scan profiles and configuration checks, Detection control in Settings with exceptions from incidents, Suricata ingest and service restart fixes |
+| Next | On `main` | SOAR on network devices with dry run, approval and automatic end, SOAR > Activity with validated platform alerts, MCP server for AI assistants |
 
 See [Roadmap](docs/product/roadmap.md).
 

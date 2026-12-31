@@ -1,7 +1,7 @@
 flowchart LR
   evidence["Deterministic Evidence / Context"] --> data_control["AI Data Control"]
   semantic["Qdrant Advisory Semantic Memory"] --> data_control
-  data_control --> provider["Policy-selected AI Provider"]
+  data_control --> provider["AI Inference Gateway / local runtime, one queue"]
   provider --> incident_ai["Incident AI Analysis"]
   incident_ai --> command_brief["Local AI Command Brief"]
   command_brief --> risk["Risk Rationale"]
@@ -11,6 +11,7 @@ flowchart LR
 
   provider --> case_ai["Case AI Analysis"]
   provider --> detection_quality["Detection Quality Assistance"]
+  provider --> playbooks
   evidence --> correlation["Deterministic Correlation Explanation"]
   semantic --> playbooks["Recommended Playbooks"]
 
@@ -18,10 +19,13 @@ flowchart LR
   detection_quality --> remediation["AI Remediation Suggestion"]
   correlation --> reviewer["Incident Reasoning"]
 
-  risk --> reports["Report Enrichment"]
+  risk --> reports["Report Enrichment / stored AI analysis"]
   evidence_summary --> reports
   case_workflow --> reports
   reports --> executive["Executive Insights"]
+
+  external_assistant["AI Assistant through MCP / optional, outside the SOC"] --> network_action["Network Action Request / fixed list, dry run"]
+  network_action --> human
 
   how_to --> human["Human Approval / Analyst Control"]
   remediation --> human

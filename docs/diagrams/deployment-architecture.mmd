@@ -6,24 +6,32 @@ flowchart LR
   api --> postgres["PostgreSQL"]
   api --> qdrant["Qdrant Semantic Memory"]
   api --> ai_policy["AI Provider + Data Control"]
-  ai_policy --> local_ai["Local AI Runtime"]
-  local_ai --> ollama["Ollama"]
-  local_ai --> llama_cpp["llama.cpp router / GGUF"]
-  ai_policy -. "optional governed route" .-> external_ai["OpenRouter / OpenAI-compatible"]
+  ai_policy --> ai_gateway["ai-soc-inference-gateway"]
+  ai_gateway --> llama_cpp["llama.cpp router / GGUF"]
+  ai_gateway --> gpu_server["OpenAI-compatible GPU server on the local network"]
+  ai_policy -. "inactive in gateway mode" .-> external_ai["Ollama / OpenRouter / OpenAI-compatible"]
   api --> reports["Local Report Storage"]
 
-  wazuh["Wazuh Manager / Indexer"] --> wazuh_ingest["Wazuh Ingest / API Worker"]
+  wazuh["Wazuh Manager / Indexer"] --> wazuh_ingest["ai-soc-worker / Wazuh ingest"]
   wazuh_ingest --> postgres
   suricata_logs["Suricata eve.json"] --> suricata_worker["ai-soc-suricata-ingest"]
   suricata_worker --> postgres
 
   dns_collector["ai-soc-dns-collector"] --> wazuh
+  exposure_worker["ai-soc-exposure-worker / optional"] --> postgres
+
+  ai_assistant["AI assistant / optional"] -. "stdio, over SSH" .-> mcp_server["MCP server / ./ai-soc mcp, no port"]
+  mcp_server --> api
+  postgres <--> soar_executor["ai-soc-soar-executor / optional"]
+  soar_executor -->|"SSH 22 or HTTPS 443"| network_devices["Network devices"]
+  network_devices -->|"a MikroTik router downloads its block list"| nginx
 
   api --> health["Health / Worker / Provider / Qdrant Metrics"]
   frontend --> health
 
   api --> operations["Service Operations / Operation History"]
   prometheus["Prometheus"] --> alertmanager["Alertmanager / optional ntfy"]
+  alertmanager -->|"alerts to validate in SOAR > Activity"| api
   alloy["Grafana Alloy"] --> loki["Loki"]
   prometheus --> grafana["Grafana via HTTPS/internal path"]
   loki --> grafana

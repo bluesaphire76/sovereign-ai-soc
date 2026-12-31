@@ -31,9 +31,9 @@
     read-only access and download the block list by themselves.
   - Tested on virtual RouterOS 7.18 and 7.25. The Cisco and FortiGate skills were
     tried only against simulated devices, and the FortiGate one is off by default.
-- MCP server (`./ai-soc mcp`): an AI assistant can read incidents, devices and
-  alerts, and ask for an action on a device. It cannot approve, apply or remove
-  one, and it refuses the account of an administrator.
+- MCP server (`./ai-soc mcp`, `docs/operations/mcp-server.md`): an AI assistant can
+  read incidents, devices and alerts, and ask for an action on a device. It cannot
+  approve, apply or remove one, and it refuses the account of an administrator.
 
 ### Fixed
 
@@ -48,6 +48,23 @@
   Wazuh record a false source: when the log line has an address that the fields of
   the alert do not explain, the proposal says so, and so does the dry run of an
   action.
+
+### Documentation
+
+- New guides: MCP server (`docs/operations/mcp-server.md`) and the architecture of
+  SOAR on network devices (`docs/architecture/soar-network-actions.md`), with a
+  diagram, five screenshots with sample data and the steps to add a type of device.
+- The README, the architecture diagrams and the product, operations and security
+  guides describe SOAR, the MCP server and the inference gateway as they are on
+  `main`.
+- Corrected: the Docker demo has no inference gateway, so its AI features show
+  deterministic text or say that the AI is not available, also after an Ollama model
+  is downloaded.
+- Corrected: Prometheus, and the API and the frontend started by the committed
+  systemd units, answer on every address of the host. `ports-and-components.md` says
+  how to close them.
+- Corrected: no external AI provider receives data, whatever its settings say; the
+  demo lifecycle commands act on four services, not two.
 
 ### Upgrade
 

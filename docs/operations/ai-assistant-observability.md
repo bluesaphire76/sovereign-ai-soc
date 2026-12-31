@@ -48,7 +48,8 @@ The dashboard reports:
 - semantic proof execution status, latency, obligations and decision reasons;
 - grounding rejection and structural fail-closed events;
 - analytical context, stage, semantic-index and degradation telemetry;
-- GPU, llama.cpp router and standard-model readiness;
+- GPU and gateway readiness. The two panels about the llama.cpp router and its loaded
+  models stay at zero or empty, because the gateway does not report them;
 - sanitized operational API and gateway warnings/errors from Loki.
 
 Metric labels contain only closed operational values such as task, status,

@@ -2,8 +2,13 @@
 
 Sovereign AI SOC uses a local-first architecture with a Next.js frontend,
 modular FastAPI backend, PostgreSQL operational datastore, Qdrant semantic
-memory, Wazuh and Suricata signal sources, local AI runtime paths through
-Ollama and optional llama.cpp, and optional governed external AI providers.
+memory, Wazuh and Suricata signal sources, and one AI inference gateway in front
+of a local llama.cpp runtime or a GPU server on the operator's own network.
+Separate services scan the network (exposure worker) and act on network devices
+after an approval (SOAR executor).
+
+SOAR on network devices, the MCP server and the queue of platform alerts are on
+`main` after v1.0.1. They are not part of a release yet.
 
 ## System Overview
 
@@ -23,11 +28,13 @@ Editable Mermaid source: [high-level-architecture.mmd](../diagrams/high-level-ar
 | Suricata | Network IDS source normalized into network events. |
 | DNS telemetry | DNS context normalized into `dns_events`, from the endpoint DNS collector and from the DNS questions seen by the Suricata sensors. |
 | Exposure management | Asset inventory, governed nmap scans run by a dedicated worker, Wazuh vulnerability import, local NVD/KEV/EPSS feeds, configuration checks and risk. |
-| AI provider layer | Ollama by default; optional local llama.cpp profiles; optional OpenAI-compatible providers such as OpenRouter under explicit data-control policy. |
+| AI inference gateway | The only process that generates text, one request at a time. Behind it runs llama.cpp or an OpenAI-compatible GPU server on the local network. Ollama and external providers such as OpenRouter can be configured, but the gateway does not use them. |
+| SOAR on network devices | Requests, dry runs, approvals and history of the actions on routers, switches and firewalls. A separate service, the SOAR executor, holds the credentials and is the only one that talks to the devices. |
+| MCP server | Optional. Lets an AI assistant outside the SOC read incidents and devices and ask for an action, never approve one. |
 | Nginx | TLS reverse proxy and security headers for production-style demo deployments. |
 | Detection Control | Governed rules, exceptions, suppression, lifecycle, versioning and rollback. |
 | Remediation governance | Proposal lifecycle, internal connectors, approvals, dry-run, rollback and audit views. |
-| Observability stack | Prometheus, Grafana, Alertmanager, Loki, Grafana Alloy, cAdvisor, node-exporter and optional ntfy delivery. |
+| Observability stack | Prometheus, Grafana, Alertmanager, Loki, Grafana Alloy, cAdvisor, node-exporter. Alertmanager sends its alerts to SOAR > Activity and, optionally, to ntfy. |
 | systemd/Docker operations | Runtime management with allowlisted service status/restart controls and Operation History. |
 
 ## Data Flow
@@ -40,14 +47,20 @@ Editable Mermaid source: [high-level-architecture.mmd](../diagrams/high-level-ar
 6. Correlation-first policy decides whether an incident should be created.
 7. Incidents can become cases with ownership, SLA and closure workflow.
 8. Qdrant retrieves advisory playbooks and historical context.
-9. The AI provider/data-control layer selects an allowed provider and redacts
-   context before any external request.
+9. AI Data Control decides which data a request may contain, and the inference
+   gateway generates the text on the local runtime.
 10. Analysts use timelines, graphs, Recommended Playbooks and governed
     remediation proposals.
-11. Detection changes flow through validation, approval, versioning and audit.
-12. Reports and evidence packs are generated from stored operational context.
+11. An analyst, or an AI assistant through the MCP server, asks for an action on a
+    network device. The SOAR executor tries it without changes, an administrator
+    approves it, and it ends by itself.
+12. Detection changes flow through validation, approval, versioning and audit.
+13. Alertmanager delivers the alerts about the platform itself, and an
+    administrator validates them.
+14. Reports and evidence packs are generated from stored operational context.
 
-See [Ingestion and Correlation Pipeline](ingestion-correlation-pipeline.md).
+See [Ingestion and Correlation Pipeline](ingestion-correlation-pipeline.md) and
+[SOAR on Network Devices](soar-network-actions.md).
 
 ## Storage Model
 
@@ -60,7 +73,11 @@ The platform separates operational concepts:
 - `network_events`: Suricata-derived IDS visibility.
 - `dns_events`: contextual DNS telemetry.
 - detection lifecycle/configuration tables: governed rules and version history.
+- exposure tables: assets, services, scans, findings and vulnerability feeds.
 - remediation proposal/event tables: proposal state and conversion audit.
+- `soar_devices`, `soar_actions`, `soar_lookups`: network devices, actions on them
+  with their dry run and decision, and searches for an address.
+- `soar_alerts`: alerts about the platform itself, open until validated.
 - service operation tables: status checks, previews, restart attempts and outcomes.
 - audit/user tables: RBAC and governance.
 
@@ -80,17 +97,37 @@ The governed AI layer supports:
 - Recommended Playbooks, actions and HOW TO EXECUTE guidance.
 - Case analysis.
 - Detection Quality remediation suggestions.
-- Executive insight and report enrichment.
+- The stored AI analysis in reports, evidence packs and the executive PDF.
 
-Provider selection is server-side. Ollama remains the default local provider.
-llama.cpp is an optional local provider path with router/profile metadata.
-External providers are disabled by default and must pass AI Data Control before
-receiving metadata or redacted context.
+Every generation goes through `ai-soc-inference-gateway`, which runs one request
+at a time on a local Unix socket. `AI_INFERENCE_BACKEND` chooses what is behind it:
+
+- `llama_cpp_router` (default): the llama.cpp router on the SOC host;
+- `remote_openai`: an OpenAI-compatible GPU server on the operator's own network.
+
+Without the gateway, the features show deterministic text or say that the AI is not
+available.
+Ollama and external providers stay configurable, but the gateway does not select
+them. External providers are disabled by default and governed by AI Data Control.
 
 AI and semantic memory do not decide access control, mutate lifecycle state by
 themselves or execute arbitrary response actions. See
-[AI Capabilities](../product/ai-capabilities.md) and
+[AI Capabilities](../product/ai-capabilities.md),
+[AI Execution Gateway](v0.8-ai-execution-gateway.md) and
 [llama.cpp Runtime](v0.7.1-llama-cpp-runtime.md).
+
+An AI assistant outside the SOC is a different case. It uses its own model and
+reads the SOC through the MCP server, so AI Data Control does not apply: what it
+reads goes to the provider of its model. See [MCP Server](../operations/mcp-server.md).
+
+## Actions on Network Devices
+
+![SOAR on network devices](../assets/architecture/soar-network-actions.svg)
+
+The API receives requests and decisions but has no credentials of the devices. The
+SOAR executor has them, but accepts no connection: it works on what it finds in
+PostgreSQL and applies the rules again before it acts. Components, states, trust
+boundaries and limits are in [SOAR on Network Devices](soar-network-actions.md).
 
 ## API Composition Boundary
 
@@ -115,15 +152,20 @@ The repository includes deployment artifacts for:
 - Next.js frontend service.
 - Suricata EVE ingest worker, which also writes Suricata DNS questions to DNS telemetry.
 - DNS collector worker.
-- Exposure worker (the only unit with raw-socket permissions, for nmap).
+- Exposure worker (with raw-socket permissions, for nmap).
+- SOAR executor (a user of its own, the only one with the credentials of the
+  network devices).
 - PostgreSQL lab runtime.
 - Qdrant local vector knowledge base.
-- Ollama default local runtime.
-- Optional llama.cpp local router/GGUF runtime.
-- Optional governed external AI endpoints.
+- AI inference gateway, in front of a llama.cpp router or a GPU server on the local
+  network.
+- Ollama, in the Docker demo.
 - Prometheus/Grafana/Alertmanager observability.
 - Loki/Grafana Alloy logging.
 - Qdrant backfill and retention timers.
+
+The MCP server is not a service: the AI assistant starts it when it needs it.
+
 Operational consoles such as Grafana, Qdrant and llama.cpp native/router UIs
 should be reached through trusted internal or HTTPS-first paths when exposed
 beyond local diagnostics.
@@ -143,6 +185,8 @@ Human operators control:
 - Detection Control approval, apply and rollback.
 - Semantic memory backfill/retention apply operations.
 - Remediation proposal approval and conversion.
+- Approval, with a password, of every action on a network device.
+- Validation of the alerts about the platform itself.
 - Operational response actions.
 - Report review and distribution.
 

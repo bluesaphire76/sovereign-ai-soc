@@ -266,16 +266,16 @@ Expected: `5/5 grounded model responses` and profile-switch total `0`.
 
 ### E. Semantic Memory Degraded
 
-For the demo Compose deployment:
+Stop the Qdrant container of your host during the test (`docker ps` shows its name):
 
 ```bash
-docker compose -f deploy/demo/docker-compose.demo.yml stop qdrant
+docker stop <qdrant-container>
 curl --silent --show-error \
   -H "Authorization: Bearer ${TOKEN}" \
   -H "Content-Type: application/json" \
   -d "{\"message\":\"Explain the recorded risk.\",\"scope\":\"incident\",\"incident_id\":${INCIDENT_ID},\"requested_mode\":\"standard\",\"include_semantic_memory\":true}" \
   "${API_BASE}/assistant/query" | tee /tmp/assistant-e.json | python3 -m json.tool
-docker compose -f deploy/demo/docker-compose.demo.yml start qdrant
+docker start <qdrant-container>
 ```
 
 Expected: an authoritative model response still succeeds; semantic status is
