@@ -4,6 +4,7 @@ The frontend is the Next.js 16 analyst console for Sovereign AI SOC.
 
 ## Product Routes
 
+- `/login`
 - `/` dashboard and operational trends
 - `/incidents` and `/incidents/[id]`
 - `/cases`, `/cases/[id]` and `/cases/kanban`
@@ -11,6 +12,9 @@ The frontend is the Next.js 16 analyst console for Sovereign AI SOC.
 - `/detection-quality`
 - `/network-events`
 - `/dns-telemetry`
+- `/exposure`, `/exposure/assets`, `/exposure/findings` and `/exposure/scans`
+- `/soar` and `/soar/devices` (ADMIN and ANALYST)
+- `/assistant` (ADMIN and ANALYST)
 - `/health`
 - `/settings/detection-control`
 - `/settings/ai-providers`
@@ -22,6 +26,8 @@ The frontend is the Next.js 16 analyst console for Sovereign AI SOC.
 
 Incident and case detail include Advanced Timeline/Investigation Graph,
 Qdrant-backed Recommended Playbooks and Governed Remediation where applicable.
+Incident detail also has Response > Network actions, to ask for an action on a
+network device.
 
 ## Requirements
 
@@ -78,7 +84,8 @@ The production-style systemd service is named `ai-soc-frontend`.
 The frontend hides or disables actions by role, but backend RBAC is the
 security boundary.
 
-- ADMIN: privileged settings, approvals, apply/rollback and user administration.
+- ADMIN: privileged settings, approvals (with the password again for an action on a
+  network device), apply/rollback and user administration.
 - ANALYST: investigation, AI generation, previews, validation and proposal work.
 - VIEWER: read-only permitted views.
 

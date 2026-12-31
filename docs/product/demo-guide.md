@@ -18,9 +18,11 @@ local AI as the default and every operational decision human-controlled.
 
 - Demo data or live lab telemetry is available.
 - Wazuh and Suricata sources are configured if those screens are part of the demo.
-- Ollama/local AI runtime is reachable for the strongest default demo.
-- If an external provider is demonstrated, use a non-sensitive synthetic
-  scenario and verify AI Data Control first.
+- The AI inference gateway and its model runtime are reachable for the strongest
+  demo. The Docker demo has no gateway: its AI text is deterministic, or the page
+  says that the AI is not available.
+- External AI providers cannot be demonstrated: the gateway does not use them. You
+  can show their settings and the previews of AI Data Control.
 - Health page is clean enough for presentation.
 - Browser is using the dark enterprise UI with a desktop-sized viewport.
 - No secrets, tokens or private operational data are visible.
@@ -81,15 +83,16 @@ After seeding, `./ai-soc demo-validate` checks runtime, synthetic records and
 report readiness without modifying the database. Add `--write-report` only
 when a local validation artifact under `reports/validation/` is useful.
 The lifecycle status command is read-only, while up, down and restart use
-dry-run mode unless `--apply` is explicitly provided. These commands control
-only the API and frontend application services; use `--include-worker` only
-when that optional unit is installed and intended for the demo.
+dry-run mode unless `--apply` is explicitly provided. These commands act together
+on the inference gateway, the API, the worker and the frontend, and `--apply` needs
+the units of all four.
 Use `demo-up --apply` or `demo-down --apply` only after reviewing the dry-run
 plan. Seeded demo records remain synthetic and must never be presented as real
 security evidence.
 
-Ollama and a configured local model provide the strongest AI-assisted demo
-experience. Without them, deterministic workflows and fallback behavior remain
+The [AI inference gateway](../operations/ai-inference-gateway.md) with a local model
+provides the strongest AI-assisted demo
+experience. Without it, deterministic workflows and fallback behavior remain
 available but AI analysis will be degraded. If any readiness command fails,
 follow the [Troubleshooting Guide](../operations/troubleshooting.md).
 
@@ -135,26 +138,28 @@ Before presenting, also confirm that the latest [Public CI workflow](https://git
    emphasizing non-causal DNS wording.
 10. **Governed Remediation**: create or review a proposal and explain why
     external/high-risk actions remain proposal-only.
-11. **Detection Control Plane**: show inventory, lifecycle, versioning,
+11. **SOAR**: show what waits for an administrator and the platform alerts in
+    SOAR > Activity, then the skills and the protected addresses in SOAR > Devices.
+12. **Detection Control Plane**: show inventory, lifecycle, versioning,
     exceptions/noise operations and semantic context.
-12. **Cases**: show ownership, SLA, closure readiness, graph and semantic closure context.
-13. **AI Providers / AI Data Control / Semantic Memory**: show governance
+13. **Cases**: show ownership, SLA, closure readiness, graph and semantic closure context.
+14. **AI Providers / AI Data Control / Semantic Memory**: show governance
     state, not secret values.
-14. **Health and Operation History**: show provider, Qdrant, worker, ingest,
+15. **Health and Operation History**: show provider, Qdrant, worker, ingest,
     Alertmanager and governed operations visibility.
-15. **Grafana Observability**: show metrics, Wazuh backlog alerts, Loki logs and
+16. **Grafana Observability**: show metrics, Wazuh backlog alerts, Loki logs and
     Qdrant dashboards when the optional stack is running.
-16. **Reports, Security Audit and Users**: close with local exports, RBAC and accountability.
+17. **Reports, Security Audit and Users**: close with local exports, RBAC and accountability.
 
 ## Talking Points
 
 ### Local-first and Governed AI
 
-- AI analysis runs through local Ollama by default, with optional local
-  llama.cpp profiles when configured.
+- AI analysis runs through one local inference gateway, in front of llama.cpp or of
+  a GPU server on your own network.
 - Sensitive security data does not require a mandatory external AI provider.
-- External providers are disabled by default and require provider allowlists,
-  data policy, redaction and role authorization.
+- No external AI provider receives data: the gateway does not use the registered
+  ones.
 - AI outputs are structured for review and fallback behavior keeps workflows resilient.
 
 ### Semantic Memory
@@ -170,6 +175,26 @@ Before presenting, also confirm that the latest [Public CI workflow](https://git
 - AI recommends and explains.
 - Analysts validate and act.
 - Incident status, case closure and operational response remain human-controlled.
+
+### SOAR on Network Devices
+
+A lab device, or a virtual MikroTik router, is needed to show a real block. Never
+use a production device for a demo: an approval changes the network at once.
+
+1. **Before:** set `SOAR_PROTECTED_TARGETS`, add the lab device in SOAR > Devices,
+   confirm its key and allow actions on it. The steps are in
+   [Network devices](../operations/network-devices.md).
+2. **Ask:** in an incident, open Response > Network actions, choose the source
+   address and a short duration, and write the reason.
+3. **Look before you approve:** the dry run shows what the device would do. Ask for a
+   protected address too, to show the refusal.
+4. **Approve** in SOAR > Activity with the password of an administrator. "In force"
+   appears when the device itself shows the block.
+5. **End now**, then show the timeline of the incident and Security Audit.
+
+Points to make: the AI asks and explains, code checks, a person decides, and every
+action ends by itself. An assistant connected through the
+[MCP server](../operations/mcp-server.md) follows the same path.
 
 ### Wazuh and Suricata
 

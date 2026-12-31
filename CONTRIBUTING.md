@@ -135,13 +135,28 @@ Do not commit:
 If a contribution touches authentication, authorization, reporting, evidence export, or external integrations, explicitly describe the security impact in the pull request.
 
 Changes to AI providers, AI Data Control, semantic memory, Detection Control,
-remediation or Service Operations must document:
+remediation, SOAR on network devices, the MCP server or Service Operations must
+document:
 
 - role and approval behavior;
 - data leaving the local environment, if any;
 - redaction/audit behavior;
 - deterministic fallback and failure mode;
 - actions that remain explicitly unsupported.
+
+### Network Devices and MCP
+
+- A type of device is a *skill*: a file of instructions, a driver and a fixed list of
+  actions with limits that the code enforces. Start from
+  [Add a Type of Device](docs/architecture/soar-network-actions.md#add-a-type-of-device).
+- Every action needs a dry run, an end and a check read back from the device. No
+  action may accept free text that reaches the device.
+- Only the executor talks to the devices. The API, the workers and the MCP server
+  never do.
+- The MCP server may read and ask. Do not add a tool that approves, applies or ends
+  an action.
+- Say in the documentation what was tested on a real device, on a virtual one or only
+  on a simulation.
 
 ---
 
@@ -182,6 +197,7 @@ Update documentation when changing:
 - Security behavior
 - Release scope
 - Runtime providers or model routing
+- Skills for network devices or MCP tools
 - AI Data Control, semantic memory, Qdrant, diagrams or public product claims
 
 Architecture, provider, security-boundary or release-scope changes should also

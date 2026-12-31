@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1110" viewBox="0 0 1600 1110" role="img" aria-labelledby="title desc">
   <title id="title">Sovereign AI SOC high-level architecture</title>
-  <desc id="desc">High-level local-first SOC architecture showing analyst console, modular FastAPI, PostgreSQL, Qdrant semantic memory, AI provider data control, Ollama, llama.cpp, Wazuh, Suricata, DNS telemetry, correlation, incidents, cases, investigation graph, governed remediation and observability.</desc>
+  <desc id="desc">High-level local-first SOC architecture showing analyst console, modular FastAPI, PostgreSQL, Qdrant semantic memory, AI data control, the AI inference gateway with llama.cpp or a GPU server on the local network, Wazuh, Suricata, DNS telemetry, exposure scans, correlation, incidents, cases, investigation graph, governed remediation, observability, and SOAR actions on network devices approved by an administrator.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L0,6 L9,3 z" fill="#22d3ee"/>
@@ -29,7 +29,7 @@
       .optionalEdge { stroke: #64748b; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; marker-end: url(#storeArrow); opacity: 0.9; }
     </style>
   </defs>
-  <rect class="bg" width="1600" height="980"/>
+  <rect class="bg" width="1600" height="1110"/>
   <text class="title" x="48" y="54">Sovereign AI SOC - High-level Architecture</text>
   <text class="subtitle" x="48" y="80">Local-first detection, semantic memory, governed AI assistance and human-controlled remediation.</text>
 
@@ -57,11 +57,11 @@
   <text class="label" x="855" y="215">AI Data Control</text>
   <text class="small" x="855" y="235">Provider policy</text>
   <rect class="ai" x="960" y="190" width="150" height="58"/>
-  <text class="label" x="1035" y="215">Ollama + llama.cpp</text>
-  <text class="small" x="1035" y="235">Local AI runtimes</text>
+  <text class="label" x="1035" y="215">AI Gateway</text>
+  <text class="small" x="1035" y="235">llama.cpp or GPU server</text>
   <rect class="external" x="1140" y="190" width="150" height="58"/>
   <text class="label" x="1215" y="215">External AI</text>
-  <text class="small" x="1215" y="235">OpenRouter optional</text>
+  <text class="small" x="1215" y="235">Inactive in gateway mode</text>
   <rect class="report" x="1320" y="90" width="180" height="58"/>
   <text class="label" x="1410" y="115">Health / History</text>
   <text class="small" x="1410" y="135">Runtime visibility</text>
@@ -76,7 +76,6 @@
   <path class="edge" d="M700 174 H738 V219 H780"/>
   <path class="storeEdge" d="M700 174 H720 V70 H1035 V90"/>
   <path class="policyEdge" d="M930 219 H960"/>
-  <path class="optionalEdge" d="M1110 219 H1140"/>
   <path class="edge" d="M700 174 H720 V70 H1410 V90"/>
   <path class="edge" d="M700 174 H720 V280 H1410 V248"/>
 
@@ -162,11 +161,21 @@
   <text class="small" x="1310" y="675">History</text>
   <rect class="report" x="1410" y="630" width="140" height="58"/>
   <text class="label" x="1480" y="655">Alerting</text>
-  <text class="small" x="1480" y="675">Alertmanager</text>
+  <text class="small" x="1480" y="675">Alertmanager, SOAR</text>
+
+  <rect class="source" x="50" y="780" width="140" height="58"/>
+  <text class="label" x="120" y="805">Your Networks</text>
+  <text class="small" x="120" y="825">Hosts and services</text>
+  <rect class="node" x="390" y="780" width="140" height="58"/>
+  <text class="label" x="460" y="805">Exposure Worker</text>
+  <text class="small" x="460" y="825">Scans, KEV, EPSS, NVD</text>
+  <rect class="store" x="560" y="780" width="140" height="58"/>
+  <text class="label" x="630" y="805">Exposure</text>
+  <text class="small" x="630" y="825">Assets and findings</text>
 
   <rect class="store" x="730" y="820" width="300" height="64"/>
   <text class="label" x="880" y="847">PostgreSQL</text>
-  <text class="small" x="880" y="869">Events, alerts, incidents, cases, detection and operation state</text>
+  <text class="small" x="880" y="869">Events, incidents, cases, detection, exposure, SOAR state</text>
   <rect class="store" x="1080" y="820" width="220" height="64"/>
   <text class="label" x="1190" y="847">Qdrant Knowledge</text>
   <text class="small" x="1190" y="869">Advisory memory and playbooks</text>
@@ -197,4 +206,41 @@
   <path class="storeEdge" d="M970 688 V820"/>
   <path class="storeEdge" d="M970 538 V565 H1575 V852 H1300"/>
   <path class="storeEdge" d="M1190 820 V760 H1575 V60 H1035 V90"/>
+  <path class="edge" d="M190 809 H390"/>
+  <path class="edge" d="M530 809 H560"/>
+  <path class="storeEdge" d="M630 838 V868 H730"/>
+
+  <text class="section" x="54" y="975">SOAR: ACTIONS ON NETWORK DEVICES</text>
+  <rect class="external" x="50" y="1000" width="160" height="58"/>
+  <text class="label" x="130" y="1025">AI Assistant</text>
+  <text class="small" x="130" y="1045">Optional, outside the SOC</text>
+  <rect class="workflow" x="240" y="1000" width="160" height="58"/>
+  <text class="label" x="320" y="1025">MCP Server</text>
+  <text class="small" x="320" y="1045">Reads and asks</text>
+  <rect class="workflow" x="430" y="1000" width="160" height="58"/>
+  <text class="label" x="510" y="1025">SOAR Request</text>
+  <text class="small" x="510" y="1045">From an analyst or an AI</text>
+  <rect class="node" x="620" y="1000" width="160" height="58"/>
+  <text class="label" x="700" y="1025">Dry Run</text>
+  <text class="small" x="700" y="1045">Reads the device only</text>
+  <rect class="guardrail" x="810" y="1000" width="160" height="58"/>
+  <text class="label" x="890" y="1025">Admin Approval</text>
+  <text class="small" x="890" y="1045">With the password</text>
+  <rect class="report" x="1000" y="1000" width="160" height="58"/>
+  <text class="label" x="1080" y="1025">SOAR Executor</text>
+  <text class="small" x="1080" y="1045">Own user, holds the keys</text>
+  <rect class="source" x="1190" y="1000" width="160" height="58"/>
+  <text class="label" x="1270" y="1025">Network Devices</text>
+  <text class="small" x="1270" y="1045">Router, switch, firewall</text>
+  <rect class="report" x="1380" y="1000" width="160" height="58"/>
+  <text class="label" x="1460" y="1025">Automatic End</text>
+  <text class="small" x="1460" y="1045">Read back, audited</text>
+  <path class="edge" d="M210 1029 H240"/>
+  <path class="edge" d="M400 1029 H430"/>
+  <path class="edge" d="M590 1029 H620"/>
+  <path class="edge" d="M780 1029 H810"/>
+  <path class="edge" d="M970 1029 H1000"/>
+  <path class="edge" d="M1160 1029 H1190"/>
+  <path class="edge" d="M1350 1029 H1380"/>
+  <path class="storeEdge" d="M510 1000 V950 H800 V884"/>
 </svg>

@@ -1,7 +1,8 @@
 # Current RBAC Permission Matrix
 
 The filename is retained for compatibility because RBAC was introduced in
-v0.3. The matrix below describes the current v0.7 backend policy.
+v0.3. The matrix below describes the policy in `security/rbac.py` on `main`,
+including the SOAR routes added after v1.0.1.
 
 ## Security Principle
 
@@ -25,6 +26,11 @@ denied by default and generate `RBAC_DENIED` audit events.
 | Dashboards, incidents, cases, reports and metrics | Yes | Yes | Yes |
 | Update incident/case workflow and notes | Yes | Yes | No |
 | Generate incident/case AI analysis | Yes | Yes | No |
+| Ask the Assistant | Yes | Yes | No |
+| Read network events and DNS telemetry | Yes | Yes | Yes |
+| Read exposure assets, findings, scans and reports | Yes | Yes | Yes |
+| Classify exposure assets and findings | Yes | Yes | No |
+| Start, schedule or cancel exposure scans, refresh the vulnerability feeds | Yes | No | No |
 | Run synthetic tests | Yes | Yes | No |
 | Advanced Incident Timeline | Yes | Yes | Yes |
 | Investigation Graph | Yes | Yes | Yes, with raw-event metadata redaction |
@@ -67,7 +73,11 @@ denied by default and generate `RBAC_DENIED` audit events.
 
 - `POST /auth/login`
 - `GET /health`
-- explicitly configured public report/static prefixes, where applicable
+- `GET /metrics` and `GET /metrics/ai-inference`, for Prometheus on the same host
+- `/docs`, `/redoc` and `/openapi.json`, the description of the API
+
+The nginx files in `deploy/nginx/` forward these paths too: see
+[Services open on the network](../operations/ports-and-components.md#services-open-on-the-network).
 
 `POST /soar/alerts/ingest` has no user session either, but it is not public: it
 accepts only processes on the SOC host, such as Alertmanager, and refuses
@@ -83,6 +93,7 @@ All other API routes require authentication.
 Read-oriented groups include:
 
 - incidents, cases, timelines, investigation graphs, reports and metrics;
+- network events, DNS telemetry and exposure management;
 - remediation plans, dry-runs, rollback readiness, audit trail and replay;
 - remediation catalogs and proposal history;
 - Detection Control inventory, lifecycle history and configuration versions;
@@ -95,7 +106,9 @@ Read-oriented groups include:
 
 Operator groups include:
 
+- the Assistant;
 - incident/case updates, notes and AI generation;
+- classification of exposure assets and findings;
 - synthetic tests and demo-record deletion;
 - Similar Incidents, Recommended Playbooks and semantic decision support;
 - Detection Control draft lifecycle, validation, previews and reviews;
@@ -112,6 +125,7 @@ Privileged groups include:
 - AI provider configuration/test;
 - AI Data Control policy changes;
 - Qdrant backfill/retention apply operations;
+- exposure scans, their schedules and the update of the vulnerability feeds;
 - Detection Control approval, apply, rollback, disable and direct rule writes;
 - remediation proposal approval/rejection;
 - platform alert validation;
@@ -128,6 +142,8 @@ Privileged groups include:
 - An action on a network device needs a recent dry run, the password of the
   administrator and a target that is not protected. The SOAR executor applies the
   same rules again before it acts.
+- The MCP server has no permissions of its own. It calls the API with the account of
+  an analyst and refuses the account of an ADMIN.
 - Service restart requires an allowlisted service, reason and explicit
   confirmation in addition to ADMIN role.
 - Proposal conversion may impose stricter risk/action-specific ADMIN checks.

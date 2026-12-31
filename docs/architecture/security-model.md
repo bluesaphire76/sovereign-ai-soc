@@ -6,11 +6,18 @@ defaults, backend RBAC, auditability and human-controlled operations.
 ## Local-first Data Sovereignty
 
 Core telemetry, semantic memory, AI prompts/output, reports and evidence packs
-can remain in the local environment. Ollama is the default provider.
+can remain in the local environment. Every generation goes through one inference
+gateway, in front of a llama.cpp runtime or a GPU server on your own network.
 
-External AI is optional and disabled by default. A request can leave the local
-environment only when the provider registry and AI Data Control both allow the
-feature, role, provider and data-exposure mode.
+The gateway never selects an external provider, so no request of the platform goes
+to one. Their settings and policies remain in the interface, disabled by default.
+With a GPU server the address is yours to choose: the SOC does not check that it is
+inside your network, and sends it the text without the redaction for external
+providers.
+
+The exception is an AI assistant that you connect through the optional
+[MCP server](../operations/mcp-server.md): it uses its own model, so what it reads
+goes to the provider of that model.
 
 ## RBAC
 
@@ -62,14 +69,16 @@ The repository includes Nginx security header snippets and local TLS proxy confi
 AI can summarize, recommend and explain. It does not automatically execute
 operational response.
 
-External-provider safeguards include:
+The gateway does not use external providers. If a later version does, these
+safeguards are already in the code:
 
 - global external-provider disable switch;
 - provider enablement and configuration checks;
 - per-feature allowlists;
 - AI Data Control policy modes;
 - deterministic redaction;
-- harmless confirmed provider tests;
+- provider tests with a harmless prompt, today only for the runtime behind the
+  gateway;
 - safe audit metadata without raw prompts/responses;
 - deterministic fallback.
 
@@ -118,7 +127,8 @@ with their password. The limits below are in the code, not in a prompt:
   limited time. Nobody, person or AI, can write a command.
 - Protected addresses are refused when an action is requested, when it is approved
   and when it starts. The port of a machine that also has a protected address is
-  not isolated.
+  not isolated, as far as the routers, the switch, the exposure inventory and the
+  SOC host know its addresses.
 - An approval is for the dry run that the administrator read. The dry run says when
   the log line of the incident has an address that no field of the alert has: the
   source can be forged.
@@ -131,7 +141,10 @@ with their password. The limits below are in the code, not in a prompt:
 - The MCP server works with an ANALYST account and has no tool to approve, apply or
   remove an action. Text from logs and devices is marked as untrusted data.
 
-See [Network devices](../operations/network-devices.md).
+The trust boundaries, and what they do not cover, are in
+[SOAR on Network Devices](soar-network-actions.md). To install and use it, read
+[Network devices](../operations/network-devices.md) and
+[MCP server](../operations/mcp-server.md).
 
 ## Service Operations
 
@@ -150,6 +163,8 @@ Analysts remain responsible for:
 - Distributing reports.
 - Reviewing semantic context and playbooks.
 - Approving Detection Control or remediation changes where their role permits.
+- Approving, as ADMIN and with a password, every action on a network device.
+- Validating, as ADMIN, the alerts about the platform itself.
 
 ## Contextual Telemetry Boundaries
 

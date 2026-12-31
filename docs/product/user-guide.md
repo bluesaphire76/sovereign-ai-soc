@@ -262,7 +262,7 @@ Operational database sources are marked `AUTHORITATIVE`. Qdrant semantic-memory
 sources are marked `ADVISORY`; semantic retrieval has its own bounded phase
 budget and may fail open.
 Similarity does not prove identity, cause, severity, or closure readiness. The
-V3.1 backend validates model-authored prose through closed typed claims and
+backend checks the whole text written by the model against the evidence and the
 source refs before it becomes visible. Sources distinguish operational,
 reference, advisory/playbook, analytical-relationship, and semantic-candidate
 provenance and use validated internal detail links. Sources follow the answer
@@ -363,11 +363,11 @@ Inventory, Changes, Review, Versions and Services.
   part of these alerts is expected, save, then apply a new Exceptions version:
   from then on matching alerts are recorded without opening incidents.
 - **Restart after a change.** The Services tab restarts one allowlisted service
-  (worker, frontend, inference gateway, Suricata ingest, Exposure worker, Wazuh
-  manager) after a configuration change that needs it, with a reason and an
-  ADMIN confirmation. The API service user needs the sudoers allowlist in
-  `deploy/sudoers/ai-soc-service-operations`; without it the tab reports the
-  missing permission instead of restarting.
+  (worker, frontend, inference gateway, Suricata ingest, Exposure worker, SOAR
+  executor, Wazuh manager, Suricata) after a configuration change that needs it,
+  with a reason and an ADMIN confirmation. The API service user needs the sudoers
+  allowlist in `deploy/sudoers/ai-soc-service-operations`; without it the tab
+  reports the missing permission instead of restarting.
 
 - **Enforced by the worker.** The active noise-suppression and exception
   versions are applied by the worker, which reloads them at every polling
@@ -454,11 +454,19 @@ only ADMIN decides. For administrators the menu shows how many items are waiting
   Alertmanager has been silent for 15 minutes. Until they are back, no alert can
   reach the page.
 
-To ask for an action, use **Request an action** here, or **Response > Network
-actions** in the incident: there the addresses come from the fields of the alert,
-and the result appears in the timeline. If the dry run warns that the log line has
-another address, read the line before you decide: an attacker can make the SOC
-record a false source.
+### Ask for an Action on a Device
+
+Use **Request an action** in SOAR > Activity, or **Response > Network actions** in
+the incident: there the SOC offers the addresses in the fields of the alert, and the
+result appears in the timeline. If the dry run warns that the log line has another
+address, read the line before you decide: an attacker can make the SOC record a false
+source.
+
+A request marked "through an AI assistant" was made by an AI assistant outside the
+SOC, such as Claude Code, with the account of an analyst. It follows the same steps:
+the assistant can ask, and an administrator decides.
+
+### SOAR Devices
 
 SOAR > Devices lists the routers, switches and firewalls that the SOC can read.
 
@@ -470,20 +478,25 @@ SOAR > Devices lists the routers, switches and firewalls that the SOC can read.
 - **Protected addresses** lists what no action can touch: the SOC, its gateway and
   DNS servers, the devices, and the addresses chosen by your administrator.
 
-See [Network devices](../operations/network-devices.md) to connect a device and to
-let an AI assistant ask for actions, and
-[Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md)
-for the alert rules and the delivery.
+More in:
+
+- [Network devices](../operations/network-devices.md): connect a device, and what to
+  do when something goes wrong.
+- [MCP server](../operations/mcp-server.md): let an AI assistant read the SOC and ask
+  for actions.
+- [Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md):
+  the alert rules and the delivery.
 
 ## AI Providers
 
 AI Providers shows the gateway, external-provider global state, configured
 local providers, models, allowlists, redaction mode and health.
 
-In gateway mode llama.cpp standard is the only active generation path. Other
+All AI text comes from the inference gateway, in front of the llama.cpp standard
+profile or of a GPU server on your network. Other
 provider configurations remain visible for governance but cannot be selected
-by feature callers. OpenRouter and other external configurations do not
-receive SOC data unless all provider and AI Data Control checks allow it.
+by feature callers: OpenRouter and other external providers receive no SOC data,
+whatever their settings say.
 Only ADMIN can change provider settings or run the confirmed gateway test.
 
 ## AI Data Control
@@ -532,10 +545,11 @@ Health shows platform and runtime posture:
 - API and component status.
 - Wazuh freshness.
 - Suricata/network ingest status.
-- Ollama and llama.cpp provider/profile/fallback metadata where available.
+- Inference gateway: whether it answers, whether its model is ready, the last model
+  used and the last fallback.
 - Worker and backlog metrics.
-- PostgreSQL, Qdrant and Ollama runtime context.
-- Local and external AI provider health/configuration state.
+- PostgreSQL and Qdrant, and Ollama when it is enabled.
+- Whether external AI is allowed in the settings. The gateway does not use it.
 - Optional Grafana, Prometheus and Alertmanager reachability.
 - Active users and latest-incident context.
 

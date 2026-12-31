@@ -58,8 +58,9 @@ recommended.
 The frontend requires Node.js and npm. Docker Engine and the Docker Compose
 plugin are system prerequisites for infrastructure stacks. Ollama is optional
 for deterministic fallback workflows but is not an active generation path in
-gateway mode. The active local AI path uses an operator-managed llama.cpp router,
-standard GGUF alias and inference gateway. PostgreSQL, Qdrant, Grafana,
+gateway mode. The active local AI path uses the inference gateway, in front of an
+operator-managed llama.cpp router with the standard GGUF alias or of a GPU server on
+your network. PostgreSQL, Qdrant, Grafana,
 Prometheus, Alertmanager, Loki, Grafana Alloy, Wazuh and Suricata depend on
 the selected deployment mode.
 
@@ -165,7 +166,8 @@ validation artifacts and must not be committed.
 ## Validate Docker packaging
 
 The Docker demo foundation packages the API and frontend alongside PostgreSQL,
-Qdrant and the local Ollama AI runtime:
+Qdrant and Ollama. It has no inference gateway, so the AI features show
+deterministic text or say that the AI is not available:
 
 ```bash
 ./ai-soc package-validate
@@ -193,7 +195,9 @@ Use `--profile local` instead when preparing a non-demo local configuration.
 ## Configure AI providers safely
 
 Gateway mode enables llama.cpp as the active local generation path and requires
-an operator-managed router with the `ai-soc-standard` alias. Ollama and
+an operator-managed router with the `ai-soc-standard` alias. With
+`AI_INFERENCE_BACKEND=remote_openai` the gateway uses instead a GPU server with an
+OpenAI-compatible API inside your network. Ollama and
 external providers are not fallback generation paths in this mode.
 
 Key llama.cpp settings in `.env.example` include:
@@ -207,13 +211,8 @@ LLAMA_CPP_STANDARD_MODEL=ai-soc-standard
 LLAMA_CPP_QUALITY_MODEL=ai-soc-quality
 ```
 
-OpenRouter requires local `.env` values for base URL, model and API key, plus:
-
-- global external-provider enablement;
-- provider enablement and feature allowlist;
-- a non-blocking provider redaction mode;
-- matching AI Data Control policy;
-- role authorization and any required confirmation.
+OpenRouter and other external providers have settings and policies too, but the
+gateway does not use them: they receive no data, whatever the settings say.
 
 Do not place API keys in tracked JSON files. Start from:
 
@@ -226,8 +225,9 @@ llama.cpp, see [llama.cpp Runtime](docs/architecture/v0.7.1-llama-cpp-runtime.md
 
 ## Install the inference gateway units
 
-Gateway mode uses an operator-managed llama.cpp router followed by the
-inference gateway, API, worker, and frontend. Review the complete runbook in
+Gateway mode uses an operator-managed llama.cpp router, or a GPU server on your
+network, followed by the inference gateway, API, worker, and frontend. Review the
+complete runbook in
 [AI Inference Gateway Operations](docs/operations/ai-inference-gateway.md).
 Render the parameterized units to a temporary directory first:
 
@@ -243,6 +243,20 @@ The command is a dry-run unless `--apply` is supplied. `upgrade` uses the same
 rendering path, while `uninstall` removes only the four managed unit files when
 explicitly applied. The installer never writes live `/etc`, reloads systemd,
 or starts services automatically.
+
+## Optional: act on network devices and connect an AI assistant
+
+Both are on `main` after v1.0.1 and are off until you set them up:
+
+- **SOAR on network devices.** Block an address on a MikroTik router or a FortiGate,
+  or isolate a port on a Cisco small business switch, after an administrator approves.
+  It needs the service `ai-soc-soar-executor`: follow
+  [Network Devices](docs/operations/network-devices.md).
+- **MCP server.** An AI assistant such as Claude Code reads the SOC and asks for
+  actions, but cannot approve them: follow [MCP Server](docs/operations/mcp-server.md).
+
+On a deployment made before these features, run first the steps under "Upgrade" in
+the Unreleased part of the [changelog](CHANGELOG.md).
 
 ## Initialize Qdrant semantic memory
 
@@ -329,12 +343,12 @@ Lifecycle actions default to a dry run:
 ./ai-soc demo-restart --dry-run
 ```
 
-The current lifecycle helper manages only `ai-soc-api` and
-`ai-soc-frontend`. The worker is opt-in with `--include-worker`. It does not
-start or stop Wazuh, Suricata, PostgreSQL, Qdrant, Grafana, Prometheus,
-Alertmanager, Loki, Ollama, llama.cpp or Docker Compose. It never invokes
-`sudo`; if systemd permissions are required, it prints actionable manual
-guidance.
+The lifecycle helper acts together on `ai-soc-inference-gateway`, `ai-soc-api`,
+`ai-soc-worker` and `ai-soc-frontend`, and `--apply` needs all four units. The
+option `--include-worker` is still accepted but changes nothing. The helper does
+not start or stop Wazuh, Suricata, PostgreSQL, Qdrant, Grafana, Prometheus,
+Alertmanager, Loki, Ollama, llama.cpp or Docker Compose. It never invokes `sudo`;
+if systemd permissions are required, it prints actionable manual guidance.
 
 ## 10-minute demo flow
 
@@ -380,8 +394,8 @@ PostgreSQL, Qdrant, demo data, and systemd, use the
   `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_BASE_URL`, router health and configured
   standard alias and inference gateway status. Automatic profile routing is
   not used in gateway mode.
-- **External provider is denied:** check global enablement, provider allowlist,
-  redaction mode and AI Data Control; a configured key alone is insufficient.
+- **External provider is not used:** this is expected. All AI text comes from the
+  inference gateway, which never calls an external provider.
 - **Qdrant is unreachable:** semantic-memory features will be unavailable or
   degraded; core deterministic workflows remain separate.
 - **Lifecycle apply needs permission:** run the printed systemd commands

@@ -9,6 +9,12 @@ Wazuh/observability state.
 - `stop-ai-soc.sh`: safe stop sequence
 - `start-ai-soc.sh`: safe start sequence
 
+The scripts handle the worker, the frontend, the API, nginx, cloudflared, Ollama and
+the containers. They do **not** handle the other services of the SOC: the inference
+gateway, the Suricata ingest, the exposure worker and the SOAR executor. Before you
+stop the SOAR executor, end the port isolations in SOAR > Activity: a switch port
+that the SOC turned off stays off until the executor runs again.
+
 ## Permissions
 
 From `~/lab/ai-soc-assistant/bin`:

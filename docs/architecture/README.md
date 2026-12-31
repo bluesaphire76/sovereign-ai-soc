@@ -6,6 +6,7 @@
 - [API composition root](api-composition-root.md)
 - [Ingestion and correlation pipeline](ingestion-correlation-pipeline.md)
 - [Security model](security-model.md)
+- [SOAR on network devices](soar-network-actions.md)
 - [Current RBAC permission matrix](permission-matrix-v0.3.md)
 
 ## v0.8 Implemented Architecture

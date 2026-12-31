@@ -19,14 +19,21 @@ It combines deterministic SOC controls with governed AI and semantic retrieval:
   checks and risk from KEV, EPSS and CVSS.
 - A contextual Assistant for incidents, cases, network traffic, exposure and the
   platform itself.
-- Local Ollama model routing, optional llama.cpp local profiles and optional
-  governed external providers such as OpenRouter.
+- SOAR on network devices: block an address or isolate a switch port on MikroTik,
+  Cisco and FortiGate, with a dry run, the approval of an administrator and an
+  automatic end (on `main`, after v1.0.1).
+- An MCP server, so that an AI assistant such as Claude Code can read incidents and
+  devices and ask for an action, never approve one (on `main`, after v1.0.1).
+- Local AI through one inference gateway, in front of llama.cpp or of a GPU server
+  on your own network. External providers can be registered, but are disabled by
+  default and not used by the gateway.
 - AI Data Control policies, deterministic redaction and provider auditability.
 - Qdrant Semantic Memory and incident-specific Recommended Playbooks.
 - Detection Control lifecycle, configuration versioning and rollback governance.
 - Human-approved remediation proposals and safe internal conversions.
 - Case ownership, SLA posture, closure readiness and local reporting.
-- Health, Operation History, Prometheus alerting and Loki/Alloy logging.
+- Health, Operation History and Loki/Alloy logging. Prometheus alerts about the
+  platform itself wait in SOAR > Activity until an administrator validates them.
 
 ## Product Principles
 
@@ -48,15 +55,16 @@ Sovereign AI SOC is not a simple alert viewer. The repository demonstrates a lay
 3. Suppress low-value noise and aggregate repeated signals.
 4. Correlate signals before creating incidents.
 5. Retrieve relevant local playbooks and historical context from Qdrant.
-6. Use a policy-selected AI provider to explain risk, evidence and next actions.
+6. Use the local AI model to explain risk, evidence and next actions.
 7. Investigate with timelines, graphs, cases and governed remediation proposals.
-8. Govern detection changes through lifecycle, validation, versioning and audit.
-9. Export professional reports and evidence packs.
-10. Monitor runtime health, operations, metrics, alerts and selected platform logs.
+8. Contain a threat on a router or a switch, after an administrator approves.
+9. Govern detection changes through lifecycle, validation, versioning and audit.
+10. Export professional reports and evidence packs.
+11. Monitor runtime health, operations, metrics, alerts and selected platform logs.
 
 ## Current Product Surface
 
-The navigation has six sections plus System, with tabs inside each section
+The navigation has seven sections plus System, with tabs inside each section
 and a Ctrl/Cmd+K command palette:
 
 - Overview: Operations and Executive
@@ -64,6 +72,7 @@ and a Ctrl/Cmd+K command palette:
 - Cases: List and Board, plus Case Detail
 - Detection: Quality
 - Exposure: Overview, Assets, Findings and Scans
+- SOAR: Activity and Devices (ADMIN and ANALYST)
 - Assistant (ADMIN and ANALYST)
 - System, Health: Platform health, Operation history and Observability
 - System, Settings: Detection control, Users, AI providers, AI data control,
@@ -82,8 +91,9 @@ documentation and validation, see [Feature Map](feature-map.md).
 
 ## Boundaries
 
-The project does not claim autonomous response. It does not replace analysts,
-execute arbitrary or destructive external actions, or assert causal
+The project does not claim autonomous response. Every action on a network device
+waits for an administrator and ends by itself. The project does not replace
+analysts, execute arbitrary or destructive external actions, or assert causal
 relationships from contextual telemetry or semantic similarity without
 deterministic evidence.
 

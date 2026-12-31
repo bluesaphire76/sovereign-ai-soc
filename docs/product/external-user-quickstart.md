@@ -10,12 +10,14 @@ prototype. The repository supports:
 
 - a local readiness and validation workflow;
 - synthetic demo incidents and cases;
-- a Docker packaging foundation for the application and local AI services;
-- AI-assisted investigation, reporting, and guidance when Ollama and a model
-  are available.
+- a Docker packaging foundation for the application and its data services;
+- AI-assisted investigation, reporting, and guidance when the inference gateway
+  and a local model are configured.
 - Qdrant-backed semantic memory and Recommended Playbooks.
-- Optional governed external AI providers, disabled by default.
+- Settings and policies for external AI providers, which the gateway does not use.
 - Detection Control, governed remediation, health and observability workflows.
+- On `main`, after v1.0.1: approved actions on routers and switches, and an MCP
+  server for AI assistants. They need your own devices and are not in the demo.
 
 The current packaging is not a production deployment or a one-command full SOC
 installer. Synthetic demo records are not real security evidence, and AI output
@@ -33,7 +35,8 @@ Mandatory for the documented preparation and validation path:
 
 Optional or feature-dependent:
 
-- Ollama and a local model for the full AI-assisted experience;
+- the [AI inference gateway](../operations/ai-inference-gateway.md) with a llama.cpp
+  model, or a GPU server on your network, for the full AI-assisted experience;
 - a GPU for faster local inference—CPU execution is supported but slower;
 - Wazuh for real host and endpoint security telemetry;
 - Suricata for real network IDS telemetry;
@@ -88,7 +91,8 @@ installed, review lifecycle changes before applying them:
 ./ai-soc demo-down --apply
 ```
 
-These lifecycle commands manage only the API and frontend application layer.
+These lifecycle commands act together on the inference gateway, the API, the worker
+and the frontend. `--apply` needs the units of all four.
 
 ## Docker packaging path
 
@@ -100,11 +104,15 @@ The Docker demo foundation includes:
 - Qdrant;
 - Ollama.
 
-It does not currently include Wazuh, Suricata, Grafana, Prometheus, Loki, or
-Alertmanager. Models are not pulled automatically.
+It does not include the AI inference gateway. Ollama starts, but the AI features do
+not use it: in the Docker demo they show deterministic text or say that the AI is
+not available.
 
-OpenRouter or another external provider is not required for the demo. Do not
-enable external AI until you have reviewed
+It does not currently include Wazuh, Suricata, Grafana, Prometheus, Loki,
+Alertmanager or the SOAR executor. Models are not pulled automatically.
+
+OpenRouter or another external provider is not required for the demo, and the
+gateway does not use one. Their settings and policies are explained in
 [AI Providers](../architecture/v0.7-external-ai-provider-abstraction.md) and
 [AI Data Control](../architecture/v0.7-ai-data-control-policy.md).
 
@@ -153,5 +161,7 @@ requested and are ignored by Git.
 - [Ports and Components](../operations/ports-and-components.md)
 - [Product Overview](product-overview.md)
 - [AI Capabilities](ai-capabilities.md)
+- [Network devices](../operations/network-devices.md) and
+  [MCP server](../operations/mcp-server.md)
 - [Architecture](../architecture/architecture.md)
 - [Qdrant Semantic Memory](../architecture/v0.7-qdrant-semantic-memory.md)

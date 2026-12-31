@@ -45,11 +45,15 @@ coverage for a live environment.
 ## What Requires Local AI Runtime
 
 Deterministic workflows remain available without a model runtime. The full
-AI-assisted experience requires a configured local provider:
+AI-assisted experience requires the
+[AI inference gateway](../operations/ai-inference-gateway.md), in front of one of:
 
-- Ollama remains the default local path.
-- llama.cpp is an optional local provider path with router/profile support.
-- External providers are optional, disabled by default and governed by policy.
+- a llama.cpp router on the same host;
+- a GPU server with an OpenAI-compatible API inside your own network.
+
+The Docker demo has no gateway. It starts Ollama, which the AI features do not use:
+they show deterministic text or say that the AI is not available. External providers
+are optional, disabled by default and not used by the gateway.
 
 Model downloads and runtime startup are explicit operator actions, not
 installer side effects.
@@ -76,6 +80,12 @@ explicitly approved. The first one is SOAR on
 [network devices](../operations/network-devices.md): each action needs an
 administrator and ends by itself. The demo has no device and no executor.
 
+To evaluate it without touching your network, read
+[SOAR on Network Devices](../architecture/soar-network-actions.md), or connect a
+virtual MikroTik router (RouterOS CHR). The
+[MCP server](../operations/mcp-server.md) works with any account that has the role
+ANALYST, also with the synthetic data.
+
 ## Recommended Demo Narrative
 
 1. Start with Dashboard or Executive posture.
@@ -84,8 +94,9 @@ administrator and ends by itself. The demo has no device and no executor.
 4. Show timeline, graph and Recommended Playbooks.
 5. Explain Qdrant as advisory memory.
 6. Review governed remediation as proposal/approval workflow.
-7. Open Detection Control, AI Data Control, AI Providers and Health.
-8. Close with reports, Security Audit and release validation output.
+7. Open SOAR > Activity: what waits for an administrator, and the platform alerts.
+8. Open Detection Control, AI Data Control, AI Providers and Health.
+9. Close with reports, Security Audit and release validation output.
 
 ## Safe Validation Commands
 

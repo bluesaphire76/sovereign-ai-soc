@@ -41,6 +41,8 @@ Security Audit provides governance visibility for:
 - Detection Control lifecycle and configuration changes.
 - remediation proposal and conversion events.
 - service operations.
+- network devices: keys, requests, approvals, results and wrong passwords.
+- validated platform alerts.
 
 Security Audit is intended for ADMIN users only.
 
@@ -55,11 +57,13 @@ Watch:
 - Wazuh ingest freshness.
 - Suricata network event freshness.
 - Worker backlog and lag.
-- Ollama/local AI runtime status.
-- llama.cpp router/profile/model status when enabled.
-- configured AI providers and external-provider global state.
+- AI inference gateway: whether it answers, whether its model is ready, the last
+  model used and the last fallback.
+- Ollama status, only when it is enabled.
 - Qdrant collection state, point count and auto-index freshness.
 - optional Grafana, Prometheus and Alertmanager reachability.
+- SOAR > Activity: alerts about the platform, and a banner when alerts no longer
+  arrive or the SOAR executor is silent.
 
 Loki and Grafana Alloy are operated through the observability stack and are
 not currently separate `/platform/health` components.
@@ -71,23 +75,15 @@ separate Health component.
 `Settings > AI Providers` is readable by authenticated users and editable by
 ADMIN. External providers are disabled by default.
 
-Ollama remains the default local provider. llama.cpp is an optional local
-provider path for deployments that configure the local router/runtime and set
-`LLAMA_CPP_ENABLED=true`. It is not an external provider and should still be
-reviewed through Health, AI Providers and AI Data Control before operational
-use.
+All AI text is generated through the inference gateway
+(`AI_EXECUTION_MODE=gateway`), in front of the llama.cpp router on the host or of
+a GPU server on your network. See [AI Inference Gateway](ai-inference-gateway.md).
+Ollama and external providers, such as OpenRouter, can be configured here, but the
+gateway does not use them: no external provider receives data, whatever the settings
+say. If you prepare one, keep its API key in `.env`.
 
-Before enabling OpenRouter or another OpenAI-compatible endpoint:
-
-1. keep the API key in `.env`;
-2. configure model, timeout and feature allowlist;
-3. enable external providers globally;
-4. set a non-blocking provider redaction mode;
-5. configure the matching AI Data Control feature policy;
-6. run the confirmed harmless provider test;
-7. review Security Audit and Health provider metadata.
-
-Provider enablement alone does not authorize external data transfer.
+The test sends the harmless prompt "Return only the word OK." to the runtime behind
+the gateway. For any other provider it is refused with `GatewayFixedProviderPolicy`.
 
 ## AI Data Control
 
@@ -126,8 +122,18 @@ ends an action. An approval asks for the password again, because it changes the
 network. Set `SOAR_PROTECTED_TARGETS` before you allow the first action.
 
 [Network devices](network-devices.md) covers the installation of the executor, the
-connection of each type of device, the MCP server and what to do when something
-goes wrong.
+connection of each type of device and what to do when something goes wrong.
+
+## AI Assistants Outside the SOC
+
+The optional [MCP server](mcp-server.md) lets an AI assistant, such as Claude
+Code, read incidents and devices and ask for an action. It needs an account of its
+own with the role ANALYST. Its requests are marked "through an AI assistant" in
+SOAR > Activity, and only an ADMIN can approve them. To stop it, disable the
+account.
+
+What the assistant reads goes to the provider of its model, and AI Data Control
+does not apply. Decide first whether this is acceptable for your data.
 
 ## Service Operations
 
@@ -179,7 +185,8 @@ Important configuration areas:
 
 - Wazuh indexer connection.
 - PostgreSQL connection.
-- Ollama model/base URL and optional llama.cpp router/API/profile settings.
+- AI inference gateway: `AI_INFERENCE_BACKEND` and the settings of the llama.cpp
+  router or of the GPU server.
 - Authentication signing secret.
 - Ingestion polling and backlog thresholds.
 - Noise suppression policy.
@@ -187,6 +194,8 @@ Important configuration areas:
 - AI provider registry and AI Data Control policy.
 - Qdrant indexing, auto-index and retention.
 - observability and Alertmanager endpoints.
+- Network devices: `SOAR_PROTECTED_TARGETS`, `SOAR_ENABLED_SKILLS`, `SOAR_PUBLIC_URL`.
+- MCP server: `SOC_MCP_USERNAME`, `SOC_MCP_PASSWORD`, `SOC_MCP_URL`.
 - Retention settings.
 
 ## Operational Guardrails
@@ -199,4 +208,7 @@ Important configuration areas:
 - Keep local AI runtimes bound to trusted local interfaces or HTTPS-first
   internal access paths when exposed through a proxy.
 - Review Operation History after managed service changes.
+- List your servers, management network and hypervisors in `SOAR_PROTECTED_TARGETS`
+  before you allow actions on a network device.
+- Compare the key of a network device with one you trust before you confirm it.
 - Treat DNS telemetry as contextual host/time-window activity only.

@@ -4,17 +4,24 @@ flowchart LR
   api --> postgres["Local PostgreSQL"]
   api --> qdrant["Local Qdrant Semantic Memory"]
   api --> policy["AI Provider + Data Control Policy"]
-  policy --> local_ai["Local AI Runtime"]
-  local_ai --> ollama["Ollama"]
-  local_ai --> llama_cpp["llama.cpp Router / GGUF"]
+  policy --> ai_gateway["Local AI Inference Gateway"]
+  ai_gateway --> llama_cpp["llama.cpp Router / GGUF"]
+  ai_gateway --> gpu_server["GPU server on the local network"]
   api --> reports["Local Reports / Evidence Packs"]
 
   wazuh["Local Wazuh Signals"] --> api
   suricata["Local Suricata Signals"] --> api
   dns["Local DNS Telemetry"] --> api
+  exposure["Exposure Worker / scans your networks"] --> postgres
+
+  postgres <--> soar_executor["SOAR Executor / own user, local keys"]
+  soar_executor -->|"approved actions only"| devices["Your Network Devices"]
+
+  mcp_server["MCP Server / ANALYST account"] --> api
+  ai_assistant["AI Assistant / optional, outside the SOC"] -. "what it reads goes to the provider of its model" .-> mcp_server
 
   external["External AI Provider"]
-  policy -. "disabled by default; allowlisted + redacted" .-> external
+  policy -. "disabled by default; not used by the gateway" .-> external
 
   analyst["Analyst"] --> browser
   api --> audit["Security Audit / RBAC"]

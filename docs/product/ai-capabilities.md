@@ -23,19 +23,19 @@ The AI layer is designed around evidence-based support:
 
 ## 2. AI Runtime and Provider Routing
 
-The active generation path, unchanged in v0.9.0, uses the local llama.cpp standard profile
-through the single-owner inference gateway and its Unix socket. The gateway
+Every generation goes through the single-owner inference gateway and its Unix
+socket, in front of the local llama.cpp standard profile or, since v1.0.0, of a GPU
+server on your own network. The gateway
 owns model readiness and serializes Assistant generation. Ollama and governed
 OpenAI-compatible providers remain configurable platform integrations but are
 not active generation paths while gateway mode is enabled.
 
-External AI remains disabled by default. External requests require explicit
-provider enablement, feature allowlisting and a compatible AI Data Control
-decision. No external provider is required for the core product flow.
+External AI remains disabled by default, and the gateway does not use it even when it
+is enabled. No external provider is required for the core product flow.
 
-The Health and AI Providers pages expose configured models, loaded Ollama
-models, llama.cpp router/profile state, provider state, last LLM profile/model
-and fallback metadata where available.
+Health shows whether the gateway answers, whether its model is ready, the last model
+used and the last fallback. AI Providers shows the configured providers, their models
+and their policies.
 
 ## Grounded Global, Incident and Case Assistant
 
@@ -78,8 +78,10 @@ and `AI_SOC_ASSISTANT_DOMAIN_NARRATION_MAX_OUTPUT_TOKENS` control the step.
 
 ## 3. AI Data Control
 
-AI Data Control evaluates every provider request against feature, role,
-provider and data-exposure policy.
+AI Data Control checks every generation against the policy of its feature. With the
+runtime behind the gateway, it refuses a disabled feature and removes secrets and
+credentials from the text. The rules about provider, role and external exposure
+apply only to external providers, which the gateway does not use.
 
 Supported policy modes include:
 
@@ -192,10 +194,25 @@ Controlled SOAR execution is intentionally narrow. It supports allowlisted inter
 High-impact and external remediation actions are represented as governed
 proposals only unless a separate explicitly approved connector is implemented.
 
-Blocking an address or isolating a switch port is a separate path, SOAR on
-[network devices](../operations/network-devices.md). An AI assistant connected
-through the MCP server can ask for such an action, choosing from a fixed list. It
-cannot approve, apply or remove one: an administrator decides, with a password.
+Blocking an address or isolating a switch port is a separate path: SOAR on
+[network devices](../operations/network-devices.md). No AI starts it.
+
+### AI Assistants Connected through MCP
+
+An AI assistant outside the SOC, such as Claude Code, can use the
+[MCP server](../operations/mcp-server.md). The AI chooses and explains, code checks
+and an administrator decides:
+
+| The assistant can | The assistant cannot |
+|---|---|
+| Read incidents, platform alerts, devices and requests | Approve, apply or end an action |
+| Find the switch port of an address | Write a command, or choose an action outside a fixed list |
+| Ask for a block or for the isolation of a port, with a reason | Use the account of an administrator, or see the credentials of a device |
+
+The text of logs and devices reaches the assistant marked as untrusted. It uses its
+own model, so the inference gateway and AI Data Control do not apply to it: what it
+reads goes to the provider of that model. The Assistant page inside the SOC does not
+use these tools and starts no action.
 
 ## 10. HOW TO EXECUTE Guidance
 
@@ -258,7 +275,9 @@ validation, ADMIN approval, versioning and rollback remain deterministic.
 
 ## 15. Executive Insights and Report Enrichment
 
-Executive workflows use concise summaries:
+Reports, evidence packs and the executive PDF of a case include the AI analysis stored
+with the incident or the case. The Executive page computes its figures from the
+database, without a model. Executive workflows use concise summaries:
 
 - SOC posture.
 - Operational risk.
@@ -304,7 +323,7 @@ AI does not automatically:
 
 - Disable accounts.
 - Kill processes.
-- Block network traffic.
+- Block network traffic. It can ask for a block, which an administrator approves.
 - Modify firewall rules.
 - Close incidents or cases.
 - Change RBAC policy.

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="700" viewBox="0 0 1180 700" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="825" viewBox="0 0 1180 825" role="img" aria-labelledby="title desc">
   <title id="title">Local-first sovereignty architecture</title>
-  <desc id="desc">Browser, frontend, API, PostgreSQL, Qdrant semantic memory, Ollama, llama.cpp, Wazuh, Suricata, DNS, reports, audit, health and operation history run inside the local architecture. External AI is disabled by default and only reachable through explicit AI data control policy.</desc>
+  <desc id="desc">Browser, frontend, API, PostgreSQL, Qdrant semantic memory, the AI inference gateway, Wazuh, Suricata, DNS, exposure scans, the SOAR executor, the MCP server, reports, audit, health and operation history run inside the local architecture. External AI is disabled by default and the inference gateway does not use it. An optional AI assistant outside the SOC can use the MCP server: what it reads goes to the provider of its model.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L0,6 L9,3 z" fill="#22d3ee"/>
@@ -27,11 +27,11 @@
       .policy { stroke: #f59e0b; stroke-width: 1.35; fill: none; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect class="bg" width="1180" height="700"/>
+  <rect class="bg" width="1180" height="825"/>
   <text class="title" x="48" y="54">Local-first Sovereignty Architecture</text>
   <text class="subtitle" x="48" y="80">Core telemetry, memory, AI analysis, audit, operation history and reports remain inside the local environment.</text>
 
-  <rect class="boundary" x="40" y="118" width="900" height="518"/>
+  <rect class="boundary" x="40" y="118" width="900" height="665"/>
   <text class="section" x="64" y="148">LOCAL RUNTIME BOUNDARY</text>
 
   <rect class="node" x="80" y="190" width="150" height="62"/>
@@ -57,8 +57,8 @@
   <text class="label" x="355" y="347">AI Policy</text>
   <text class="small" x="355" y="368">Data control</text>
   <rect class="ai" x="80" y="320" width="150" height="62"/>
-  <text class="label" x="155" y="347">Ollama + llama.cpp</text>
-  <text class="small" x="155" y="368">Local AI runtimes</text>
+  <text class="label" x="155" y="347">AI Gateway</text>
+  <text class="small" x="155" y="368">llama.cpp / GPU server</text>
 
   <rect class="local" x="680" y="450" width="150" height="62"/>
   <text class="label" x="755" y="477">Security Audit</text>
@@ -83,11 +83,30 @@
   <text class="label" x="555" y="587">DNS Telemetry</text>
   <text class="small" x="555" y="608">Local context</text>
 
+  <rect class="api" x="680" y="560" width="150" height="62"/>
+  <text class="label" x="755" y="587">MCP Server</text>
+  <text class="small" x="755" y="608">ANALYST account</text>
+  <rect class="node" x="80" y="690" width="150" height="62"/>
+  <text class="label" x="155" y="717">Exposure Worker</text>
+  <text class="small" x="155" y="738">Scans your networks</text>
+  <rect class="node" x="480" y="690" width="150" height="62"/>
+  <text class="label" x="555" y="717">Network Devices</text>
+  <text class="small" x="555" y="738">Approved actions only</text>
+  <rect class="local" x="680" y="690" width="150" height="62"/>
+  <text class="label" x="755" y="717">SOAR Executor</text>
+  <text class="small" x="755" y="738">Own user, local keys</text>
+
   <rect class="external" x="990" y="292" width="150" height="96"/>
   <text class="label" x="1065" y="318">External AI</text>
   <text class="small" x="1065" y="340">Disabled by default</text>
-  <text class="small" x="1065" y="359">allowlisted and</text>
-  <text class="small" x="1065" y="378">redacted only</text>
+  <text class="small" x="1065" y="359">not used by the</text>
+  <text class="small" x="1065" y="378">inference gateway</text>
+
+  <rect class="external" x="990" y="520" width="150" height="96"/>
+  <text class="label" x="1065" y="546">AI Assistant</text>
+  <text class="small" x="1065" y="568">Optional. What it reads</text>
+  <text class="small" x="1065" y="587">goes to the provider</text>
+  <text class="small" x="1065" y="606">of its model</text>
 
   <path class="edge" d="M230 221 H280"/>
   <path class="edge" d="M430 221 H480"/>
@@ -105,4 +124,9 @@
   <path class="edge" d="M430 591 H455 V650 H860 V221 H830"/>
   <path class="edge" d="M630 591 H655 V650 H860 V221 H830"/>
   <path class="muted" d="M990 340 H955 V300 H355 V320"/>
+  <path class="muted" d="M990 591 H830"/>
+  <path class="edge" d="M755 560 V535 H880 V205 H830"/>
+  <path class="edge" d="M230 721 H250 V650 H860 V221 H830"/>
+  <path class="edge" d="M830 351 H905 V721 H830"/>
+  <path class="edge" d="M680 721 H630"/>
 </svg>

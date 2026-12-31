@@ -1,7 +1,8 @@
 # Roadmap
 
-This roadmap separates published releases from future work. The current release
-is `v1.0.1`; see its [release readiness](../validation/v1.0.1-release-readiness.md).
+This roadmap separates published releases, what is on `main` but not in a release
+yet, and future work. The current release is `v1.0.1`; see its
+[release readiness](../validation/v1.0.1-release-readiness.md).
 
 | Version | Status | Theme | Highlights |
 |---|---:|---|---|
@@ -17,6 +18,19 @@ is `v1.0.1`; see its [release readiness](../validation/v1.0.1-release-readiness.
 | v0.9.0 | Released | UX Harmonization | Shared design system, harmonized SOC workflows, responsive/accessibility validation and last-enabled-ADMIN protection. |
 | v1.0.0 | Released | Redesigned Interface, Exposure Management and Operational Hardening | Decision-first interface with dark/light themes and one severity palette, exposure management with KEV/EPSS/CVSS risk, worker-enforced suppressions and exceptions with regex time limits, remote OpenAI-compatible inference, CPU semantic proof and remote Suricata sensors. |
 | v1.0.1 | Released | Guided Investigation, Assistant Answers and Exposure Checks | Investigation guide on the incident page with reasoned status changes, Assistant answers on network traffic, exposure and the platform, DNS telemetry from Suricata and top talkers, full TCP, configuration audit and UDP scan profiles with 33 configuration checks, Detection control in Settings with exceptions drafted from incidents, Suricata ingest and service restart fixes. |
+| Next | On `main`, not released | SOAR on Network Devices and MCP | SOAR > Activity with approval requests and validated platform alerts, blocks and port isolation on MikroTik, Cisco and FortiGate with dry run, approval and automatic end, MCP server for AI assistants, disk-space and heartbeat alerts. |
+
+## On `main`, Not in a Release Yet
+
+| Feature | How it works | Tested on |
+|---|---|---|
+| SOAR > Activity | Approval requests and platform alerts in one queue, decided by ADMIN | Live deployment for the alerts |
+| Actions on [network devices](../operations/network-devices.md) | Dry run, approval with a password, automatic end | MikroTik: virtual routers. Cisco and FortiGate: simulated devices |
+| [MCP server](../operations/mcp-server.md) | An AI assistant reads the SOC and asks for an action, never approves one | Python MCP client, not a commercial assistant |
+| Alerts for disk space and for the alert chain itself | Prometheus and Alertmanager deliver to SOAR > Activity | Live deployment |
+
+The first use on a physical router is still to be done. The details and the upgrade
+steps are under "Unreleased" in the [changelog](../../CHANGELOG.md).
 
 ## Completed Product Themes
 
@@ -33,7 +47,8 @@ is `v1.0.1`; see its [release readiness](../validation/v1.0.1-release-readiness.
 - Controlled SOAR workflow actions limited to safe internal product records.
 - RBAC and audit governance.
 - Local AI runtime with fallback behavior.
-- Optional governed external AI providers, disabled by default.
+- One inference gateway for all generation, in front of llama.cpp or of a GPU server.
+- Settings and policies for external AI providers, which the gateway does not use.
 - Llama.cpp local runtime foundation for controlled local model execution.
 - AI Data Control policies with deterministic redaction and audit-safe previews.
 - Qdrant Semantic Memory for knowledge, historical incident, Detection Control

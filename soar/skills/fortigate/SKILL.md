@@ -25,9 +25,10 @@ actions:
 ## How it works
 
 The SOC uses the REST API of FortiOS with the token of a dedicated API
-administrator, which should have a profile limited to user and device
-monitoring and accept only the address of the SOC as a trusted host. The
-quarantine is the same list shown under Dashboard > Users and Devices.
+administrator. Its profile should have read access to System and Network and
+read/write access to User & Device, and it should accept only the address of the
+SOC as a trusted host. The quarantine is the same list shown under Dashboard >
+Users and Devices.
 
 This skill is ready but switched off, because no FortiGate has been available to
 test it. Before using it for real, add `fortigate` to `SOAR_ENABLED_SKILLS`, try

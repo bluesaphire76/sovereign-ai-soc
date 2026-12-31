@@ -11,6 +11,7 @@ Rendered assets:
 - `ai-capabilities-flow.svg`
 - `local-first-sovereignty-architecture.svg`
 - `deployment-architecture.svg`
+- `soar-network-actions.svg`
 
 Editable sources:
 
@@ -19,9 +20,10 @@ Editable sources:
 - `../../diagrams/ai-capabilities-flow.mmd`
 - `../../diagrams/local-first-sovereignty-architecture.mmd`
 - `../../diagrams/deployment-architecture.mmd`
+- `../../diagrams/soar-network-actions.mmd`
 
-The Mermaid files describe the editable topology for the current v0.7
-architecture. The SVG files are curated hand-rendered assets that preserve the
+The Mermaid files describe the editable topology of the current architecture on
+`main`. The SVG files are curated hand-rendered assets that preserve the
 project visual style: dark background, compact cards, color-coded domains and
 accessible title/description metadata. When changing a diagram, keep the
 Mermaid topology and the styled SVG rendering aligned.

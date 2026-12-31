@@ -7,14 +7,16 @@ flowchart LR
   api --> qdrant["Qdrant Semantic Memory"]
   api --> reports["Reports / Evidence Packs"]
   api --> provider_policy["AI Provider + Data Control"]
-  provider_policy --> local_ai["Local AI Runtime"]
-  local_ai --> ollama["Ollama"]
-  local_ai --> llama_cpp["llama.cpp Router / GGUF"]
-  provider_policy -. "explicitly enabled + redacted" .-> external_ai["OpenRouter / OpenAI-compatible"]
+  provider_policy --> ai_gateway["AI Inference Gateway / one queue"]
+  ai_gateway --> llama_cpp["llama.cpp Router / GGUF"]
+  ai_gateway --> gpu_server["OpenAI-compatible GPU server on the local network"]
+  provider_policy -. "configurable, inactive in gateway mode" .-> external_ai["Ollama / OpenRouter / OpenAI-compatible"]
 
   wazuh_agents["Wazuh Agents"] --> wazuh["Wazuh Manager / Indexer"]
   suricata["Suricata IDS"] --> suricata_ingest["Suricata EVE Ingest"]
   dns_collector["DNS Collector / Wazuh DNS Rule"] --> dns_ingest["DNS Normalization"]
+  networks["Your Networks"] --> exposure_worker["Exposure Worker / scans, KEV, EPSS, NVD"]
+  exposure_worker --> exposure["Exposure Assets and Findings"]
 
   wazuh --> wazuh_ingest["Wazuh Ingestion"]
   wazuh_ingest --> raw_events["Raw Events"]
@@ -45,9 +47,21 @@ flowchart LR
   cases --> postgres
   remediation --> postgres
   detection_control --> postgres
+  exposure --> postgres
+
+  ai_assistant["AI Assistant / optional, outside the SOC"] -.-> mcp_server["MCP Server / reads and asks"]
+  mcp_server --> soar_request["SOAR Request"]
+  incidents --> soar_request
+  soar_request --> dry_run["Dry Run / reads the device only"]
+  dry_run --> admin_approval["Admin Approval / with the password"]
+  admin_approval --> soar_executor["SOAR Executor / own user, holds the keys"]
+  soar_executor --> network_devices["Network Devices / router, switch, firewall"]
+  network_devices --> automatic_end["Automatic End / read back, audited"]
+  soar_request --> postgres
 
   api --> observability["Health / Metrics / Operation History"]
   observability --> prometheus["Prometheus / Alertmanager"]
+  prometheus --> soar_activity["SOAR Activity / alerts about the SOC itself"]
   observability --> consoles["HTTPS-first Internal Consoles"]
   consoles --> loki["Loki / Grafana Alloy / Grafana"]
   consoles --> qdrant_console["Qdrant / llama.cpp UI if exposed"]

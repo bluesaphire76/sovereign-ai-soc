@@ -11,7 +11,7 @@ administrator and ends by itself.
 | SOAR > Devices, SOAR > Activity | Inventory, requests, dry runs, approvals, history | Talk to a device |
 | API | Applies the rules: roles, protected addresses, limits, password at the approval | Read the credentials of the devices |
 | SOAR executor (`ai-soc-soar-executor`) | The only service that talks to the devices. It reads them, tries the requests, does what was approved and reads the result back | Approve |
-| MCP server (`./ai-soc mcp`) | Lets an AI assistant read the SOC and ask for an action | Approve, apply or remove an action; send a command to a device |
+| [MCP server](mcp-server.md) (`./ai-soc mcp`) | Lets an AI assistant read the SOC and ask for an action | Approve, apply or remove an action; send a command to a device |
 
 An action goes through these steps:
 
@@ -28,8 +28,12 @@ An action goes through these steps:
 5. **End.** The action ends when its time is over, or earlier with "End now".
    The SOC checks on the device that it is gone.
 
-Security Audit records every step. The timeline of the incident records the
+Security Audit records the request, the decision and every change of state. The
+last dry run is stored with the action. The timeline of the incident records the
 decisions and the results.
+
+The states, the trust boundaries and what happens when something fails are in
+[SOAR on Network Devices](../architecture/soar-network-actions.md).
 
 ### Skills
 
@@ -53,8 +57,11 @@ No action can target these addresses. SOAR > Devices lists them:
 
 - the addresses and networks in `SOAR_PROTECTED_TARGETS`;
 - the gateway and the DNS servers of the SOC;
-- every device in SOAR > Devices, with all the addresses it reported;
+- every device in SOAR > Devices, with the other addresses of a MikroTik router;
 - every address of the SOC host.
+
+A Cisco switch and a FortiGate do not report their other addresses: add them to
+`SOAR_PROTECTED_TARGETS`.
 
 To isolate a port cuts off a whole machine, which can have more addresses than the
 one in the request. The SOC refuses it if any of them is protected, as far as the
@@ -120,7 +127,8 @@ address it uses. A self-signed certificate works if its subject alternative name
 contain that address: the setup makes the router trust it. This is the only case
 that has been tested.
 
-1. In SOAR > Devices, choose **Add device**. Leave the user name `soc-read`.
+1. In SOAR > Devices, choose **Add device** and the type MikroTik RouterOS. The SOC
+   uses the user `soc-read`, which the setup creates.
 2. When the status is "Confirm its key", choose **Review key**. Compare the key
    with the one read from a computer you trust, then confirm it.
 3. To block addresses, and not only read, choose **More > Allow actions**.
@@ -136,7 +144,8 @@ that has been tested.
 6. Press **Check**. The status becomes "Connected" and, within a minute, "list
    read" appears next to the device.
 
-The setup adds, all marked "Sovereign AI SOC":
+The setup adds the following. All but the certificate have the comment "Sovereign
+AI SOC":
 
 - the user and group `soc-read`, which can only read, only over SSH, with the key
   of the SOC and from its address;
@@ -185,8 +194,8 @@ save it again after the end, or the port goes off at the next restart.
 The switch forgets a machine that is silent for some minutes. If a second machine is
 connected to the same port through a small switch, the dry run may not show it.
 
-Very old firmware offers only SSH algorithms that the SOC refuses. Update the
-firmware: the SOC does not accept weaker ones.
+Very old firmware offers only SSH algorithms based on SHA-1, which the SSH library
+of the SOC can refuse. Then update the firmware.
 
 ## Connecting a FortiGate
 
@@ -201,14 +210,16 @@ of your own before you rely on it.
    This is the expected minimum, not yet confirmed on a real firewall.
 3. Add the device, compare its certificate and confirm it.
 4. Store the token with the command shown by **Connect**, then press **Check**.
+5. Choose **More > Allow actions** and try a quarantine on a test address.
 
 The firewall ends the quarantine by itself, even if the SOC is switched off.
 
 ## Asking for an Action and Approving It
 
 - From an incident: **Response > Network actions > Request an action**. The
-  addresses come from the fields of the alert, never from the text of the AI
-  analysis, which can repeat what an attacker wrote in a log line.
+  addresses offered come from the fields of the alert, never from the text of the AI
+  analysis, which can repeat what an attacker wrote in a log line. With "Another
+  address" you can type a different one.
 - From SOAR > Activity: **Request an action**.
 - Only ADMIN approves, rejects and ends actions. An administrator can approve
   their own request, so that a SOC with one administrator can work, but not an
@@ -230,38 +241,16 @@ What a block does not do:
 
 ## AI Assistants (MCP)
 
-The MCP server gives an AI assistant ten tools. Nine read: skills, devices, where
-an address is connected, incidents, platform alerts and requests. One,
-`request_action`, asks for an action, which then waits for an administrator like
-any other request.
+An AI assistant outside the SOC, such as Claude Code, can read incidents and
+devices and ask for an action through the MCP server. The request then waits for an
+administrator like any other, marked "through an AI assistant". The assistant
+cannot approve, apply or end an action, and the account of an ADMIN is refused.
 
-1. Create an account with the role ANALYST for it. The server refuses an ADMIN
-   account.
-2. Set `SOC_MCP_USERNAME` and `SOC_MCP_PASSWORD` in `.env` on the SOC host.
-3. Register the command in the assistant. With Claude Code, from a computer that
-   reaches the SOC host over SSH:
+What the assistant reads goes to the provider of its model: with a cloud model,
+incidents, addresses and host names leave your network.
 
-   ```bash
-   claude mcp add sovereign-soc -- ssh <soc-host> sudo -n -u ai-soc /opt/sovereign-ai-soc/ai-soc mcp
-   ```
-
-   The password stays on the SOC host. The SSH user needs the right to run that
-   command as `ai-soc` without a password.
-
-To run the server on another computer, set `SOC_MCP_URL` to the HTTPS address of
-the API. A private certificate authority goes in `REQUESTS_CA_BUNDLE`.
-
-> **Data leaves the SOC.** What the assistant reads goes to the provider of its
-> model. With a cloud model, incidents, addresses and host names leave your
-> network. AI Data Control does not apply: the request does not pass through the
-> AI gateway of the SOC. The server removes passwords, tokens and keys that it
-> recognizes in the text, not the rest.
-
-Text from logs and devices is marked as untrusted data, and the assistant is told
-not to follow instructions found in it. This lowers the risk of a hostile log
-line; the approval of an administrator is what stops it.
-
-The assistant inside the SOC does not use these tools.
+[MCP server](mcp-server.md) explains the ten tools, the setup and an example. The
+Assistant page inside the SOC does not use these tools.
 
 ## When Something Goes Wrong
 

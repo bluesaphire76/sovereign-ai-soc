@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="880" viewBox="0 0 1240 880" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="985" viewBox="0 0 1240 985" role="img" aria-labelledby="title desc">
   <title id="title">Deployment architecture</title>
-  <desc id="desc">Nginx routes browser traffic to the Next.js frontend and modular FastAPI backend. Backend connects to PostgreSQL, Qdrant, governed local AI runtimes including Ollama and llama.cpp, external provider policy, local reports, health metrics, service operations and the optional Prometheus, Alertmanager, Alloy, Loki and Grafana observability stack.</desc>
+  <desc id="desc">Nginx routes browser traffic to the Next.js frontend and modular FastAPI backend. Backend connects to PostgreSQL, Qdrant, the AI inference gateway with llama.cpp or a GPU server on the local network, external provider policy, local reports, health metrics, service operations, the optional exposure worker and the optional Prometheus, Alertmanager, Alloy, Loki and Grafana observability stack. An optional SOAR executor acts on network devices after an approval, and an optional MCP server lets an AI assistant ask for an action.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L0,6 L9,3 z" fill="#22d3ee"/>
@@ -28,9 +28,9 @@
       .aiEdge { stroke: #a78bfa; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect class="bg" width="1240" height="880"/>
+  <rect class="bg" width="1240" height="985"/>
   <text class="title" x="48" y="54">Deployment Architecture</text>
-  <text class="subtitle" x="48" y="80">Production-style local deployment with governed external AI and optional observability components.</text>
+  <text class="subtitle" x="48" y="80">Production-style local deployment. Observability, exposure scans and actions on network devices are optional.</text>
 
   <text class="section" x="60" y="122">WEB AND API TIER</text>
   <rect class="node" x="60" y="150" width="160" height="62"/>
@@ -56,11 +56,11 @@
   <text class="label" x="890" y="267">AI Data Control</text>
   <text class="small" x="890" y="288">Provider policy</text>
   <rect class="ai" x="805" y="330" width="170" height="62"/>
-  <text class="label" x="890" y="357">Ollama + llama.cpp</text>
-  <text class="small" x="890" y="378">Local AI runtimes</text>
+  <text class="label" x="890" y="357">AI Inference Gateway</text>
+  <text class="small" x="890" y="378">llama.cpp or GPU server</text>
   <rect class="external" x="1010" y="240" width="170" height="62"/>
   <text class="label" x="1095" y="267">External AI</text>
-  <text class="small" x="1095" y="288">OpenRouter optional</text>
+  <text class="small" x="1095" y="288">Inactive in gateway mode</text>
   <rect class="worker" x="1010" y="330" width="170" height="62"/>
   <text class="label" x="1095" y="357">Report Storage</text>
   <text class="small" x="1095" y="378">Local exports</text>
@@ -82,7 +82,7 @@
   <text class="small" x="140" y="503">Indexer / alerts</text>
   <rect class="worker" x="280" y="415" width="170" height="62"/>
   <text class="label" x="365" y="442">Wazuh Ingest</text>
-  <text class="small" x="365" y="463">API worker path</text>
+  <text class="small" x="365" y="463">ai-soc-worker</text>
   <rect class="node" x="60" y="575" width="160" height="62"/>
   <text class="label" x="140" y="602">Suricata eve.json</text>
   <text class="small" x="140" y="623">Network sensor log</text>
@@ -93,6 +93,9 @@
   <text class="label" x="365" y="702">DNS Collector</text>
   <text class="small" x="365" y="723">systemd worker</text>
 
+  <rect class="worker" x="280" y="775" width="170" height="62"/>
+  <text class="label" x="365" y="802">Exposure Worker</text>
+  <text class="small" x="365" y="823">nmap, KEV, EPSS, NVD</text>
   <rect class="worker" x="520" y="440" width="185" height="62"/>
   <text class="label" x="612" y="467">Health Page</text>
   <text class="small" x="612" y="488">Runtime components</text>
@@ -118,7 +121,7 @@
   <text class="small" x="890" y="528">Metrics scrape</text>
   <rect class="worker" x="1010" y="480" width="170" height="62"/>
   <text class="label" x="1095" y="507">Alertmanager</text>
-  <text class="small" x="1095" y="528">Optional ntfy bridge</text>
+  <text class="small" x="1095" y="528">SOAR page, optional ntfy</text>
   <rect class="worker" x="805" y="600" width="170" height="62"/>
   <text class="label" x="890" y="627">Grafana Alloy</text>
   <text class="small" x="890" y="648">Log forwarding</text>
@@ -136,4 +139,27 @@
   <path class="muted" d="M1095 662 V700 H990 V720"/>
   <path class="muted" d="M890 662 V700 H990 V720"/>
   <path class="muted" d="M890 542 V570 H760 V751 H905"/>
+  <path class="edge" d="M450 806 H485 V620 H760 V91 H805"/>
+
+  <text class="section" x="60" y="880">OPTIONAL ACTIONS ON NETWORK DEVICES</text>
+  <rect class="external" x="60" y="900" width="160" height="62"/>
+  <text class="label" x="140" y="927">AI Assistant</text>
+  <text class="small" x="140" y="948">stdio, over SSH</text>
+  <rect class="service" x="280" y="900" width="170" height="62"/>
+  <text class="label" x="365" y="927">MCP Server</text>
+  <text class="small" x="365" y="948">./ai-soc mcp, no port</text>
+  <rect class="service" x="520" y="900" width="185" height="62"/>
+  <text class="label" x="612" y="927">ai-soc-api</text>
+  <text class="small" x="612" y="948">Requests and approvals</text>
+  <rect class="worker" x="805" y="900" width="170" height="62"/>
+  <text class="label" x="890" y="927">ai-soc-soar-executor</text>
+  <text class="small" x="890" y="948">Own user, holds the keys</text>
+  <rect class="node" x="1010" y="900" width="170" height="62"/>
+  <text class="label" x="1095" y="927">Network Devices</text>
+  <text class="small" x="1095" y="948">SSH 22 or HTTPS 443</text>
+  <path class="edge" d="M220 931 H280"/>
+  <path class="edge" d="M450 931 H520"/>
+  <path class="edge" d="M705 931 H805"/>
+  <text class="small" x="753" y="922">via PostgreSQL</text>
+  <path class="edge" d="M975 931 H1010"/>
 </svg>

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="735" viewBox="0 0 1250 735" role="img" aria-labelledby="title desc">
+  <title id="title">SOAR on network devices</title>
+  <desc id="desc">An analyst or an optional AI assistant through the MCP server asks for an action. The SOC API applies roles, limits and protected addresses, and an administrator approves the dry run with a password. The SOAR executor, a separate service that holds the credentials, reads the requests from PostgreSQL and acts on Cisco switches and FortiGate firewalls. MikroTik routers download their block list from the API. Every action ends by itself.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#22d3ee"/>
+    </marker>
+    <marker id="readArrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+    <marker id="pullArrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#10b981"/>
+    </marker>
+    <style>
+      .bg { fill: #020617; }
+      .node { fill: #0f172a; stroke: #334155; stroke-width: 1.2; rx: 8; }
+      .store { fill: #0b1220; stroke: #60a5fa; stroke-width: 1.2; rx: 8; }
+      .service { fill: #082f49; stroke: #22d3ee; stroke-width: 1.2; rx: 8; }
+      .worker { fill: #052e2b; stroke: #10b981; stroke-width: 1.2; rx: 8; }
+      .external { fill: #1f2937; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 5 4; rx: 8; }
+      .guardrail { fill: #2b1d0b; stroke: #f59e0b; stroke-width: 1.2; rx: 8; }
+      .title { fill: #e5e7eb; font: 700 28px Arial, sans-serif; }
+      .subtitle { fill: #94a3b8; font: 400 14px Arial, sans-serif; }
+      .section { fill: #94a3b8; font: 700 12px Arial, sans-serif; letter-spacing: 1px; }
+      .label { fill: #e5e7eb; font: 700 14px Arial, sans-serif; text-anchor: middle; }
+      .small { fill: #cbd5e1; font: 400 11px Arial, sans-serif; text-anchor: middle; }
+      .note { fill: #94a3b8; font: 400 11px Arial, sans-serif; }
+      .foot { fill: #94a3b8; font: 400 12.5px Arial, sans-serif; }
+      .edge { stroke: #22d3ee; stroke-width: 1.55; fill: none; marker-end: url(#arrow); }
+      .read { stroke: #64748b; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; marker-end: url(#readArrow); }
+      .pull { stroke: #10b981; stroke-width: 1.55; fill: none; marker-end: url(#pullArrow); }
+    </style>
+  </defs>
+  <rect class="bg" width="1250" height="735"/>
+  <text class="title" x="48" y="54">SOAR on Network Devices</text>
+  <text class="subtitle" x="48" y="80">People and AI assistants ask, an administrator decides, a separate service acts and reads the result back.</text>
+
+  <text class="section" x="50" y="122">WHO ASKS, WHO DECIDES, WHO ACTS</text>
+  <rect class="node" x="50" y="145" width="170" height="62"/>
+  <text class="label" x="135" y="172">Analyst</text>
+  <text class="small" x="135" y="193">Asks and follows</text>
+  <rect class="guardrail" x="50" y="245" width="170" height="62"/>
+  <text class="label" x="135" y="272">Administrator</text>
+  <text class="small" x="135" y="293">Reads the dry run, decides</text>
+  <rect class="external" x="50" y="345" width="170" height="62"/>
+  <text class="label" x="135" y="372">AI Assistant</text>
+  <text class="small" x="135" y="393">Optional, outside the SOC</text>
+  <rect class="service" x="290" y="145" width="170" height="62"/>
+  <text class="label" x="375" y="172">SOAR Pages</text>
+  <text class="small" x="375" y="193">Activity and Devices</text>
+  <rect class="service" x="290" y="345" width="170" height="62"/>
+  <text class="label" x="375" y="372">MCP Server</text>
+  <text class="small" x="375" y="393">Ten tools, none decides</text>
+  <rect class="service" x="540" y="190" width="190" height="119"/>
+  <text class="label" x="635" y="217">SOC API</text>
+  <text class="small" x="635" y="238">Roles and limits of the skill</text>
+  <text class="small" x="635" y="257">Protected addresses</text>
+  <text class="small" x="635" y="276">Password at the approval</text>
+  <text class="small" x="635" y="295">No credentials of the devices</text>
+  <rect class="store" x="800" y="218" width="170" height="62"/>
+  <text class="label" x="885" y="245">PostgreSQL</text>
+  <text class="small" x="885" y="266">Requests, decisions, results</text>
+  <rect class="worker" x="1030" y="218" width="170" height="62"/>
+  <text class="label" x="1115" y="245">SOAR Executor</text>
+  <text class="small" x="1115" y="266">Own user, holds the keys</text>
+  <path class="edge" d="M220 176 H290"/>
+  <path class="edge" d="M220 276 H255 V190 H290"/>
+  <path class="edge" d="M220 376 H290"/>
+  <path class="edge" d="M460 176 H500 V225 H540"/>
+  <path class="edge" d="M460 376 H500 V274 H540"/>
+  <path class="edge" d="M730 239 H800"/>
+  <path class="edge" d="M800 260 H730"/>
+  <path class="edge" d="M970 239 H1030"/>
+  <path class="edge" d="M1030 260 H970"/>
+  <text class="section" x="540" y="541">NETWORK DEVICES</text>
+  <rect class="node" x="290" y="455" width="170" height="62"/>
+  <text class="label" x="375" y="482">Alertmanager</text>
+  <text class="small" x="375" y="503">Alerts about the SOC itself</text>
+  <rect class="node" x="540" y="455" width="190" height="62"/>
+  <text class="label" x="635" y="482">MikroTik Router</text>
+  <text class="small" x="635" y="503">Blocks an address for a time</text>
+  <rect class="node" x="800" y="455" width="170" height="62"/>
+  <text class="label" x="885" y="482">Cisco Switch</text>
+  <text class="small" x="885" y="503">Port off, then on again</text>
+  <rect class="external" x="1030" y="455" width="170" height="62"/>
+  <text class="label" x="1115" y="482">FortiGate Firewall</text>
+  <text class="small" x="1115" y="503">Quarantine, off by default</text>
+  <path class="edge" d="M460 486 H515 V340 H565 V309"/>
+  <path class="pull" d="M600 455 V309"/>
+  <path class="edge" d="M1115 280 V455"/>
+  <path class="edge" d="M1115 370 H885 V455"/>
+  <path class="read" d="M1115 370 H680 V455"/>
+  <text class="note" x="610" y="345" text-anchor="start">downloads its list</text>
+  <text class="note" x="610" y="360" text-anchor="start">every minute, HTTPS</text>
+  <text class="note" x="700" y="412" text-anchor="start">SSH, read only</text>
+  <text class="note" x="895" y="412" text-anchor="start">SSH</text>
+  <text class="note" x="1125" y="412" text-anchor="start">HTTPS</text>
+  <text class="section" x="50" y="582">LIFE OF AN ACTION</text>
+  <rect class="service" x="50" y="605" width="198" height="62"/>
+  <text class="label" x="149" y="632">1. Request</text>
+  <text class="small" x="149" y="653">Device, address, time, reason</text>
+  <rect class="node" x="288" y="605" width="198" height="62"/>
+  <text class="label" x="387" y="632">2. Dry Run</text>
+  <text class="small" x="387" y="653">Reads the device, changes nothing</text>
+  <path class="edge" d="M248 636 H288"/>
+  <rect class="guardrail" x="526" y="605" width="198" height="62"/>
+  <text class="label" x="625" y="632">3. Approval</text>
+  <text class="small" x="625" y="653">ADMIN with password</text>
+  <path class="edge" d="M486 636 H526"/>
+  <rect class="worker" x="764" y="605" width="198" height="62"/>
+  <text class="label" x="863" y="632">4. In Force</text>
+  <text class="small" x="863" y="653">Read back from the device</text>
+  <path class="edge" d="M724 636 H764"/>
+  <rect class="worker" x="1002" y="605" width="198" height="62"/>
+  <text class="label" x="1101" y="632">5. End</text>
+  <text class="small" x="1101" y="653">When the time is over, or before</text>
+  <path class="edge" d="M962 636 H1002"/>
+  <text class="foot" x="50" y="705">The security audit records the request, the decision and every change of state. The rules are checked at the request, at the approval and before the start.</text>
+</svg>

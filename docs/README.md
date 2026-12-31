@@ -3,9 +3,11 @@
 This is the canonical documentation entry point for the repository.
 
 The current release is v1.0.1, Guided Investigation, Assistant Answers and Exposure Checks.
-The documentation below describes this release unless marked historical; see
-the [release notes](releases/RELEASE_NOTES_v1.0.1.md) and
-[release readiness](validation/v1.0.1-release-readiness.md).
+The documentation below describes the `main` branch unless marked historical: that
+is this release plus SOAR on network devices and the MCP server, not in a release
+yet. See the [release notes](releases/RELEASE_NOTES_v1.0.1.md),
+[release readiness](validation/v1.0.1-release-readiness.md) and what is new on
+`main` in the [changelog](../CHANGELOG.md).
 
 ## Start Here
 
@@ -26,7 +28,8 @@ the [release notes](releases/RELEASE_NOTES_v1.0.1.md) and
 | First-time GitHub visitor | [Product overview](product/product-overview.md) and [Evaluation guide](product/evaluation-guide.md) | Understand the platform and evaluate it safely. |
 | SOC analyst / manager | [User guide](product/user-guide.md) and [Demo guide](product/demo-guide.md) | Understand workflows, cases, reports and demo narrative. |
 | Operator / admin | [Installation guide](../INSTALL.md), [Admin guide](operations/admin-guide.md) and [Deployment guide](operations/deployment-guide.md) | Prepare and validate a local/demo deployment. |
-| Security reviewer | [Security model](architecture/security-model.md), [AI Data Control](architecture/v0.7-ai-data-control-policy.md) and [Qdrant Semantic Memory](architecture/v0.7-qdrant-semantic-memory.md) | Review governance, data boundaries and advisory memory. |
+| Network administrator | [Network devices](operations/network-devices.md) and [SOAR on network devices](architecture/soar-network-actions.md) | Connect routers and switches, and know what the SOC may do on them. |
+| Security reviewer | [Security model](architecture/security-model.md), [SOAR on network devices](architecture/soar-network-actions.md), [AI Data Control](architecture/v0.7-ai-data-control-policy.md) and [Qdrant Semantic Memory](architecture/v0.7-qdrant-semantic-memory.md) | Review governance, data boundaries and advisory memory. |
 | Contributor | [Contributing](../CONTRIBUTING.md), [API composition root](architecture/api-composition-root.md) and docs validation below | Make safe, reviewable changes. |
 
 ## Current Capability Guides
@@ -36,11 +39,13 @@ the [release notes](releases/RELEASE_NOTES_v1.0.1.md) and
 | v1.0.1 release | [Release notes](releases/RELEASE_NOTES_v1.0.1.md), [upgrade](operations/v1.0.1-upgrade.md) and [screenshots](assets/screenshots/README.md) |
 | v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md) and [upgrade from v0.9.0](operations/v1.0.0-upgrade.md) |
 | Exposure management | [Exposure management](operations/exposure-management.md) and the Exposure section of the [user guide](product/user-guide.md) |
-| Actions on network devices | [Network devices](operations/network-devices.md) and the SOAR section of the [user guide](product/user-guide.md) |
+| Actions on network devices | [Network devices](operations/network-devices.md), [architecture](architecture/soar-network-actions.md) and the SOAR section of the [user guide](product/user-guide.md) |
+| AI assistants outside the SOC (MCP) | [MCP server](operations/mcp-server.md) |
 | UX Harmonization (v0.9.0) | [v0.9.0 summary](ux-harmonization/v0.9.0-summary.md), [release notes](releases/RELEASE_NOTES_v0.9.0.md) and [upgrade](operations/v0.9.0-upgrade.md) |
 | Product surface | [Feature map](product/feature-map.md) and [Evaluation guide](product/evaluation-guide.md) |
 | Grounded AI Assistant | [Global Assistant recovery](architecture/v1.3-global-assistant-product-recovery.md), [V3.2 semantic grounding](architecture/v1.1-ai-assistant-v3-2-semantic-grounding.md) and [Part B analytics](architecture/v1.2-ai-assistant-part-b-global.md) |
-| AI providers, Ollama, llama.cpp and OpenRouter | [External AI provider abstraction](architecture/v0.7-external-ai-provider-abstraction.md) and [llama.cpp Runtime](architecture/v0.7.1-llama-cpp-runtime.md) |
+| AI inference gateway, llama.cpp and GPU server | [AI inference gateway](operations/ai-inference-gateway.md) and [AI execution gateway design](architecture/v0.8-ai-execution-gateway.md) |
+| AI provider registry: Ollama, OpenRouter and others | [External AI provider abstraction](architecture/v0.7-external-ai-provider-abstraction.md) and [llama.cpp Runtime](architecture/v0.7.1-llama-cpp-runtime.md) |
 | AI data governance | [AI Data Control policy](architecture/v0.7-ai-data-control-policy.md) |
 | Qdrant semantic memory | [Qdrant Semantic Memory](architecture/v0.7-qdrant-semantic-memory.md) |
 | Recommended playbooks | [Metadata-aware indexing](architecture/v0.7.0-qdrant-playbook-metadata-indexing.md) and [LLM synthesis](architecture/v0.7.0-qdrant-recommended-playbooks-llm.md) |

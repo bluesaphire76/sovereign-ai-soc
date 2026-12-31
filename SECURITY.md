@@ -17,7 +17,11 @@ The project is designed to support:
 - Qdrant semantic memory;
 - Detection Control and remediation governance;
 - service-operation auditability.
-- local AI runtime governance for Ollama and optional llama.cpp.
+- one inference gateway for all AI text, in front of llama.cpp or of a GPU server
+  inside your network;
+- actions on routers, switches and firewalls, each approved by an administrator;
+- an optional MCP server, so that an AI assistant can read the SOC and ask for
+  actions.
 
 AI is used to support investigation, summarization and remediation planning.
 Semantic memory supports retrieval. Neither is an autonomous decision or
@@ -89,7 +93,14 @@ The following are considered in scope:
 - unauthorized external transmission of SOC context;
 - semantic-memory authorization or data-isolation failures;
 - Detection Control/remediation approval bypass;
-- arbitrary command execution through Service Operations.
+- arbitrary command execution through Service Operations;
+- an action on a network device without the approval of an administrator, against a
+  protected address, or that does not end;
+- a command or a value that reaches a network device outside the fixed actions of a
+  skill;
+- exposure of the credentials of the network devices, or of the token of a block
+  list;
+- an MCP client that can do more than read and ask for an action.
 
 The following are generally out of scope:
 
@@ -118,7 +129,15 @@ Recommended secure deployment practices:
   Alloy to trusted local networks/endpoints;
 - expose Grafana, Qdrant, llama.cpp native/router UI and other operational
   consoles only through trusted internal or HTTPS-first access paths;
-- use narrow sudoers rules for Service Operations.
+- use narrow sudoers rules for Service Operations;
+- before allowing actions on a network device, list your servers, management network
+  and hypervisors in `SOAR_PROTECTED_TARGETS`, compare the key of the device with one
+  you trust, and give the SOC the least privilege that the device offers;
+- give the MCP server an account of its own with the role `ANALYST`, and decide first
+  whether the data it reads may go to the provider of the assistant;
+- protect the operating system user of the SOC (`ai-soc`). The SOAR executor runs as a
+  user of its own, but it loads the code that `ai-soc` owns. The remaining limits are in
+  [SOAR on Network Devices](docs/architecture/soar-network-actions.md#what-this-does-not-cover).
 
 ## Secrets handling
 
@@ -131,7 +150,8 @@ The repository must not contain:
 - production database credentials;
 - Cloudflare tunnel credentials;
 - Wazuh credentials.
-- external AI provider credentials.
+- external AI provider credentials;
+- credentials, addresses or configurations of real network devices.
 
 Use the provided example files as templates only.
 
