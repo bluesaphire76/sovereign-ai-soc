@@ -1,0 +1,16 @@
+flowchart LR
+  analyst["Analyst"] -->|"asks"| pages["SOAR pages / Activity, Devices"]
+  admin["Administrator"] -->|"approves with a password"| pages
+  assistant["AI assistant, optional"] <-->|"stdio"| mcp["MCP server / ten tools, none decides"]
+
+  pages --> api["SOC API / roles, limits, protected addresses"]
+  mcp -->|"ANALYST account"| api
+  alertmanager["Alertmanager"] -->|"alerts about the SOC itself"| api
+
+  api <--> postgres[("PostgreSQL / requests, decisions, results")]
+  postgres <--> executor["SOAR executor / own user, holds the keys"]
+
+  executor -->|"SSH, read only"| mikrotik["MikroTik router"]
+  mikrotik -->|"downloads its block list every minute"| api
+  executor -->|"SSH"| cisco["Cisco switch"]
+  executor -. "HTTPS, off by default" .-> fortigate["FortiGate firewall"]

@@ -4,7 +4,7 @@ This folder contains the product screenshots used by the Sovereign AI SOC README
 
 ## Screenshot inventory
 
-Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release.
+Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release. 31-35 show the SOAR pages, which are on `main` after v1.0.1, with sample data.
 
 | # | Screenshot | Purpose |
 |---:|---|---|
@@ -38,6 +38,11 @@ Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless 
 | 28 | [DNS Telemetry from Suricata](28-dns-telemetry-suricata.png) | DNS questions seen by the Suricata sensors, with answer status and top domains |
 | 29 | [Network Top Talkers](29-network-top-talkers.png) | Network events with the top talkers by traffic volume |
 | 30 | [Exposure Scan Profiles](30-exposure-scan-profiles.png) | New scan dialog with the configuration audit profile (administrator view) |
+| 31 | [SOAR Activity](31-soar-activity.png) | Requests that wait for an administrator, one of them from an AI assistant, and a block in force |
+| 32 | [SOAR Approval](32-soar-approval.png) | Approval of a block: what changes, how it ends, the dry run and the password |
+| 33 | [SOAR Devices](33-soar-devices.png) | The devices, the search for the port of a host and the skills |
+| 34 | [Request from an Incident](34-soar-request-from-incident.png) | Asking for a block from the Response tab of an incident (analyst view) |
+| 35 | [Platform Alerts](35-soar-platform-alerts.png) | Alerts about the platform itself, which an administrator validates |
 
 ## How the v1.0.1 set was captured
 
@@ -62,6 +67,17 @@ Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless 
 - **Checks.** A capture was refused when the page text or a form field still
   contained a private pattern or a real domain name, and every image was
   reviewed before commit.
+
+## How the SOAR set was captured
+
+- **Source.** The interface of `main`, built and opened on a development computer
+  with a 1440x900 viewport. The browser received sample answers in place of the API.
+  No SOC and no network device was connected.
+- **Data.** Every name, incident, device and key is invented. Addresses come from the
+  documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`. The
+  texts of the dry runs and of the alerts are the ones that the code writes.
+- **What they do not show.** They are not evidence of a test on a real device. What
+  was tested is in [Network devices](../../operations/network-devices.md).
 
 ## Maintenance checklist
 
