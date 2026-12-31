@@ -74,6 +74,12 @@
   scan of v0.61.1 finds no critical and 32 high. Flags, port and
   Prometheus job are unchanged. To update a running stack, pull the image
   and recreate only the `cadvisor` service.
+- es-toolkit 1.54.0, used by the charts in the browser, fixes CVE-2026-144776.
+  Among the development tools, js-yaml 4.3.3, minimatch 11.0.31 and semver 6.3.2
+  and 7.8.6 fix denial of service and cache poisoning.
+- SOAR > Devices no longer builds its answer from an exception when
+  `SOAR_PROTECTED_TARGETS` is wrong. The message is the same, and it never held a
+  stack trace.
 
 ## v1.0.1 - 2026-12-13
 

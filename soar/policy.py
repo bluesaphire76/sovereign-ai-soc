@@ -42,15 +42,25 @@ def _networks(values: Iterable[str], reason: str) -> list[Protected]:
     return found
 
 
-def configured_targets() -> list[str]:
-    """SOAR_PROTECTED_TARGETS. A mistake stops every action, instead of leaving a host unprotected."""
-    values = [value.strip() for value in os.getenv("SOAR_PROTECTED_TARGETS", "").split(",") if value.strip()]
-    for value in values:
+def _listed_targets() -> list[str]:
+    return [value.strip() for value in os.getenv("SOAR_PROTECTED_TARGETS", "").split(",") if value.strip()]
+
+
+def configuration_problem() -> str | None:
+    """A mistake in SOAR_PROTECTED_TARGETS stops every action, instead of leaving a host unprotected."""
+    for value in _listed_targets():
         try:
             ipaddress.IPv4Network(value, strict=False)
-        except ValueError as exc:
-            raise PolicyError(f"SOAR_PROTECTED_TARGETS contains '{value}', which is not an IPv4 address or network.") from exc
-    return values
+        except ValueError:
+            return f"SOAR_PROTECTED_TARGETS contains '{value}', which is not an IPv4 address or network."
+    return None
+
+
+def configured_targets() -> list[str]:
+    problem = configuration_problem()
+    if problem:
+        raise PolicyError(problem)
+    return _listed_targets()
 
 
 def _rows(name: str) -> list[list[str]]:

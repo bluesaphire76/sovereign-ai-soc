@@ -22,7 +22,7 @@ from models import SoarAction, SoarDevice, WorkerHeartbeat, utc_now
 from soar.audit import record_audit
 from soar.common import aware, iso, require_admin, require_operator
 from soar.mikrotik_setup import URL, removal_script, setup_script
-from soar.policy import PolicyError, protected_networks
+from soar.policy import PolicyError, configuration_problem, protected_networks
 from soar.skills import Skill, get_skill
 
 
@@ -85,19 +85,15 @@ def serialize_device(row: SoarDevice) -> dict[str, Any]:
 
 
 def list_devices(db) -> dict[str, Any]:
-    try:
-        protected = [
-            {"network": str(item.network).removesuffix("/32"), "reason": item.reason}
-            for item in protected_networks(db)
-        ]
-        protected_error = None
-    except PolicyError as exc:
-        protected, protected_error = [], str(exc)
+    problem = configuration_problem()
+    protected = [] if problem else protected_networks(db)
     return {
         "items": [serialize_device(row) for row in db.query(SoarDevice).order_by(SoarDevice.name).all()],
         "executor": executor_state(db),
-        "protected": protected,
-        "protected_error": protected_error,
+        "protected": [
+            {"network": str(item.network).removesuffix("/32"), "reason": item.reason} for item in protected
+        ],
+        "protected_error": problem,
     }
 
 
