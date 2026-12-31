@@ -32,6 +32,11 @@ export async function downloadBackendFile(
     filenameFromContentDisposition(response.headers.get("Content-Disposition")) ||
     fallbackFilename;
 
+  saveFile(blob, filename);
+}
+
+/** Hand a file to the browser as a download. */
+export function saveFile(blob: Blob, filename: string) {
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
 

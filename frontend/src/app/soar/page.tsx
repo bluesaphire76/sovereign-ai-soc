@@ -20,13 +20,21 @@ import {
   EnterpriseSeverityBadge,
   EnterpriseSkeleton,
 } from "@/components/enterprise";
+import ActionDecisionDialog, { type ActionDecision } from "@/components/soar/ActionDecisionDialog";
+import ActionItem from "@/components/soar/ActionItem";
+import RequestActionDialog from "@/components/soar/RequestActionDialog";
+import { usePolling } from "@/components/soar/usePolling";
 import { errorMessage, getJson, sendJson } from "@/lib/api";
 import { fetchCurrentUser, getStoredUser, type AuthUser } from "@/lib/auth";
 import { formatDateTime, humanizeLabel, relativeTime } from "@/lib/format";
-import { SOC_CONTROL_CLASSES, cx, type SocTone } from "@/lib/semantic-styles";
-import { SOAR_ACTIVITY_CHANGED, type SoarAlert, type SoarSummary } from "@/lib/soar";
-
-const POLL_MS = 30_000;
+import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES, cx, type SocTone } from "@/lib/semantic-styles";
+import {
+  SOAR_ACTIVITY_CHANGED,
+  isMoving,
+  type SoarAction,
+  type SoarAlert,
+  type SoarSummary,
+} from "@/lib/soar";
 
 type Proposal = {
   id: number;
@@ -45,6 +53,7 @@ type Proposal = {
 };
 
 type AlertView = "open" | "validated";
+type ActionView = "open" | "closed";
 
 type Decision =
   | { kind: "approve" | "reject"; proposal: Proposal }
@@ -87,6 +96,10 @@ export default function SoarActivityPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [summary, setSummary] = useState<SoarSummary | null>(null);
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [actions, setActions] = useState<Partial<Record<ActionView, SoarAction[]>>>({});
+  const [actionView, setActionView] = useState<ActionView>("open");
+  const [actionDecision, setActionDecision] = useState<ActionDecision | null>(null);
+  const [asking, setAsking] = useState(false);
   const [alerts, setAlerts] = useState<Partial<Record<AlertView, SoarAlert[]>>>({});
   const [alertView, setAlertView] = useState<AlertView>("open");
   const [refreshing, setRefreshing] = useState(false);
@@ -97,6 +110,7 @@ export default function SoarActivityPage() {
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
   const isAdmin = user?.role === "ADMIN";
+  const moving = actions.open?.some(isMoving) ?? false;
 
   useEffect(() => {
     fetchCurrentUser()
@@ -107,13 +121,16 @@ export default function SoarActivityPage() {
   const load = useCallback(async () => {
     try {
       setRefreshing(true);
-      const [summaryData, proposalData, alertData] = await Promise.all([
+      const [summaryData, proposalData, openData, closedData, alertData] = await Promise.all([
         getJson<SoarSummary>("/soar/summary"),
         getJson<{ items: Proposal[] }>("/remediation/proposals?status=PROPOSED"),
+        getJson<{ items: SoarAction[] }>("/soar/actions?state=open"),
+        actionView === "closed" ? getJson<{ items: SoarAction[] }>("/soar/actions?state=closed") : null,
         getJson<{ items: SoarAlert[] }>(`/soar/alerts?state=${alertView}`),
       ]);
       setSummary(summaryData);
       setProposals(proposalData.items);
+      setActions((current) => ({ open: openData.items, closed: closedData?.items ?? current.closed }));
       setAlerts((current) => ({ ...current, [alertView]: alertData.items }));
       setError(null);
     } catch (err) {
@@ -121,17 +138,22 @@ export default function SoarActivityPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [alertView]);
+  }, [actionView, alertView]);
+  usePolling(load, moving);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
-    const interval = window.setInterval(() => void load(), POLL_MS);
+  function changed() {
+    window.dispatchEvent(new Event(SOAR_ACTIVITY_CHANGED));
+    void load();
+  }
 
-    return () => {
-      window.clearTimeout(timer);
-      window.clearInterval(interval);
-    };
-  }, [load]);
+  async function repeatDryRun(action: SoarAction) {
+    try {
+      await sendJson(`/soar/actions/${action.id}/dry-run`, "POST");
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
 
   function open(next: Decision) {
     setNote("");
@@ -167,14 +189,26 @@ export default function SoarActivityPage() {
     }
   }
 
+  const requests = actions.open?.filter((action) => action.state === "REQUESTED") ?? null;
+  const inForce = actions.open?.filter((action) => action.state !== "REQUESTED") ?? null;
+  const visibleActions = actionView === "open" ? inForce : actions.closed ?? null;
   const visibleAlerts = alerts[alertView] ?? null;
   const pipeline = summary?.alert_pipeline;
+  const executor = summary?.executor;
+  const hasDevices = Boolean(executor);
 
   return (
     <AppShell>
       <EnterprisePageHeader
         title="SOAR activity"
-        description="Requests and platform alerts that wait for an administrator. Analysts can follow them here; only administrators decide."
+        description="Requests, actions on the network and platform alerts. Analysts ask and follow; only administrators decide."
+        primaryAction={
+          hasDevices && (
+            <EnterpriseButton tone="primary" onClick={() => setAsking(true)}>
+              Request an action
+            </EnterpriseButton>
+          )
+        }
         secondaryActions={
           <EnterpriseIconButton
             icon={<RefreshCw aria-hidden="true" className={cx("h-4 w-4", refreshing && "animate-spin")} />}
@@ -200,19 +234,78 @@ export default function SoarActivityPage() {
           />
         )}
 
+        {executor && executor.status !== "OK" && (
+          <EnterpriseErrorState
+            title="The SOAR executor is not running"
+            message="Requests are not tried or approved, and the SOC does not follow the actions in force: a switch port stays off after its time. Start the service ai-soc-soar-executor on the SOC host."
+          />
+        )}
+        {summary !== null && summary.device_decisions > 0 && (
+          <p
+            role="status"
+            className={cx(
+              "rounded-lg border p-3 text-sm leading-6",
+              SOC_TONE_CLASSES.warning.panel,
+              SOC_TONE_CLASSES.warning.text
+            )}
+          >
+            {summary.device_decisions === 1 ? "A device shows" : `${summary.device_decisions} devices show`} a key
+            that an administrator has to confirm.{" "}
+            <Link href="/soar/devices" className={cx("underline", SOC_CONTROL_CLASSES.focus)}>
+              Open SOAR devices
+            </Link>
+          </p>
+        )}
+
         <EnterpriseSection
           title="Approval requests"
-          description="Approving records your decision. It does not change a firewall, an endpoint or a service."
+          description="An approved action on a device starts at once and ends by itself. Approving any other proposal only records your decision."
         >
-          {proposals === null ? (
+          {proposals === null || requests === null ? (
             !error && <EnterpriseSkeleton label="Loading approval requests" />
-          ) : proposals.length === 0 ? (
+          ) : proposals.length + requests.length === 0 ? (
             <EnterpriseEmptyState
               title="No request waits for approval"
-              description="Proposals submitted from an incident or a case appear here."
+              description="Requests sent from an incident or a case appear here."
             />
           ) : (
             <ul className="divide-y divide-slate-800">
+              {requests.map((action) => (
+                <ActionItem
+                  key={`action-${action.id}`}
+                  action={action}
+                  showState={false}
+                  buttons={
+                    <>
+                      {action.dry_run_at && action.approval_obstacle && (
+                        <EnterpriseButton size="xs" onClick={() => void repeatDryRun(action)}>
+                          Repeat dry run
+                        </EnterpriseButton>
+                      )}
+                      {isAdmin && (
+                        <>
+                          <EnterpriseButton
+                            tone="primary"
+                            size="xs"
+                            disabled={Boolean(action.approval_obstacle)}
+                            title={action.approval_obstacle ?? undefined}
+                            onClick={() => setActionDecision({ kind: "approve", action })}
+                          >
+                            Approve
+                          </EnterpriseButton>
+                          <EnterpriseButton
+                            tone="danger"
+                            size="xs"
+                            onClick={() => setActionDecision({ kind: "reject", action })}
+                          >
+                            Reject
+                          </EnterpriseButton>
+                        </>
+                      )}
+                    </>
+                  }
+                />
+              ))}
               {proposals.map((proposal) => {
                 const source = proposalSource(proposal);
                 const target = proposalTarget(proposal);
@@ -279,6 +372,46 @@ export default function SoarActivityPage() {
             </ul>
           )}
         </EnterpriseSection>
+
+        {(hasDevices || (inForce !== null && inForce.length > 0)) && (
+          <EnterpriseSection
+            title="Actions on devices"
+            description="What the SOC changed on the network, and when it ends."
+          >
+            <EnterpriseQuickFilters<ActionView>
+              label="Actions shown"
+              className="mb-4"
+              items={[
+                { id: "open", label: "In force", count: inForce?.length ?? null },
+                { id: "closed", label: "History" },
+              ]}
+              value={actionView}
+              onChange={setActionView}
+            />
+            {visibleActions === null ? (
+              !error && <EnterpriseSkeleton label="Loading actions" rows={2} />
+            ) : visibleActions.length === 0 ? (
+              <EnterpriseEmptyState title={actionView === "open" ? "No action is in force" : "No action yet"} />
+            ) : (
+              <ul className="divide-y divide-slate-800">
+                {visibleActions.map((action) => (
+                  <ActionItem
+                    key={action.id}
+                    action={action}
+                    buttons={
+                      isAdmin &&
+                      ["APPROVED", "APPLYING", "ACTIVE"].includes(action.state) && (
+                        <EnterpriseButton size="xs" onClick={() => setActionDecision({ kind: "remove", action })}>
+                          End now
+                        </EnterpriseButton>
+                      )
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </EnterpriseSection>
+        )}
 
         <EnterpriseSection
           title="Alerts"
@@ -366,6 +499,14 @@ export default function SoarActivityPage() {
         onConfirm={() => void confirm()}
         onCancel={() => setDecision(null)}
       />
+      {actionDecision && (
+        <ActionDecisionDialog
+          decision={actionDecision}
+          onClose={() => setActionDecision(null)}
+          onDecided={changed}
+        />
+      )}
+      {asking && <RequestActionDialog onClose={() => setAsking(false)} onRequested={changed} />}
     </AppShell>
   );
 }
