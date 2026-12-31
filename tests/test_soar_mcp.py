@@ -14,6 +14,7 @@ import database
 from api import app
 from models import Incident, SoarAction
 from soar import mcp_server
+from soar.skills import list_skills
 from soar_lab import HOSTILE, PASSWORD, clock, db, lab  # noqa: F401
 
 
@@ -72,6 +73,7 @@ def test_no_tool_decides_executes_or_takes_a_command():
     assert set(tools["request_action"].input_schema["properties"]) == {
         "device_id", "action", "target", "minutes", "reason", "incident_id",
     }
+    assert set(tools["read_skill"].input_schema["properties"]["skill"]["enum"]) == {skill.key for skill in list_skills()}
 
 
 def test_from_an_incident_to_a_request_that_waits_for_an_administrator(lab, db, soc):  # noqa: F811

@@ -166,7 +166,7 @@ SERVICE_REGISTRY: dict[str, ServiceDefinition] = {
         risk_level="medium",
         description="Reads the network devices and does the actions approved in SOAR.",
         impact="Actions in force stay in force; new ones and those that end wait for the restart.",
-        post_restart_check="SOAR > Devices should show the executor as running.",
+        post_restart_check="The warning about the executor should disappear from SOAR > Devices.",
         command_family="systemd",
     ),
     "ai_soc_frontend": ServiceDefinition(

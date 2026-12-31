@@ -18,6 +18,7 @@ from auth_utils import verify_password
 from detection_matching import field_values
 from exposure_models import ExposureAsset
 from models import AppUser, Incident, SecurityAuditEvent, SoarAction, SoarDevice, utc_now
+from security.audit import request_client_ip
 from soar.audit import record_audit, record_in_incident
 from soar.common import aware, iso, require_admin, require_operator
 from soar.devices import OK, executor_state, get_device, hash_token
@@ -272,6 +273,11 @@ def approve_action(
         raise HTTPException(status_code=409, detail=obstacle)
     if executor_state(db, now=now)["status"] != "OK":
         raise HTTPException(status_code=409, detail="The SOAR executor is not running, so nothing would happen.")
+    if request_client_ip(request) == row.target:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You are connected from {row.target}: you would lose the SOC. Approve from another computer.",
+        )
     # The lock on the device makes two approvals at the same time count each other.
     device = get_device(db, row.device_id, lock=True)
     try:

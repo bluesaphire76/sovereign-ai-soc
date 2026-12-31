@@ -26,6 +26,8 @@ from soar.skills import get_skill  # noqa: E402
 
 
 POLL_SECONDS = 2
+# After a failure, so that the same error does not fill the log.
+PAUSE_SECONDS = 30
 CREDENTIAL_NAME = "ai-soc-soar.device-{id}"
 
 
@@ -72,8 +74,7 @@ def main() -> None:
     )
     logging.getLogger("soar.executor").info("started")
     while True:
-        executor.tick()
-        time.sleep(POLL_SECONDS)
+        time.sleep(POLL_SECONDS if executor.tick() else PAUSE_SECONDS)
 
 
 if __name__ == "__main__":

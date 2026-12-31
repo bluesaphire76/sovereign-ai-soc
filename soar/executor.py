@@ -14,6 +14,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator
 
+from sqlalchemy.exc import InterfaceError, OperationalError
+
 from models import SoarAction, SoarDevice, SoarLookup, WorkerHeartbeat, utc_now
 from soar.actions import (
     ACTIVE,
@@ -63,7 +65,9 @@ class SoarExecutor:
         self._now = now
         self._alive_at: datetime | None = None
 
-    def tick(self) -> None:
+    def tick(self) -> bool:
+        """One round of work. False when something failed: wait longer before the next one."""
+        done = True
         for step in (
             self.report_alive,
             self.check_devices,
@@ -74,8 +78,14 @@ class SoarExecutor:
         ):
             try:
                 step()
+            except (OperationalError, InterfaceError) as exc:
+                # The other steps need the database too. One line: a full disk must not get a full log.
+                log.error("the database does not answer: %s", str(exc.orig).partition("\n")[0])
+                return False
             except Exception:  # one kind of work must not stop the others
                 log.exception("%s failed", step.__name__)
+                done = False
+        return done
 
     def report_alive(self) -> None:
         now = self._now()

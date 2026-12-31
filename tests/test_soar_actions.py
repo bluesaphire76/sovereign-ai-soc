@@ -4,8 +4,9 @@ import json
 from datetime import timedelta
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 import routers.soar
 import soar.policy
@@ -30,9 +31,11 @@ def ask(db, target=HOSTILE, user=ANALYST, **changes):
     return actions.request_action(db, payload=payload, current_user=user)
 
 
-def approve(db, action_id=1, password=PASSWORD, user=ADMIN):
+def approve(db, action_id=1, password=PASSWORD, user=ADMIN, request=None):
     db.expire_all()  # each request of the API has a session of its own
-    return actions.approve_action(db, action_id=action_id, password=password, note=None, current_user=user)
+    return actions.approve_action(
+        db, action_id=action_id, password=password, note=None, current_user=user, request=request
+    )
 
 
 def refused(status, call, *args, **kwargs):
@@ -291,6 +294,17 @@ def test_the_limit_of_actions_in_force_is_checked_at_the_approval(lab, db):
     assert "the most allowed" in refused(409, approve, db, action_id=asked["id"])
 
 
+def test_an_administrator_cannot_cut_their_own_connection(lab, db):
+    ask(db)
+    lab.tick()
+
+    def coming_from(address):
+        return Request({"type": "http", "method": "POST", "path": "/", "headers": [], "client": (address, 1)})
+
+    assert "from another computer" in refused(409, approve, db, request=coming_from(HOSTILE))
+    assert approve(db, request=coming_from("192.0.2.200"))["state"] == "APPROVED"
+
+
 # --- what the executor checks again ----------------------------------------------------
 
 
@@ -388,6 +402,27 @@ def test_one_device_that_fails_does_not_stop_the_others(lab, db):
     states = {row.name: row.status for row in db.query(SoarDevice)}
     assert states == {"edge": "OK", "broken": "ERROR"}
     assert all(lab.action(number)["dry_run"]["ok"] for number in (1, 2))
+
+
+def test_a_database_that_does_not_answer_gives_one_line_and_a_pause(lab, db, monkeypatch, caplog):
+    def down():
+        raise OperationalError("SELECT 1", {}, Exception("connection refused\nIs the server running?"))
+
+    lab.now += timedelta(minutes=1)
+    with monkeypatch.context() as broken:
+        broken.setattr(lab.executor, "_sessions", down)
+        assert lab.executor.tick() is False
+    assert [record.getMessage() for record in caplog.records] == ["the database does not answer: connection refused"]
+    assert lab.executor.tick() is True
+
+
+def test_a_step_that_fails_does_not_stop_the_others(lab, db, monkeypatch):
+    approved(lab, db)
+    monkeypatch.setattr(lab.executor, "_find", lambda *_: 1 / 0)
+    db.add(SoarLookup(address=HOSTILE, requested_by_user_id=2))
+    db.commit()
+    assert lab.executor.tick() is False
+    assert lab.action()["state"] == "ACTIVE"
 
 
 # --- identity of the devices --------------------------------------------------------------

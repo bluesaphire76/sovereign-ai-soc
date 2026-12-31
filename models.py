@@ -681,7 +681,7 @@ class SoarAction(Base):
     target = Column(String, index=True, nullable=False)
     minutes = Column(Integer, nullable=False)
     reason = Column(Text, nullable=False)
-    incident_id = Column(Integer, ForeignKey("incidents.id"), index=True)
+    incident_id = Column(Integer, ForeignKey("incidents.id", ondelete="SET NULL"), index=True)
     requested_via = Column(String, default="WEB", nullable=False)
 
     state = Column(String, index=True, nullable=False)
