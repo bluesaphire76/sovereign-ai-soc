@@ -632,6 +632,7 @@ def firewall(certificate):
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(certificate / "cert.pem", certificate / "key.pem")
     server.socket = context.wrap_socket(server.socket, server_side=True)
     server.handle_error = lambda *args: None  # the driver closes connections it does not trust
@@ -668,6 +669,7 @@ def test_fortigate_does_not_clear_a_quarantine_that_ended_by_itself(firewall):
 def test_fortigate_does_not_wait_for_an_answer_one_byte_at_a_time(certificate, monkeypatch):
     monkeypatch.setattr("soar.drivers.base.ANSWER_SECONDS", 0.5)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(certificate / "cert.pem", certificate / "key.pem")
     listener = socket.create_server(("127.0.0.1", 0))
 

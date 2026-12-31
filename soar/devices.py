@@ -278,6 +278,7 @@ def _served_certificate(url: str) -> str:
     try:
         certificate = ssl.get_server_certificate((host, port), timeout=5)
         context = ssl.create_default_context(cadata=certificate)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.verify_flags = ssl.VERIFY_X509_PARTIAL_CHAIN
         with socket.create_connection((host, port), timeout=5) as sock:
             with context.wrap_socket(sock, server_hostname=host):

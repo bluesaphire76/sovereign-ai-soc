@@ -28,6 +28,7 @@ class FortiGateDriver(Driver):
         # The certificate is compared with the one an administrator confirmed:
         # a FortiGate normally shows a self-signed one, which no CA can vouch for.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         connection = http.client.HTTPSConnection(
