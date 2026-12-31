@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { ENTERPRISE_FIELD_CLASS, EnterpriseField } from "@/components/enterprise";
-import { SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
 import FormDialog from "./FormDialog";
-import { externalReceivers, type ProviderConfig, type ProvidersResponse } from "./provider-model";
+import { EXTERNAL_NOT_USED, type ProviderConfig, type ProvidersResponse } from "./provider-model";
 
 export type RegistryDraft = {
   default_provider: string;
@@ -36,7 +35,6 @@ export default function RegistryDialog({ data, saving, error, onSave, onClose }:
     draft.default_provider !== data.default_provider ||
     draft.external_providers_enabled !== data.external_providers_enabled ||
     draft.reason !== "";
-  const receivers = externalReceivers(data.providers, true);
 
   function change(patch: Partial<RegistryDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -81,19 +79,10 @@ export default function RegistryDialog({ data, saving, error, onSave, onClose }:
         <span>
           <span className="block text-sm font-medium text-slate-100">Allow external providers</span>
           <span className="block text-xs leading-5 text-slate-500">
-            When this is off, no external provider can receive data, whatever its own settings are.
+            {EXTERNAL_NOT_USED} None of them receives data, even when this is on.
           </span>
         </span>
       </label>
-
-      {draft.external_providers_enabled && (
-        <p className={cx("rounded-lg border p-3 text-sm", SOC_TONE_CLASSES.warning.card)}>
-          Security data may leave your network.{" "}
-          {receivers.length > 0
-            ? `Ready to receive it: ${receivers.map((provider) => provider.display_name).join(", ")}.`
-            : "No external provider is ready to receive it yet."}
-        </p>
-      )}
 
       <EnterpriseField label="Reason for the change" hint="Required. It is saved in the security audit.">
         <textarea

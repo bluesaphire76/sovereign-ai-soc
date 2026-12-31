@@ -4,12 +4,7 @@ import { useState } from "react";
 import { ENTERPRISE_FIELD_CLASS, EnterpriseField } from "@/components/enterprise";
 import { SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
 import FormDialog from "./FormDialog";
-import {
-  blocksExternalRequests,
-  csvToList,
-  providerTypeLabel,
-  type ProviderConfig,
-} from "./provider-model";
+import { EXTERNAL_NOT_USED, providerTypeLabel, type ProviderConfig } from "./provider-model";
 
 export type ProviderDraft = {
   enabled: boolean;
@@ -48,7 +43,6 @@ function providerToDraft(provider: ProviderConfig): ProviderDraft {
 type ProviderEditDialogProps = {
   provider: ProviderConfig;
   inUse: boolean;
-  externalEnabled: boolean;
   saving: boolean;
   error: string | null;
   onSave: (provider: ProviderConfig, draft: ProviderDraft) => void;
@@ -58,7 +52,6 @@ type ProviderEditDialogProps = {
 export default function ProviderEditDialog({
   provider,
   inUse,
-  externalEnabled,
   saving,
   error,
   onSave,
@@ -71,12 +64,6 @@ export default function ProviderEditDialog({
   function change(patch: Partial<ProviderDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
   }
-
-  const opensExternal =
-    provider.external &&
-    draft.enabled &&
-    !blocksExternalRequests(draft.redaction_mode) &&
-    csvToList(draft.feature_allowlist).length > 0;
 
   return (
     <FormDialog
@@ -108,6 +95,12 @@ export default function ProviderEditDialog({
       {inUse && !draft.enabled && (
         <p className={cx("rounded-lg border p-3 text-sm", SOC_TONE_CLASSES.warning.card)}>
           This provider answers all AI requests now. If you disable it, AI features stop working.
+        </p>
+      )}
+
+      {provider.external && (
+        <p className="rounded-lg border border-slate-800 p-3 text-sm text-slate-300">
+          {EXTERNAL_NOT_USED} {provider.display_name} receives no security data, whatever you set here.
         </p>
       )}
 
@@ -149,7 +142,7 @@ export default function ProviderEditDialog({
         label="Data handling"
         hint={
           provider.external
-            ? "Block external and Local only stop every request to this provider. With the other two, the policy of each feature in AI data control decides what is sent."
+            ? "Block external and Local only stop every request to this provider. With the other two, the policy of each feature in AI data control applies."
             : "Local providers normally use Local only."
         }
       >
@@ -179,14 +172,6 @@ export default function ProviderEditDialog({
         <p className="text-sm text-slate-400">
           API key: {provider.api_key_configured ? "set" : "not set"}. Keys are stored in the server
           configuration and are never shown here.
-        </p>
-      )}
-
-      {opensExternal && (
-        <p className={cx("rounded-lg border p-3 text-sm", SOC_TONE_CLASSES.warning.card)}>
-          {externalEnabled
-            ? `External providers are on. With these settings, ${provider.display_name} can receive security data${provider.configured ? "" : " as soon as its setup is complete"}.`
-            : `External providers are off now. If they are turned on, ${provider.display_name} can receive security data with these settings.`}
         </p>
       )}
 

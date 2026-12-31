@@ -106,6 +106,11 @@ const GATEWAY_KEY = "ai_execution_gateway";
 const GATEWAY_PROVIDER_KEY = "local_llama_cpp";
 /** Returned by a test of a provider that the gateway never uses. */
 export const GATEWAY_POLICY_ERROR = "GatewayFixedProviderPolicy";
+/**
+ * True whatever the settings are, because the gateway only uses GATEWAY_PROVIDER_KEY.
+ * If that changes, the pages that show this must warn that data can leave the network.
+ */
+export const EXTERNAL_NOT_USED = "The inference gateway does not use external providers.";
 
 const PROVIDER_TYPE_LABELS: Record<string, string> = {
   LOCAL_OLLAMA: "Ollama",
@@ -125,43 +130,15 @@ export function providerTypeLabel(provider: ProviderConfig) {
  * For external providers the mode only opens or blocks the way out: the policy
  * of each feature in AI data control decides what is in the request.
  */
-export function blocksExternalRequests(redactionMode: string) {
-  return redactionMode === "BLOCK_EXTERNAL" || redactionMode === "LOCAL_ONLY";
-}
-
 export function dataHandlingLabel(provider: ProviderConfig) {
   if (!provider.external) {
     return provider.redaction_mode === "LOCAL_ONLY"
       ? "Local only"
       : humanizeLabel(provider.redaction_mode);
   }
-  return blocksExternalRequests(provider.redaction_mode)
+  return provider.redaction_mode === "BLOCK_EXTERNAL" || provider.redaction_mode === "LOCAL_ONLY"
     ? "Blocks every request"
     : "Follows AI data control";
-}
-
-/** Why an external provider cannot receive data now; null when it can. */
-export function externalBlockReason(
-  provider: Pick<
-    ProviderConfig,
-    "enabled" | "configured" | "feature_allowlist" | "redaction_mode"
-  >,
-  externalEnabled: boolean
-) {
-  if (!externalEnabled) return "External providers are switched off.";
-  if (!provider.enabled) return "The provider is disabled.";
-  if (!provider.configured) return "The setup is incomplete.";
-  if (provider.feature_allowlist.length === 0) return "No feature may use it.";
-  if (blocksExternalRequests(provider.redaction_mode)) {
-    return "Its data handling blocks every request.";
-  }
-  return null;
-}
-
-export function externalReceivers(providers: ProviderConfig[], externalEnabled: boolean) {
-  return providers.filter(
-    (provider) => provider.external && externalBlockReason(provider, externalEnabled) === null
-  );
 }
 
 export function gatewayHealth(health: HealthResponse | null) {
@@ -217,7 +194,7 @@ function missingSetup(provider: ProviderConfig) {
 }
 
 /** One status for a provider that does not answer AI requests now. */
-export function standbyStatus(provider: ProviderConfig, externalEnabled: boolean): ProviderStatus {
+export function standbyStatus(provider: ProviderConfig): ProviderStatus {
   if (!provider.configured) {
     return {
       label: provider.enabled ? "Enabled, not configured" : "Not configured",
@@ -226,12 +203,9 @@ export function standbyStatus(provider: ProviderConfig, externalEnabled: boolean
     };
   }
   if (!provider.enabled) return { label: "Disabled", tone: "neutral" };
-  if (!provider.external) return { label: "Enabled", detail: "Not in use now.", tone: "neutral" };
-
-  const blocked = externalBlockReason(provider, externalEnabled);
-  return blocked
-    ? { label: "Enabled, blocked", detail: blocked, tone: "neutral" }
-    : { label: "Can receive data", detail: "Security data may leave the network.", tone: "warning" };
+  return provider.external
+    ? { label: "Enabled, not used", detail: EXTERNAL_NOT_USED, tone: "neutral" }
+    : { label: "Enabled", detail: "Not in use now.", tone: "neutral" };
 }
 
 /** Never show credentials that someone put inside an address. */

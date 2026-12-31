@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
+import { CheckCircle2, RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
   EnterpriseButton,
@@ -23,10 +23,10 @@ import ProviderTable, { StatusDot } from "./ProviderTable";
 import RegistryDialog, { type RegistryDraft } from "./RegistryDialog";
 import TechnicalDetails from "./TechnicalDetails";
 import {
+  EXTERNAL_NOT_USED,
   apiErrorMessage,
   csvToList,
   displayUrl,
-  externalReceivers,
   gatewayHealth,
   inUseStatus,
   providerInUse,
@@ -242,7 +242,7 @@ export default function AiProvidersPage() {
     <AppShell>
       <EnterprisePageHeader
         title="AI providers"
-        description="Which AI service answers the SOC, and whether security data can go to an external one."
+        description="Which AI service answers the SOC, and the settings of every provider."
         actions={
           <>
             {canManage && (
@@ -331,7 +331,6 @@ export default function AiProvidersPage() {
           key={editing.key}
           provider={editing}
           inUse={providerInUse(data.providers, data.health)?.key === editing.key}
-          externalEnabled={data.providers.external_providers_enabled}
           saving={savingKey === editing.key}
           error={dialogError}
           onSave={(provider, draft) => void saveProviderConfig(provider, draft)}
@@ -383,25 +382,22 @@ type ProvidersOverviewProps = {
 
 function ProvidersOverview({ data, ...tableProps }: ProvidersOverviewProps) {
   const { providers: registry, health } = data;
-  const externalEnabled = registry.external_providers_enabled;
   const inUse = providerInUse(registry, health);
   const healthOf = (provider: ProviderConfig) =>
     health.providers.find((item) => item.provider_key === provider.key) ?? gatewayHealth(health);
   const statusOf = (provider: ProviderConfig) =>
     provider.key === inUse?.key
       ? inUseStatus(provider, healthOf(provider))
-      : standbyStatus(provider, externalEnabled);
+      : standbyStatus(provider);
 
   const fallbackKey = registry.fallback_provider ?? health.fallback_provider ?? null;
-  const receivers = externalReceivers(registry.providers, externalEnabled);
   const rank = (provider: ProviderConfig) => {
     if (provider.key === inUse?.key) return 0;
-    if (receivers.includes(provider)) return 1;
-    if (provider.key === registry.default_provider) return 2;
-    return provider.enabled ? 3 : 4;
+    if (provider.key === registry.default_provider) return 1;
+    return provider.enabled ? 2 : 3;
   };
   const isUnused = (provider: ProviderConfig) =>
-    rank(provider) === 4 && !provider.configured && provider.key !== fallbackKey;
+    rank(provider) === 3 && !provider.configured && provider.key !== fallbackKey;
   const listed = registry.providers
     .filter((provider) => !isUnused(provider))
     .sort((left, right) => rank(left) - rank(right));
@@ -421,7 +417,6 @@ function ProvidersOverview({ data, ...tableProps }: ProvidersOverviewProps) {
         inUse={inUse}
         status={inUse ? statusOf(inUse) : null}
         fallbackKey={fallbackKey}
-        receivers={receivers}
       />
 
       <EnterpriseSection title="Providers">
@@ -446,25 +441,21 @@ function ProvidersOverview({ data, ...tableProps }: ProvidersOverviewProps) {
   );
 }
 
-/** What answers AI requests now, and whether data can go to an external service. */
+/** What answers AI requests now, and what happens to external providers. */
 function InUseSummary({
   registry,
   inUse,
   status,
   fallbackKey,
-  receivers,
 }: {
   registry: ProvidersResponse;
   inUse: ProviderConfig | null;
   status: ReturnType<typeof inUseStatus> | null;
   fallbackKey: string | null;
-  receivers: ProviderConfig[];
 }) {
   const nameOf = (key: string) =>
     registry.providers.find((provider) => provider.key === key)?.display_name ?? key;
-  const externalEnabled = registry.external_providers_enabled;
   const address = displayUrl(inUse?.runtime?.api_base_url ?? inUse?.base_url);
-  const receiverNames = receivers.map((provider) => provider.display_name).join(", ");
 
   return (
     <EnterpriseSection>
@@ -499,21 +490,10 @@ function InUseSummary({
         <div className="min-w-0">
           <dt className="text-sm text-slate-400">External providers</dt>
           <dd className="mt-1">
-            <span
-              className={cx(
-                "flex items-center gap-2 text-lg font-semibold tracking-tight",
-                externalEnabled ? "text-orange-300" : "text-slate-100"
-              )}
-            >
-              {externalEnabled && <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />}
-              {externalEnabled ? "On" : "Off"}
-            </span>
+            <span className="block text-lg font-semibold tracking-tight text-slate-100">Not used</span>
             <span className="mt-1 block text-sm leading-5 text-slate-400">
-              {!externalEnabled && "Security data goes only to local providers."}
-              {externalEnabled &&
-                (receivers.length > 0
-                  ? `Security data may leave your network. Ready to receive it: ${receiverNames}.`
-                  : "Security data may leave your network as soon as an external provider is ready.")}
+              {EXTERNAL_NOT_USED} None of them receives security data
+              {registry.external_providers_enabled && ", even though the settings allow them"}.
             </span>
           </dd>
         </div>
