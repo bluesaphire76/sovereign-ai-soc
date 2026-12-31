@@ -192,6 +192,11 @@ Controlled SOAR execution is intentionally narrow. It supports allowlisted inter
 High-impact and external remediation actions are represented as governed
 proposals only unless a separate explicitly approved connector is implemented.
 
+Blocking an address or isolating a switch port is a separate path, SOAR on
+[network devices](../operations/network-devices.md). An AI assistant connected
+through the MCP server can ask for such an action, choosing from a fixed list. It
+cannot approve, apply or remove one: an administrator decides, with a password.
+
 ## 10. HOW TO EXECUTE Guidance
 
 Detection Quality can generate AI-supported execution guidance for a recommended action. This is presented as practical remediation or validation guidance, not as an automatic command runner.

@@ -47,8 +47,12 @@ denied by default and generate `RBAC_DENIED` audit events.
 | Read remediation catalogs/proposals/history | Yes | Yes | Yes |
 | Create/edit/submit/cancel/convert proposals | Yes | Yes | No |
 | Approve/reject remediation proposals | Yes | No | No |
-| Read SOAR activity (requests and platform alerts) | Yes | Yes | No |
+| Read SOAR activity (requests, actions on devices and platform alerts) | Yes | Yes | No |
 | Validate platform alerts | Yes | No | No |
+| Read network devices and skills, check a device, find an address | Yes | Yes | No |
+| Request an action on a network device, repeat its dry run | Yes | Yes | No |
+| Approve (with password), reject or end an action on a network device | Yes | No | No |
+| Add, edit, connect or delete a network device, confirm its key, allow actions | Yes | No | No |
 | Execute approved allowlisted internal SOAR workflow action | Yes | Yes | No |
 | Read Health, service status and Operation History | Yes | Yes | Yes |
 | Request service restart preview | Yes | Yes | No |
@@ -68,6 +72,9 @@ denied by default and generate `RBAC_DENIED` audit events.
 `POST /soar/alerts/ingest` has no user session either, but it is not public: it
 accepts only processes on the SOC host, such as Alertmanager, and refuses
 requests forwarded by the reverse proxy.
+
+`GET /soar/blocklist` has no user session: each router shows its own token, from
+its own address, and receives only its own list.
 
 All other API routes require authentication.
 
@@ -93,6 +100,7 @@ Operator groups include:
 - Similar Incidents, Recommended Playbooks and semantic decision support;
 - Detection Control draft lifecycle, validation, previews and reviews;
 - remediation proposal preparation and internal conversion;
+- network device readings and requests for an action on a device;
 - service restart preview;
 - AI Data Control redaction/evaluation previews.
 
@@ -107,6 +115,7 @@ Privileged groups include:
 - Detection Control approval, apply, rollback, disable and direct rule writes;
 - remediation proposal approval/rejection;
 - platform alert validation;
+- network device management, and approval, rejection and end of actions on devices;
 - allowlisted service restart execution.
 
 ## Additional Object-Level Rules
@@ -116,6 +125,9 @@ Privileged groups include:
 - Raw incident timeline payloads are available only to ADMIN and ANALYST and
   audited when requested.
 - Semantic Memory UI/API is intentionally unavailable to VIEWER.
+- An action on a network device needs a recent dry run, the password of the
+  administrator and a target that is not protected. The SOAR executor applies the
+  same rules again before it acts.
 - Service restart requires an allowlisted service, reason and explicit
   confirmation in addition to ADMIN role.
 - Proposal conversion may impose stricter risk/action-specific ADMIN checks.

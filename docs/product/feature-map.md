@@ -16,6 +16,7 @@ implementation areas and validation evidence in the repository.
 | Detection governance | Settings > Detection control: lifecycle, versioning, validation, rollback, exceptions drafted from an incident and governed service restarts | `detection_control*`, `detection_rule_lifecycle.py`, `service_operations.py`, `deploy/sudoers/ai-soc-service-operations` | [Detection Rule Lifecycle](../architecture/v0.7-detection-rule-lifecycle.md), [User guide](user-guide.md) | detection control, lifecycle and service operation tests |
 | Remediation governance | Proposals, approvals, dry-run, rollback readiness and safe internal conversions | `remediation/`, remediation routers and services | [Governed Remediation Connectors](../architecture/v0.7-governed-remediation-connectors.md), [AI capabilities](ai-capabilities.md) | remediation and approval tests |
 | SOAR activity | Approval requests and platform alerts in one queue, validated by ADMIN; heartbeat of the alert chain | `soar/`, `routers/soar.py`, `frontend/src/app/soar/` | [User guide](user-guide.md), [Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md) | `tests/test_soar_activity.py` |
+| Actions on network devices | Inventory of routers, switches and firewalls, dry run, approval with password, time-limited blocks and port isolation, MCP server for AI assistants | `soar/`, `workers/soar_executor.py`, `routers/soar.py`, `frontend/src/app/soar/devices/`, `frontend/src/components/soar/` | [Network devices](../operations/network-devices.md), [User guide](user-guide.md) | `tests/test_soar_actions.py`, `tests/test_soar_drivers.py`, `tests/test_soar_mcp.py` |
 | Observability | Health, Prometheus metrics, Alertmanager, Loki/Alloy and Operation History | `platform_health.py`, `routers/metrics.py`, `service_operations.py` | [Admin guide](../operations/admin-guide.md), [Observability](../operations/v0.6.0-observability.md) | runtime validation, docs validation and dashboard JSON checks |
 | Reporting | Incident reports, case reports, evidence packs and executive PDFs | `report_builder.py`, `evidence_pack_builder.py`, `executive_pdf_builder.py` | [Reporting guide](reporting-guide.md) | report and export tests |
 | Deployment | Ubuntu guided preparation, Docker demo packaging and reverse-proxy artifacts | `install-demo.sh`, `scripts/install_demo_ubuntu.py`, `deploy/` | [Evaluation guide](evaluation-guide.md), [Deployment guide](../operations/deployment-guide.md), [Ubuntu installer](../operations/ubuntu-installer-guide.md) | installer, package and release checks |
@@ -24,6 +25,8 @@ implementation areas and validation evidence in the repository.
 
 - AI and Qdrant provide context and recommendations, not final authority.
 - External AI is disabled by default and governed by AI Data Control.
-- Controlled SOAR remains limited to allowlisted internal product records.
+- Controlled SOAR remains limited to allowlisted internal product records. Actions
+  on network devices are a separate path: a fixed list of actions, approved one by
+  one by an administrator, each with an end.
 - Production deployment requires operator-owned hardening beyond the local demo
   preparation flow.

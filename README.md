@@ -369,6 +369,8 @@ and [V3.2 Hybrid Semantic Grounding](docs/architecture/v1.1-ai-assistant-v3-2-se
 - LLM-backed remediation intelligence with governance labels, approval requirements, dry-run, rollback readiness and replay simulation.
 - Controlled SOAR support for allowlisted internal workflow actions such as remediation tasks, notes, case actions and audit records.
 - SOAR activity page where administrators approve requests and validate platform alerts, such as disk space running low.
+- Actions on network devices (MikroTik, Cisco Small Business, FortiGate prepared but off): block an address or isolate a port for a limited time, after a dry run and the approval of an administrator with their password.
+- MCP server that lets an AI assistant read the SOC and ask for such an action, never approve or apply one.
 - Executive insights and report enrichment for management-ready summaries.
 - Network, exposure and platform answers in the global Assistant: computed first, then written by the model from the computed facts only, and published only when every value in the text comes from them.
 - Runtime observability, timeout handling, deterministic fallback and visible LLM profile/model metadata when the local model is unavailable or routed by task.
@@ -377,8 +379,9 @@ and [V3.2 Hybrid Semantic Grounding](docs/architecture/v1.1-ai-assistant-v3-2-se
 The platform does not autonomously execute destructive or external operational
 response actions. AI and semantic memory provide interpretation,
 recommendations and draft guidance. Controlled execution is limited to
-allowlisted internal product records; firewall, EDR, identity, ticketing and
-external SOAR connectors remain disabled/proposal-only.
+allowlisted internal product records and to the actions on network devices that an
+administrator approves one by one; EDR, identity, ticketing and external SOAR
+connectors remain disabled/proposal-only.
 
 See [AI Capabilities](docs/product/ai-capabilities.md) for the full model.
 
@@ -403,7 +406,8 @@ The product is designed for analyst-controlled security operations:
 - ADMIN controls external AI enablement, Detection Control apply/rollback,
   semantic-memory operations and privileged service restarts.
 - Remediation remains human-governed through approval, dry-run, rollback readiness and audit trail checks.
-- Controlled SOAR actions are limited to allowlisted internal workflow records; external host, identity, firewall or endpoint changes are not executed.
+- Controlled SOAR actions are limited to allowlisted internal workflow records; identity, host and endpoint changes are not executed.
+- A network device changes only after an administrator approves the action with their password. Each action is on a fixed list, spares the protected addresses and ends by itself.
 - Admin-only areas such as Security Audit and user management remain protected by RBAC.
 - Evidence packs and audit trails preserve accountability.
 
@@ -653,6 +657,7 @@ python3 scripts/validate_public_ci_baseline.py
 - [Governed Remediation Connectors](docs/architecture/v0.7-governed-remediation-connectors.md)
 - [Service Operations and Operation History](docs/operations/v0.7-service-operations-history.md)
 - [Exposure Management](docs/operations/exposure-management.md)
+- [Network Devices](docs/operations/network-devices.md)
 - [v1.0.1 Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
 - [v1.0.1 Upgrade](docs/operations/v1.0.1-upgrade.md)
 - [v1.0.1 Release Readiness](docs/validation/v1.0.1-release-readiness.md)

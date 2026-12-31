@@ -16,6 +16,24 @@
   whole SOC, without any message in the interface.
 - `Watchdog`, an alert that always fires and works as a heartbeat: when
   Prometheus or Alertmanager stops, SOAR > Activity says so after 15 minutes.
+- Actions on network devices (`docs/operations/network-devices.md`): block an
+  address on a MikroTik router, isolate the port of a host on a Cisco SG300, SG350
+  or CBS switch, quarantine an address on a FortiGate.
+  - Each request goes through a dry run on the device and the approval of an
+    administrator, who types their password. Every action ends by itself, and "in
+    force" is always read back from the device.
+  - No action can touch the SOC, its gateway and DNS servers, the devices, or the
+    addresses in `SOAR_PROTECTED_TARGETS`.
+  - SOAR > Devices holds the inventory and finds the port of a host. An incident
+    has Response > Network actions, and its timeline shows the results.
+  - A new service, `ai-soc-soar-executor`, is the only one that holds the
+    credentials of the devices and talks to them. MikroTik routers give it
+    read-only access and download the block list by themselves.
+  - Tested on a virtual RouterOS 7.25. The Cisco and FortiGate skills were tried
+    only against simulated devices, and the FortiGate one is off by default.
+- MCP server (`./ai-soc mcp`): an AI assistant can read incidents, devices and
+  alerts, and ask for an action on a device. It cannot approve, apply or remove
+  one, and it refuses the account of an administrator.
 
 ### Fixed
 
@@ -23,14 +41,24 @@
   event: with millions of rows one Prometheus scrape took longer than the time
   between two scrapes, and the queries piled up. The new index
   `idx_network_events_latest` serves them and the Network events page.
+- An IP block suggested by the AI took its target from the first address in the
+  text of the recommendation, where the AI can repeat what an attacker wrote in a
+  log line. The target now comes from the source address of the alert; without
+  one, the suggestion becomes a remediation plan.
 
 ### Upgrade
 
+- Run `pip install -r requirements.txt`: the network devices need `paramiko` and
+  the MCP server needs `mcp`.
 - Run `scripts/create_soar_tables.py` and
-  `scripts/create_network_events_table.py`, which add the table `soar_alerts`
-  and the index. Building the index blocks new network events for as long as it
-  takes: seconds for a few million rows.
+  `scripts/create_network_events_table.py`, which add the tables `soar_*` and the
+  index. Building the index blocks new network events for as long as it takes:
+  seconds for a few million rows.
 - Restart Alertmanager and Prometheus to load the new configuration and rules.
+- To act on network devices, set `SOAR_PROTECTED_TARGETS` and install
+  `systemd/ai-soc-soar-executor.service`. Install
+  `deploy/sudoers/ai-soc-service-operations` again to restart it from Settings.
+  Without the executor the rest of the SOC works as before.
 
 ### Security
 

@@ -35,6 +35,8 @@ Security Audit records governance-relevant activity such as:
 - Detection Control lifecycle/configuration changes.
 - remediation proposal transitions and conversions.
 - service status/restart operations.
+- network devices: changes, confirmed keys, requests, approvals, results and wrong
+  passwords at an approval.
 
 The Security Audit page is intended for ADMIN users.
 
@@ -103,8 +105,31 @@ lifecycle transitions. Apply, rollback, approval and disable actions are
 ADMIN-only.
 
 Governed remediation can create internal records, documents and Detection
-Control drafts. External ticketing, firewall, EDR and SOAR connectors are
-disabled/proposal-only. Arbitrary shell input is not accepted.
+Control drafts. Its ticketing, firewall, EDR and SOAR connectors are
+disabled/proposal-only: approving a proposal changes nothing outside the SOC.
+Arbitrary shell input is not accepted.
+
+## Actions on Network Devices
+
+The SOC changes a network device only after an administrator approves the request
+with their password. The limits below are in the code, not in a prompt:
+
+- An action comes from the fixed list of a skill, on one IPv4 address, for a
+  limited time. Nobody, person or AI, can write a command.
+- Protected addresses are refused when an action is requested, when it is approved
+  and when it starts.
+- A separate service, the SOAR executor, holds the credentials. The API and the
+  MCP server cannot read them, and neither talks to a device.
+- The key or certificate of a device is confirmed by an administrator. If it
+  changes, the SOC does not log in.
+- MikroTik routers give the SOC read-only access and download the list of blocked
+  addresses by themselves, with their own limits on what they accept.
+- The MCP server works with an ANALYST account and has no tool to approve, apply or
+  remove an action. Text from logs and devices is marked as untrusted data.
+
+See [Network devices](../operations/network-devices.md).
+
+## Service Operations
 
 Service Operations uses a fixed allowlist and command shape. Restart execution
 is ADMIN-only, requires reason and confirmation, and stores a safe operation
