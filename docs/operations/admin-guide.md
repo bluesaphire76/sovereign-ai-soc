@@ -114,6 +114,10 @@ ADMIN-only. Analysts can prepare and validate drafts.
 Remediation proposals can be prepared by ADMIN/ANALYST and approved/rejected by
 ADMIN. External connector placeholders remain proposal-only.
 
+SOAR > Activity lists the proposals waiting for a decision and the platform
+alerts sent by Alertmanager. Only ADMIN validates them; every validation is
+recorded in Security Audit as `SOAR_ALERT_VALIDATED`.
+
 ## Service Operations
 
 Settings > Detection control > Services contains governed service status and

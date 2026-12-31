@@ -4,7 +4,7 @@ This guide follows the user-facing pages present in `frontend/src/app`.
 
 ## Navigation
 
-The sidebar has six sections plus System. Each section has tabs for its pages.
+The sidebar has seven sections plus System. Each section has tabs for its pages.
 
 | Section | Tabs |
 |---|---|
@@ -13,6 +13,7 @@ The sidebar has six sections plus System. Each section has tabs for its pages.
 | Cases | List, Board |
 | Detection | Quality |
 | Exposure | Overview, Assets, Findings, Scans |
+| SOAR | Activity (ADMIN and ANALYST) |
 | Assistant | Assistant (ADMIN and ANALYST) |
 | System > Health | Platform health, Operation history, Observability |
 | System > Settings | Detection control, Users, AI providers, AI data control, Semantic memory, Security audit |
@@ -422,6 +423,30 @@ It is ranked with CISA KEV, EPSS and CVSS.
 
 See [Exposure Management](../operations/exposure-management.md) for the risk
 formula, data sources and limits.
+
+## SOAR
+
+SOAR > Activity gathers what waits for an administrator. Analysts can follow it;
+only ADMIN decides. For administrators the menu shows how many items are waiting.
+
+- **Approval requests.** The remediation proposals submitted from an incident or
+  a case, with the action, its target, the risk and the reason.
+  - Approving records the decision. It does not change a firewall, an endpoint
+    or a service.
+  - Rejecting needs a reason, which the analyst reads in the request.
+- **Alerts.** Problems of the platform itself, sent by Prometheus and
+  Alertmanager: disk space running low, a stopped worker, a growing backlog.
+  - An alert stays under "To validate" until an administrator validates it, also
+    when it has ended.
+  - Validating means "seen and taken care of": it does not solve the problem.
+    If the problem ends and comes back, a new alert opens.
+  - "Validated" keeps the history, with who validated each alert, when and why.
+- **Platform alerts are not arriving.** This warning appears when Prometheus or
+  Alertmanager has been silent for 15 minutes. Until they are back, no alert can
+  reach the page.
+
+See [Alertmanager alerting](../operations/v0.7.0-alertmanager-wazuh-backlog-alerting.md)
+for the alert rules and the delivery.
 
 ## AI Providers
 

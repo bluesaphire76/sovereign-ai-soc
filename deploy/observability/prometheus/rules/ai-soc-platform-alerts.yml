@@ -1,0 +1,45 @@
+groups:
+  - name: ai-soc-platform
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: info
+          service: prometheus
+          domain: observability
+        annotations:
+          summary: "Alert delivery is working"
+          description: "Always firing. The SOC uses it as a heartbeat and reports when it stops arriving."
+
+      - alert: DiskSpaceLow
+        expr: 100 * node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 20
+        for: 10m
+        labels:
+          severity: warning
+          service: soc-host
+          domain: storage
+        annotations:
+          summary: "Disk space is running low on the SOC host"
+          description: "{{ $value | printf \"%.0f\" }}% of the root filesystem is free. If it fills up, PostgreSQL stops and the SOC records nothing: find what is growing before it reaches 10%."
+
+      - alert: DiskSpaceCritical
+        expr: 100 * node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 10
+        for: 5m
+        labels:
+          severity: critical
+          service: soc-host
+          domain: storage
+        annotations:
+          summary: "The SOC host is almost out of disk space"
+          description: "{{ $value | printf \"%.0f\" }}% of the root filesystem is free. Free some space now: when it fills up, PostgreSQL stops and new events and alerts are lost."
+
+      - alert: HostMetricsMissing
+        expr: up{job="node-exporter"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: node-exporter
+          domain: observability
+        annotations:
+          summary: "Disk space is not being measured"
+          description: "node-exporter has not answered for more than 10 minutes, so the disk space alerts cannot fire."

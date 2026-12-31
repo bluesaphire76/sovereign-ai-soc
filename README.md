@@ -368,6 +368,7 @@ and [V3.2 Hybrid Semantic Grounding](docs/architecture/v1.1-ai-assistant-v3-2-se
 - Detection Quality assistance for synthetic scenarios, weak coverage areas and next recommended action.
 - LLM-backed remediation intelligence with governance labels, approval requirements, dry-run, rollback readiness and replay simulation.
 - Controlled SOAR support for allowlisted internal workflow actions such as remediation tasks, notes, case actions and audit records.
+- SOAR activity page where administrators approve requests and validate platform alerts, such as disk space running low.
 - Executive insights and report enrichment for management-ready summaries.
 - Network, exposure and platform answers in the global Assistant: computed first, then written by the model from the computed facts only, and published only when every value in the text comes from them.
 - Runtime observability, timeout handling, deterministic fallback and visible LLM profile/model metadata when the local model is unavailable or routed by task.

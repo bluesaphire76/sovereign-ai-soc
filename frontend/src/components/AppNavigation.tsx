@@ -17,6 +17,7 @@ import {
   Settings,
   Shield,
   ShieldAlert,
+  Workflow,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -27,7 +28,9 @@ import {
   type NavigationIcon,
   type NavigationSection,
 } from "@/lib/navigation";
-import { SOC_CONTROL_CLASSES, cx } from "@/lib/semantic-styles";
+import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
+import { getJson } from "@/lib/api";
+import { SOAR_ACTIVITY_CHANGED, type SoarSummary } from "@/lib/soar";
 import {
   clearAuthSession,
   fetchCurrentUser,
@@ -48,15 +51,52 @@ const NAVIGATION_ICONS: Record<NavigationIcon, LucideIcon> = {
   "scan-search": ScanSearch,
   settings: Settings,
   "shield-alert": ShieldAlert,
+  workflow: Workflow,
 };
+
+const SOAR_REFRESH_MS = 60_000;
+
+/** What waits for this administrator in SOAR; other roles have nothing to validate. */
+function useSoarAttention(role: string | null) {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (role !== "ADMIN") return;
+
+    let active = true;
+    const refresh = () => {
+      getJson<SoarSummary>("/soar/summary")
+        .then((summary) => {
+          if (active) setCount(summary.attention_count);
+        })
+        .catch(() => {
+          // The badge is a hint: the SOAR page reports its own errors.
+        });
+    };
+
+    refresh();
+    const interval = window.setInterval(refresh, SOAR_REFRESH_MS);
+    window.addEventListener(SOAR_ACTIVITY_CHANGED, refresh);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener(SOAR_ACTIVITY_CHANGED, refresh);
+    };
+  }, [role]);
+
+  return role === "ADMIN" ? count : 0;
+}
 
 function SectionLink({
   section,
   active,
+  attention = 0,
   onNavigate,
 }: {
   section: NavigationSection;
   active: boolean;
+  attention?: number;
   onNavigate: () => void;
 }) {
   const Icon = NAVIGATION_ICONS[section.icon];
@@ -80,6 +120,17 @@ function SectionLink({
         strokeWidth={1.8}
       />
       <span className="min-w-0 flex-1 truncate">{section.label}</span>
+      {attention > 0 && (
+        <span
+          className={cx(
+            "shrink-0 rounded-full border px-1.5 text-xs font-semibold tabular-nums",
+            SOC_TONE_CLASSES.warning.badge
+          )}
+        >
+          {attention > 99 ? "99+" : attention}
+          <span className="sr-only"> to validate</span>
+        </span>
+      )}
     </Link>
   );
 }
@@ -99,6 +150,7 @@ export default function AppNavigation() {
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const sections = useMemo(() => getNavigationSections(user?.role ?? null), [user?.role]);
   const activeSection = findActiveSection(sections, pathname);
+  const soarAttention = useSoarAttention(user?.role ?? null);
   const primary = sections.filter((section) => section.area === "primary");
   const system = sections.filter((section) => section.area === "system");
 
@@ -214,6 +266,7 @@ export default function AppNavigation() {
                   key={section.id}
                   section={section}
                   active={activeSection?.id === section.id}
+                  attention={section.id === "soar" ? soarAttention : 0}
                   onNavigate={() => setMobileOpen(false)}
                 />
               ))}

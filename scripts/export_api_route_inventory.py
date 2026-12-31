@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -19,25 +19,12 @@ if str(REPO_ROOT) not in sys.path:
 from api import app  # noqa: E402
 
 
-def iter_api_routes(routes=None):
-    route_candidates = app.routes if routes is None else routes
-    for route in route_candidates:
-        if isinstance(route, APIRoute):
-            yield route
-            continue
-
-        effective_candidates = getattr(route, "effective_candidates", None)
-        if callable(effective_candidates):
-            yield from iter_api_routes(effective_candidates())
-            continue
-
-        nested_routes = getattr(route, "routes", None)
-        if nested_routes is not None:
-            yield from iter_api_routes(nested_routes)
-            continue
-
-        if all(hasattr(route, attr) for attr in ("path", "methods", "endpoint", "tags")):
-            yield route
+def iter_api_routes():
+    # Included routers stay nested in app.routes, in a form that changes between
+    # FastAPI releases: walk them with FastAPI's own iterator.
+    for context in iter_route_contexts(app.routes):
+        if isinstance(context.original_route, APIRoute):
+            yield context
 
 
 def build_route_inventory() -> list[dict[str, object]]:

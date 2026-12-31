@@ -81,10 +81,10 @@ def test_navigation_groups_pages_into_sections_with_tabs() -> None:
     shell = read(ROOT / "frontend" / "src" / "components" / "AppShell.tsx")
 
     for section in ('label: "Overview"', 'label: "Incidents"', 'label: "Cases"', 'label: "Detection"',
-                    'label: "Assistant"', 'label: "Health"', 'label: "Settings"'):
+                    'label: "SOAR"', 'label: "Assistant"', 'label: "Health"', 'label: "Settings"'):
         assert section in navigation
 
-    for href in ("/executive", "/cases/kanban", "/network-events", "/dns-telemetry",
+    for href in ("/soar", "/executive", "/cases/kanban", "/network-events", "/dns-telemetry",
                  "/settings/detection-control", "/system-information/operation-history",
                  "/admin/users", "/settings/ai-providers", "/settings/ai-data-control",
                  "/settings/semantic-memory", "/system-information/security-audit"):
