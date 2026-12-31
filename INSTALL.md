@@ -4,10 +4,12 @@ New to the repository? Read the
 [External User Quickstart](docs/external-user-quickstart.md) first for the
 shortest safe path, component requirements, and project boundaries.
 
-Existing v1.0.0 deployments: follow the [v1.0.1 upgrade procedure](docs/operations/v1.0.1-upgrade.md)
-and [release readiness](docs/validation/v1.0.1-release-readiness.md). v0.9.x
-deployments first follow the [v1.0.0 upgrade procedure](docs/operations/v1.0.0-upgrade.md),
-and v0.8.x deployments the [v0.9.0 upgrade procedure](docs/operations/v0.9.0-upgrade.md).
+Existing v1.0.1 deployments: follow the [v1.0.2 upgrade procedure](docs/operations/v1.0.2-upgrade.md)
+and [release readiness](docs/validation/v1.0.2-release-readiness.md). Older
+deployments first follow, in order, the procedures from their version:
+[v0.9.0](docs/operations/v0.9.0-upgrade.md) from v0.8.x,
+[v1.0.0](docs/operations/v1.0.0-upgrade.md) from v0.9.x and
+[v1.0.1](docs/operations/v1.0.1-upgrade.md) from v1.0.0.
 After replacing the production Next.js build used by `next start`, restart
 `ai-soc-frontend.service` before validating current JS/CSS assets. Isolated
 preview builds do not require that production restart.
@@ -63,6 +65,9 @@ operator-managed llama.cpp router with the standard GGUF alias or of a GPU serve
 your network. PostgreSQL, Qdrant, Grafana,
 Prometheus, Alertmanager, Loki, Grafana Alloy, Wazuh and Suricata depend on
 the selected deployment mode.
+
+The live deployment of this release runs PostgreSQL 19.0 and Qdrant 1.20. The Docker
+demo starts PostgreSQL 18.4 and Qdrant 1.15.
 
 ## System prerequisites
 
@@ -246,7 +251,7 @@ or starts services automatically.
 
 ## Optional: act on network devices and connect an AI assistant
 
-Both are on `main` after v1.0.1 and are off until you set them up:
+Both are new in v1.0.2 and are off until you set them up:
 
 - **SOAR on network devices.** Block an address on a MikroTik router or a FortiGate,
   or isolate a port on a Cisco small business switch, after an administrator approves.
@@ -255,8 +260,8 @@ Both are on `main` after v1.0.1 and are off until you set them up:
 - **MCP server.** An AI assistant such as Claude Code reads the SOC and asks for
   actions, but cannot approve them: follow [MCP Server](docs/operations/mcp-server.md).
 
-On a deployment made before these features, run first the steps under "Upgrade" in
-the Unreleased part of the [changelog](CHANGELOG.md).
+On a deployment made before v1.0.2, follow the
+[upgrade procedure](docs/operations/v1.0.2-upgrade.md) first.
 
 ## Initialize Qdrant semantic memory
 

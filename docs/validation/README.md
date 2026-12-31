@@ -1,12 +1,13 @@
 # Validation Documentation
 
 The current release validation entry point is
-[v1.0.1 release readiness](v1.0.1-release-readiness.md).
+[v1.0.2 release readiness](v1.0.2-release-readiness.md).
 Other files are retained as historical release evidence, scenario definitions
 or migration validation notes.
 
 ## Current Validation
 
+- [v1.0.2 release readiness](v1.0.2-release-readiness.md)
 - [v1.0.1 release readiness](v1.0.1-release-readiness.md)
 - [v1.0.0 release readiness](v1.0.0-release-readiness.md)
 - [v0.9.0 release hardening and readiness](v0.9.0-release-readiness.md)

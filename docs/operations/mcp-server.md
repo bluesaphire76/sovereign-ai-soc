@@ -5,8 +5,8 @@ incidents and network devices and ask for an action on a device. It cannot
 approve, start or end one: an administrator decides in SOAR > Activity.
 
 MCP is the [Model Context Protocol](https://modelcontextprotocol.io/), the common
-way to give tools to an AI assistant. The server is on `main` after v1.0.1 and is
-not part of a release yet. It is optional: the SOC works the same without it.
+way to give tools to an AI assistant. The server is new in v1.0.2 and is optional:
+the SOC works the same without it.
 
 ## How the MCP Server Works
 

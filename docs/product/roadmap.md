@@ -1,8 +1,7 @@
 # Roadmap
 
-This roadmap separates published releases, what is on `main` but not in a release
-yet, and future work. The current release is `v1.0.1`; see its
-[release readiness](../validation/v1.0.1-release-readiness.md).
+This roadmap separates published releases and future work. The current release is
+`v1.0.2`; see its [release readiness](../validation/v1.0.2-release-readiness.md).
 
 | Version | Status | Theme | Highlights |
 |---|---:|---|---|
@@ -18,9 +17,9 @@ yet, and future work. The current release is `v1.0.1`; see its
 | v0.9.0 | Released | UX Harmonization | Shared design system, harmonized SOC workflows, responsive/accessibility validation and last-enabled-ADMIN protection. |
 | v1.0.0 | Released | Redesigned Interface, Exposure Management and Operational Hardening | Decision-first interface with dark/light themes and one severity palette, exposure management with KEV/EPSS/CVSS risk, worker-enforced suppressions and exceptions with regex time limits, remote OpenAI-compatible inference, CPU semantic proof and remote Suricata sensors. |
 | v1.0.1 | Released | Guided Investigation, Assistant Answers and Exposure Checks | Investigation guide on the incident page with reasoned status changes, Assistant answers on network traffic, exposure and the platform, DNS telemetry from Suricata and top talkers, full TCP, configuration audit and UDP scan profiles with 33 configuration checks, Detection control in Settings with exceptions drafted from incidents, Suricata ingest and service restart fixes. |
-| Next | On `main`, not released | SOAR on Network Devices and MCP | SOAR > Activity with approval requests and validated platform alerts, blocks and port isolation on MikroTik, Cisco and FortiGate with dry run, approval and automatic end, MCP server for AI assistants, disk-space and heartbeat alerts. |
+| v1.0.2 | Released | SOAR on Network Devices, MCP Server and Platform Alerts | SOAR > Activity with approval requests and validated platform alerts, blocks and port isolation on MikroTik, Cisco and FortiGate with dry run, approval and automatic end, MCP server for AI assistants, disk-space and heartbeat alerts. |
 
-## On `main`, Not in a Release Yet
+## New in v1.0.2
 
 | Feature | How it works | Tested on |
 |---|---|---|
@@ -29,8 +28,8 @@ yet, and future work. The current release is `v1.0.1`; see its
 | [MCP server](../operations/mcp-server.md) | An AI assistant reads the SOC and asks for an action, never approves one | Python MCP client, not a commercial assistant |
 | Alerts for disk space and for the alert chain itself | Prometheus and Alertmanager deliver to SOAR > Activity | Live deployment |
 
-The first use on a physical router is still to be done. The details and the upgrade
-steps are under "Unreleased" in the [changelog](../../CHANGELOG.md).
+The first use on a physical router is still to be done. The details are in the
+[release notes](../releases/RELEASE_NOTES_v1.0.2.md).
 
 ## Completed Product Themes
 

@@ -9,6 +9,7 @@
 - [Exposure management](exposure-management.md)
 - [MCP server](mcp-server.md)
 - [Network devices](network-devices.md)
+- [v1.0.2 upgrade from v1.0.1](v1.0.2-upgrade.md)
 - [v1.0.1 upgrade from v1.0.0](v1.0.1-upgrade.md)
 - [v1.0.0 upgrade from v0.9.0](v1.0.0-upgrade.md)
 - [v0.9.0 upgrade and production build consistency](v0.9.0-upgrade.md)

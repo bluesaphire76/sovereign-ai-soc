@@ -2,12 +2,11 @@
 
 This is the canonical documentation entry point for the repository.
 
-The current release is v1.0.1, Guided Investigation, Assistant Answers and Exposure Checks.
-The documentation below describes the `main` branch unless marked historical: that
-is this release plus SOAR on network devices and the MCP server, not in a release
-yet. See the [release notes](releases/RELEASE_NOTES_v1.0.1.md),
-[release readiness](validation/v1.0.1-release-readiness.md) and what is new on
-`main` in the [changelog](../CHANGELOG.md).
+The current release is v1.0.2, SOAR on Network Devices, MCP Server and Platform Alerts.
+The documentation below describes this release unless marked historical. See the
+[release notes](releases/RELEASE_NOTES_v1.0.2.md),
+[release readiness](validation/v1.0.2-release-readiness.md) and the
+[changelog](../CHANGELOG.md).
 
 ## Start Here
 
@@ -36,7 +35,8 @@ yet. See the [release notes](releases/RELEASE_NOTES_v1.0.1.md),
 
 | Area | Documentation |
 |---|---|
-| v1.0.1 release | [Release notes](releases/RELEASE_NOTES_v1.0.1.md), [upgrade](operations/v1.0.1-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| v1.0.2 release | [Release notes](releases/RELEASE_NOTES_v1.0.2.md), [upgrade](operations/v1.0.2-upgrade.md) and [screenshots](assets/screenshots/README.md) |
+| v1.0.1 release | [Release notes](releases/RELEASE_NOTES_v1.0.1.md) and [upgrade from v1.0.0](operations/v1.0.1-upgrade.md) |
 | v1.0.0 release | [Release notes](releases/RELEASE_NOTES_v1.0.0.md) and [upgrade from v0.9.0](operations/v1.0.0-upgrade.md) |
 | Exposure management | [Exposure management](operations/exposure-management.md) and the Exposure section of the [user guide](product/user-guide.md) |
 | Actions on network devices | [Network devices](operations/network-devices.md), [architecture](architecture/soar-network-actions.md) and the SOAR section of the [user guide](product/user-guide.md) |
@@ -61,7 +61,7 @@ yet. See the [release notes](releases/RELEASE_NOTES_v1.0.1.md),
 - `docs/product/`: user-facing behavior, workflows, demos and roadmap.
 - `docs/architecture/`: current architecture, security model and feature design.
 - `docs/operations/`: installation, administration, observability and runbooks.
-- `docs/releases/`: published release history, including the v1.0.1 release notes.
+- `docs/releases/`: published release history, including the v1.0.2 release notes.
 - `docs/ux-harmonization/`: v0.9.0 design system, implementation plan and final summary.
 - `docs/validation/`: historical validation evidence and current validation guides.
 - `docs/diagrams/`: editable Mermaid architecture sources.

@@ -31,7 +31,8 @@ response authority.
 
 | Version | Security support |
 |---|---|
-| `main` / v1.0.1 current baseline | Supported |
+| `main` / v1.0.2 current baseline | Supported |
+| v1.0.1 | Supported; upgrade to v1.0.2 for the fixed vulnerabilities in cAdvisor and in the chart library |
 | v1.0.0 | Supported; upgrade to v1.0.1 for the service restart allowlist and the recorded author of incident changes |
 | v0.9.x | Supported; last-enabled-ADMIN protection |
 | v0.8.x | Supported |

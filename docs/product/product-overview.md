@@ -21,9 +21,9 @@ It combines deterministic SOC controls with governed AI and semantic retrieval:
   platform itself.
 - SOAR on network devices: block an address or isolate a switch port on MikroTik,
   Cisco and FortiGate, with a dry run, the approval of an administrator and an
-  automatic end (on `main`, after v1.0.1).
+  automatic end (new in v1.0.2).
 - An MCP server, so that an AI assistant such as Claude Code can read incidents and
-  devices and ask for an action, never approve one (on `main`, after v1.0.1).
+  devices and ask for an action, never approve one (new in v1.0.2).
 - Local AI through one inference gateway, in front of llama.cpp or of a GPU server
   on your own network. External providers can be registered, but are disabled by
   default and not used by the gateway.

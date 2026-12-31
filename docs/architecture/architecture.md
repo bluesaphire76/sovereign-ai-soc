@@ -7,8 +7,8 @@ of a local llama.cpp runtime or a GPU server on the operator's own network.
 Separate services scan the network (exposure worker) and act on network devices
 after an approval (SOAR executor).
 
-SOAR on network devices, the MCP server and the queue of platform alerts are on
-`main` after v1.0.1. They are not part of a release yet.
+SOAR on network devices, the MCP server and the queue of platform alerts are new in
+v1.0.2.
 
 ## System Overview
 
