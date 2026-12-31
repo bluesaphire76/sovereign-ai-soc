@@ -443,12 +443,13 @@ def test_docker_status_without_sudo_permission_names_the_allowlist(monkeypatch):
     assert "deploy/sudoers/ai-soc-service-operations" in status["safe_error"]
 
 
-def test_suricata_ingest_and_exposure_worker_are_restartable_services():
+def test_the_other_workers_are_restartable_services():
     from service_operations import SERVICE_REGISTRY
 
     for key, unit in (
         ("ai_soc_suricata_ingest", "ai-soc-suricata-ingest"),
         ("ai_soc_exposure_worker", "ai-soc-exposure-worker"),
+        ("ai_soc_soar_executor", "ai-soc-soar-executor"),
     ):
         service = SERVICE_REGISTRY[key]
         assert service.kind == "systemd"

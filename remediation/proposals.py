@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import uuid
@@ -9,6 +10,7 @@ from typing import Any, Mapping
 from fastapi import HTTPException, Request
 
 from detection_control_plane import _request_client_ip, _sanitize_audit_details
+from detection_matching import field_values
 from detection_rule_lifecycle import create_lifecycle_item
 from models import (
     CaseAction,
@@ -1105,9 +1107,22 @@ def _infer_action_type_from_text(text: str) -> str:
     return ACTION_GENERATE_REMEDIATION_PLAN
 
 
-def _extract_ipv4(text: str) -> str | None:
-    match = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text)
-    return match.group(0) if match else None
+def _alert_source_ip(db, incident_id: int | None) -> str | None:
+    """The source address in the fields of the alert.
+
+    Never an address found in the text of the recommendation: the AI can repeat
+    what an attacker wrote in a log line.
+    """
+    incident = db.query(Incident).filter(Incident.id == incident_id).first() if incident_id else None
+    alert = _json_loads(incident.raw_alert, {}) if incident else {}
+    if not isinstance(alert, dict):
+        return None
+    for value in field_values(alert, "src_ip"):
+        try:
+            return str(ipaddress.IPv4Address(value))
+        except ValueError:
+            continue
+    return None
 
 
 def create_from_ai_recommendation(
@@ -1144,7 +1159,7 @@ def create_from_ai_recommendation(
     }
 
     if action_type == ACTION_PREPARE_IP_BLOCK:
-        source_ip = _extract_ipv4(text)
+        source_ip = _alert_source_ip(db, payload.get("incident_id"))
         if not source_ip:
             action_type = ACTION_GENERATE_REMEDIATION_PLAN
         else:

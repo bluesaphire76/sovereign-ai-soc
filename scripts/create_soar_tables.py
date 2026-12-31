@@ -4,11 +4,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from database import engine
-from models import Base, SoarAlert
+from models import Base, SoarAction, SoarAlert, SoarDevice, SoarLookup
 
 
 def main() -> None:
-    Base.metadata.create_all(bind=engine, tables=[SoarAlert.__table__])
+    tables = [model.__table__ for model in (SoarAlert, SoarDevice, SoarAction, SoarLookup)]
+    Base.metadata.create_all(bind=engine, tables=tables)
     print("SOAR tables are ready.")
 
 

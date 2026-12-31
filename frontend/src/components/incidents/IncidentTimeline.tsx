@@ -107,7 +107,12 @@ const TIMELINE_VIEWS: TimelineView[] = [
   {
     id: "LIFECYCLE",
     label: "Lifecycle",
-    categories: ["INCIDENT_CREATED", "INCIDENT_STATUS_CHANGE", "INCIDENT_SEVERITY_CHANGE"],
+    categories: [
+      "INCIDENT_CREATED",
+      "INCIDENT_STATUS_CHANGE",
+      "INCIDENT_SEVERITY_CHANGE",
+      "NETWORK_ACTION",
+    ],
   },
   {
     id: "CASE",

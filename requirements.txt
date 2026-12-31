@@ -26,6 +26,10 @@ PyYAML
 # Detection matching: regular expressions with a time limit
 regex
 
+# SOAR: SSH to the network devices, and the MCP server for AI clients
+paramiko>=4,<6
+mcp>=2,<3
+
 # Reporting, enrichment and observability
 reportlab
 geoip2

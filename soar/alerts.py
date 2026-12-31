@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Literal, Mapping
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import case
 
-from models import RemediationProposal, SecurityAuditEvent, SoarAlert, WorkerHeartbeat, utc_now
-from remediation.proposals import ROLE_ADMIN, STATE_PROPOSED, current_user_role
-from security.audit import request_client_ip
+from models import RemediationProposal, SoarAction, SoarAlert, SoarDevice, WorkerHeartbeat, utc_now
+from remediation.proposals import STATE_PROPOSED
+from soar.actions import REQUESTED
+from soar.audit import record_audit
+from soar.common import aware, iso, require_admin
+from soar.devices import CHANGED, CONFIRM, executor_state
 
 
 FIRING = "FIRING"
@@ -41,17 +43,6 @@ class AlertmanagerPayload(BaseModel):
     """The parts of the Alertmanager webhook (version 4) that the SOC uses."""
 
     alerts: list[AlertmanagerAlert] = Field(max_length=200)
-
-
-def _aware(value: datetime | None) -> datetime | None:
-    if value is not None and value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value
-
-
-def _iso(value: datetime | None) -> str | None:
-    aware = _aware(value)
-    return aware.isoformat() if aware else None
 
 
 def receive_alerts(db, payload: AlertmanagerPayload) -> dict[str, int]:
@@ -84,7 +75,7 @@ def _record_pipeline(db, *, working: bool, now: datetime) -> None:
 
 def _record_alert(db, alert: AlertmanagerAlert, now: datetime) -> str:
     firing = alert.status == "firing"
-    started_at = _aware(alert.startsAt)
+    started_at = aware(alert.startsAt)
     row = (
         db.query(SoarAlert)
         .filter(SoarAlert.fingerprint == alert.fingerprint)
@@ -94,7 +85,7 @@ def _record_alert(db, alert: AlertmanagerAlert, now: datetime) -> str:
         .with_for_update()
         .first()
     )
-    last_started_at = _aware(row.last_started_at) if row else None
+    last_started_at = aware(row.last_started_at) if row else None
     new_episode = last_started_at is None or started_at > last_started_at
 
     if last_started_at is not None and started_at < last_started_at:
@@ -125,7 +116,7 @@ def _record_alert(db, alert: AlertmanagerAlert, now: datetime) -> str:
     row.summary = alert.annotations.get("summary", "")[:500] or None
     row.description = alert.annotations.get("description", "")[:2000] or None
     row.last_started_at = started_at
-    row.resolved_at = None if firing else _aware(alert.endsAt) or now
+    row.resolved_at = None if firing else aware(alert.endsAt) or now
     row.updated_at = now
     db.flush()
     return result
@@ -141,11 +132,11 @@ def serialize_alert(row: SoarAlert) -> dict[str, Any]:
         "summary": row.summary,
         "description": row.description,
         "occurrences": row.occurrences,
-        "first_started_at": _iso(row.first_started_at),
-        "last_started_at": _iso(row.last_started_at),
-        "resolved_at": _iso(row.resolved_at),
+        "first_started_at": iso(row.first_started_at),
+        "last_started_at": iso(row.last_started_at),
+        "resolved_at": iso(row.resolved_at),
         "validated_by_username": row.validated_by_username,
-        "validated_at": _iso(row.validated_at),
+        "validated_at": iso(row.validated_at),
         "validation_note": row.validation_note,
     }
 
@@ -166,7 +157,7 @@ def list_alerts(db, *, validated: bool = False, limit: int = 50) -> dict[str, An
 
 def pipeline_state(db, *, now: datetime | None = None) -> dict[str, Any]:
     row = db.query(WorkerHeartbeat).filter(WorkerHeartbeat.component == ALERT_PIPELINE).first()
-    last_seen_at = _aware(row.last_seen_at) if row else None
+    last_seen_at = aware(row.last_seen_at) if row else None
     if last_seen_at is None:
         return {"status": "NOT_CONFIGURED", "last_heartbeat_at": None}
 
@@ -181,12 +172,29 @@ def activity_summary(db, *, now: datetime | None = None) -> dict[str, Any]:
     """What waits for an administrator. `attention_count` is the menu badge."""
     alerts = db.query(SoarAlert).filter(SoarAlert.validated_at.is_(None)).count()
     approvals = db.query(RemediationProposal).filter(RemediationProposal.status == STATE_PROPOSED).count()
+    open_actions = db.query(SoarAction).filter(SoarAction.closed_at.is_(None))
+    approvals += open_actions.filter(SoarAction.state == REQUESTED).count()
+    action_problems = open_actions.filter(SoarAction.problem.isnot(None)).count()
+    enabled = db.query(SoarDevice).filter(SoarDevice.enabled.is_(True))
+    device_decisions = enabled.filter(SoarDevice.status.in_((CONFIRM, CHANGED))).count()
+    # Without devices there is nothing to execute, so nobody has to start it.
+    executor = executor_state(db, now=now) if enabled.count() else None
     pipeline = pipeline_state(db, now=now)
     return {
         "pending_alerts": alerts,
         "pending_approvals": approvals,
+        "action_problems": action_problems,
+        "device_decisions": device_decisions,
+        "executor": executor,
         "alert_pipeline": pipeline,
-        "attention_count": alerts + approvals + (1 if pipeline["status"] == "SILENT" else 0),
+        "attention_count": (
+            alerts
+            + approvals
+            + action_problems
+            + device_decisions
+            + (1 if pipeline["status"] == "SILENT" else 0)
+            + (1 if executor and executor["status"] != "OK" else 0)
+        ),
     }
 
 
@@ -198,10 +206,7 @@ def validate_alert(
     current_user: Mapping[str, Any] | None,
     request: Request | None = None,
 ) -> dict[str, Any]:
-    user = current_user or {}
-    if current_user_role(user) != ROLE_ADMIN:
-        raise HTTPException(status_code=403, detail="Only an administrator can validate SOAR alerts.")
-
+    user = require_admin(current_user)
     row = db.query(SoarAlert).filter(SoarAlert.id == alert_id).with_for_update().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found.")
@@ -214,29 +219,19 @@ def validate_alert(
     row.validated_at = now
     row.validation_note = (note or "").strip() or None
     row.updated_at = now
-    db.add(
-        SecurityAuditEvent(
-            event_type="SOAR_ALERT_VALIDATED",
-            outcome="SUCCESS",
-            actor_user_id=user.get("id"),
-            actor_username=user.get("username"),
-            actor_role=user.get("role"),
-            target_type="SOAR_ALERT",
-            target_id=str(row.id),
-            method=request.method if request else None,
-            path=request.url.path if request else None,
-            client_ip=request_client_ip(request),
-            user_agent=request.headers.get("user-agent") if request else None,
-            details_json=json.dumps(
-                {
-                    "alert_name": row.alert_name,
-                    "severity": row.severity,
-                    "status": row.status,
-                    "occurrences": row.occurrences,
-                },
-                sort_keys=True,
-            ),
-        )
+    record_audit(
+        db,
+        event_type="SOAR_ALERT_VALIDATED",
+        target_type="SOAR_ALERT",
+        target_id=row.id,
+        current_user=user,
+        request=request,
+        details={
+            "alert_name": row.alert_name,
+            "severity": row.severity,
+            "status": row.status,
+            "occurrences": row.occurrences,
+        },
     )
     db.commit()
     return serialize_alert(row)
