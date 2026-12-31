@@ -100,8 +100,9 @@ class MikroTikDriver(Driver):
         if self._read("/interface", where):
             return [self.connection.address]
         rows = self._read("/ip/arp", where) + self._read("/ip/dhcp-server/lease", where)
-        # A lease can have the name of a pool in the place of its address.
-        return [row["address"] for row in rows if _IPV4.fullmatch(row.get("address", ""))]
+        # A lease can have the name of a pool in the place of its address. The one in use is in active-address.
+        found = {row.get(key, "") for row in rows for key in ("address", "active-address")}
+        return sorted(address for address in found if _IPV4.fullmatch(address))
 
     def _rules_in_force(self) -> bool:
         rules = self._read("/ip/firewall/raw", f'comment="{MARK}" and !disabled and !invalid')

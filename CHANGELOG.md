@@ -45,8 +45,9 @@
   text of the recommendation, where the AI can repeat what an attacker wrote in a
   log line. The target now comes from the source address of the alert; without
   one, the suggestion becomes a remediation plan. A crafted SSH user name can make
-  Wazuh record a false source: when the log line has an address that no field of
-  the alert has, the proposal says so, and so does the dry run of an action.
+  Wazuh record a false source: when the log line has an address that the fields of
+  the alert do not explain, the proposal says so, and so does the dry run of an
+  action.
 
 ### Upgrade
 

@@ -25,7 +25,10 @@ _NOISE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f]")
 _PROMPT = re.compile(r"(?:^|\n)([\w.\-]+)(\([\w\-]+\))?([>#])\s*$")
 _LOGIN = re.compile(r"(User ?Name|Password):\s*$", re.IGNORECASE)
 _PORT = re.compile(r"(fa|gi|te|xg|tw|fo)\d+(/\d+)*", re.IGNORECASE)
-_MAC_ROW = re.compile(r"^\s*\d+\s+((?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s+(\S+)\s+\w+", re.IGNORECASE | re.MULTILINE)
+# In a pattern that starts at every line, \s would run through all the empty lines after each one.
+_MAC_ROW = re.compile(
+    r"^[ \t]*\d+[ \t]+((?:[0-9a-f]{2}:){5}[0-9a-f]{2})[ \t]+(\S+)[ \t]+\w+", re.IGNORECASE | re.MULTILINE
+)
 _ARP_ROW = re.compile(r"\s(\d{1,3}(?:\.\d{1,3}){3})\s+((?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s", re.IGNORECASE)
 
 
@@ -44,16 +47,18 @@ class CiscoSmbDriver(Driver):
 
     # --- the shell ---------------------------------------------------------
 
-    def _read_until(self, *patterns: re.Pattern[str]) -> tuple[str, re.Match[str]]:
+    def _read_until(self, *patterns: re.Pattern[str], after: str = "") -> tuple[str, re.Match[str]]:
+        """What the switch writes after `after`, up to one of the patterns."""
         text = ""
         while len(text) < MAX_ANSWER_BYTES:
             chunk = self._channel.recv(65_536)
             if not chunk:
                 raise DeviceUnavailable("The switch closed the session.")
             text = _NOISE.sub("", text + chunk.decode("utf-8", "replace"))
-            for pattern in patterns:
-                if match := pattern.search(text):
-                    return text, match
+            _, found, answer = text.partition(after) if after else ("", True, text)
+            for pattern in patterns if found else ():
+                if match := pattern.search(answer):
+                    return answer, match
         raise DeviceError("The answer of the switch is too long.")
 
     def _open(self) -> None:
@@ -85,10 +90,9 @@ class CiscoSmbDriver(Driver):
         with device_errors(self.connection.address), time_limit(self._transport.close):
             self._channel.sendall(f"{command}\n".encode())
             # The first prompt after the echo of the command ends the answer.
-            text, match = self._read_until(re.compile(re.escape(command) + r"[\s\S]*" + _PROMPT.pattern))
-        output = text[text.index(command) + len(command) :]
-        output = _PROMPT.sub("", output).strip("\n")
-        if re.search(r"^\s*% ", output, re.MULTILINE):
+            answer, prompt = self._read_until(_PROMPT, after=command)
+        output = answer[: prompt.start()].strip("\n")
+        if re.search(r"^[ \t]*% ", output, re.MULTILINE):
             raise DeviceError(f"The switch refused '{command}': {output.strip()[:200]}")
         return output
 
@@ -158,7 +162,7 @@ class CiscoSmbDriver(Driver):
             # The host writes its name in this table: what it writes must not stop its isolation.
             plan.warnings.append(f"The switch did not tell whether port {port} leads to network equipment (LLDP).")
         else:
-            if re.search(rf"^\s*{re.escape(port)}\s+\S", neighbours, re.IGNORECASE | re.MULTILINE):
+            if re.search(rf"^[ \t]*{re.escape(port)}[ \t]+\S", neighbours, re.IGNORECASE | re.MULTILINE):
                 plan.warnings.append(f"The device on port {port} announces itself as network equipment (LLDP).")
         plan.steps = [
             f"The switch shuts down port {port} for {minutes} minutes: {target} ({host['mac']}) loses the whole network.",
@@ -179,7 +183,7 @@ class CiscoSmbDriver(Driver):
         if not place or not _PORT.fullmatch(place):
             return False
         output = self._run(f"show interfaces configuration {place}")
-        row = re.search(rf"^\s*{re.escape(place)}\s.*?\b(Up|Down)\b", output, re.IGNORECASE | re.MULTILINE)
+        row = re.search(rf"^[ \t]*{re.escape(place)}[ \t].*?\b(Up|Down)\b", output, re.IGNORECASE | re.MULTILINE)
         if row is None:
             raise DeviceError(f"Unexpected answer about port {place}: {output.strip()[:200]}")
         return row[1].lower() == "down"

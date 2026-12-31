@@ -19,8 +19,9 @@ from models import Incident
 
 ROLES = {"Source": "src_ip", "Destination": "dest_ip", "Host": "ip"}
 
+# Not the version of a program, as in Chrome/130.0.0.0.
 _IN_TEXT = re.compile(
-    r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)"
+    r"(?<![\w.])(?<!\w/)\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)"
     r"|(?<![\w:.])[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:.]{1,41}"
 )
 
@@ -61,9 +62,21 @@ def _only_in_the_log_line(alert: Mapping[str, Any]) -> list[str]:
     line = alert.get("full_log")
     if not isinstance(line, str) or line.lstrip().startswith("{"):
         return []  # In JSON nobody can write outside of their own field.
-    found = {_address(text.rstrip(".:")) for text in _IN_TEXT.findall(line)}
-    remote = {str(item) for item in found if item and not (item.is_loopback or item.is_unspecified)}
-    return sorted(remote - alert_addresses(alert).keys())
+    fields = alert_addresses(alert)
+    found = set()
+    for match in _IN_TEXT.finditer(line):
+        address = _address(match[0].rstrip(".:"))
+        if address is None:
+            continue
+        name = str(address)
+        if line.endswith("from ", 0, match.start()):
+            # This says who connected, and it can be the host itself: a tunnel, or one of its users.
+            explained = fields.get(name) == "Source"
+        else:
+            explained = name in fields or address.is_loopback or address.is_unspecified
+        if not explained:
+            found.add(name)
+    return sorted(found)
 
 
 def address_doubts(incident: Incident, target: str) -> list[str]:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import faulthandler
 import logging
 import os
+import select
 import sys
 import time
 from pathlib import Path
@@ -16,8 +17,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import paramiko  # noqa: E402
+import psycopg2  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+from psycopg2.extensions import POLL_OK, POLL_READ, set_wait_callback  # noqa: E402
 
 from database import SessionLocal  # noqa: E402
 from models import SoarDevice  # noqa: E402
@@ -29,6 +32,7 @@ from soar.skills import get_skill  # noqa: E402
 POLL_SECONDS = 2
 # After a failure, so that the same error does not fill the log.
 PAUSE_SECONDS = 30
+DATABASE_SECONDS = 30
 # Every wait has a limit of its own. If one does not hold, the process stops,
 # writes where it was, and systemd starts it again.
 STUCK_SECONDS = 300
@@ -67,12 +71,24 @@ def driver_factory(key: paramiko.PKey):
     return open_driver
 
 
+def wait_for_database(connection) -> None:
+    """A database that hangs must look like one that is away: the executor still has ports to turn on.
+
+    psycopg2 has no limit of its own for an answer.
+    """
+    while (state := connection.poll()) != POLL_OK:
+        reads, writes = ([connection], []) if state == POLL_READ else ([], [connection])
+        if not any(select.select(reads, writes, [], DATABASE_SECONDS)):
+            raise psycopg2.OperationalError(f"no answer in {DATABASE_SECONDS} seconds")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     folder = os.getenv("STATE_DIRECTORY")
     if not folder:
         sys.exit("STATE_DIRECTORY is not set: start this process with its systemd unit.")
     key = load_or_create_key(Path(folder))
+    set_wait_callback(wait_for_database)
     executor = SoarExecutor(
         SessionLocal,
         driver_factory(key),

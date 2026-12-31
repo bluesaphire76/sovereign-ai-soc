@@ -118,6 +118,8 @@ export type SoarAction = {
   requested_at: string;
   state: SoarActionState;
   problem: string | null;
+  /** The SOC tried to end it and could not: an administrator can close it by hand. */
+  closable: boolean;
   outcome: string | null;
   dry_run: { ok: boolean; steps: string[]; problems: string[]; warnings: string[] } | null;
   dry_run_at: string | null;

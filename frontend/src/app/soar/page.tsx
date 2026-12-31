@@ -405,8 +405,7 @@ export default function SoarActivityPage() {
                           End now
                         </EnterpriseButton>
                       ) : (
-                        action.state === "ENDING" &&
-                        action.problem && (
+                        action.closable && (
                           <EnterpriseButton size="xs" onClick={() => setActionDecision({ kind: "close", action })}>
                             Close by hand
                           </EnterpriseButton>

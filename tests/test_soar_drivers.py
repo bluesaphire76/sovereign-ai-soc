@@ -175,6 +175,8 @@ class Switch:
         self.arp = {HOST: MAC}
         self.neighbours = ["gi28"]
         self.neighbour_name = "lab-sw2"
+        self.before_each_answer = ""
+        self.message = None  # what it writes by itself, between two commands
 
     def __call__(self, channel):
         reader = channel.makefile("r")
@@ -189,6 +191,9 @@ class Switch:
         for line in reader:
             command = line.strip()
             self.typed.append(command)
+            if self.message:
+                channel.sendall(f"\r\n{self.message}\r\n\r\nlab-sw1{mode}{self.level}".encode())
+                time.sleep(0.05)
             output = ""
             if command == "configure terminal":
                 mode = "(config)"
@@ -202,11 +207,12 @@ class Switch:
                 mode = ""
             else:
                 output = self.answer(command)
-            text = f"{command}\n{output}\nlab-sw1{mode}{self.level}"
+            text = f"{command}\n{self.before_each_answer}{output}\nlab-sw1{mode}{self.level}"
             # In small pieces and with the control codes of the real one.
             data = text.replace("\n", "\r\n\x00\x1b[K").encode()
-            for start in range(0, len(data), 60):
-                channel.sendall(data[start : start + 60])
+            size = max(60, len(data) // 20)
+            for start in range(0, len(data), size):
+                channel.sendall(data[start : start + size])
 
     def answer(self, command):
         if command == "terminal datadump":
@@ -309,6 +315,26 @@ def test_cisco_a_host_cannot_avoid_the_isolation_with_its_name(ssh_device):
     with CiscoSmbDriver(ssh_device(shell=switch).connection()) as driver:
         plan = driver.plan("isolate_port", HOST, 30, MAC)
         assert plan.ok and plan.place == "gi7" and "did not tell" in plan.warnings[0]
+
+
+def test_cisco_messages_between_two_commands_are_not_answers(ssh_device):
+    switch = Switch()
+    switch.message = "31-Dec-2026 06:00:00 :%LINK-W-Down:  gi9"
+    with CiscoSmbDriver(ssh_device(shell=switch).connection()) as driver:
+        assert driver.facts()["version"] == "Firmware 1.4.11.5"
+        assert driver.find_host(HOST, None)["port"] == "gi7"
+
+
+def test_cisco_reads_a_very_long_answer_at_once(ssh_device):
+    """The ends of the other actions wait for this one."""
+    switch = Switch()
+    with CiscoSmbDriver(ssh_device(shell=switch).connection()) as driver:
+        driver.facts()
+        switch.before_each_answer = "Please wait" + "\n" * 60_000
+        started = time.monotonic()
+        assert driver.find_host(HOST, MAC)["port"] == "gi7"
+        assert not driver.is_active("isolate_port", HOST, "gi7")
+        assert time.monotonic() - started < 10
 
 
 @pytest.mark.parametrize("place", ["gi7\nreload", "gi7 ; reload", "Po1", "", None])
@@ -458,8 +484,8 @@ def test_mikrotik_reads_the_router_with_its_key(router):
 
 def test_mikrotik_knows_every_address_of_a_machine(router):
     ros, driver = router
-    ros.leases.append({"address": "a-pool", "mac-address": MAC.upper()})
-    assert set(driver.addresses_of(MAC)) == {HOST, "203.0.113.51"}
+    ros.leases.append({"address": "a-pool", "active-address": "203.0.113.52", "mac-address": MAC.upper()})
+    assert driver.addresses_of(MAC) == [HOST, "203.0.113.51", "203.0.113.52"]
     assert driver.addresses_of("aa:bb:cc:00:00:01") == ["127.0.0.1"]  # the router itself
     assert driver.addresses_of("aa:bb:cc:00:00:02") == []
 

@@ -36,7 +36,9 @@ FAILED = "FAILED"
 REJECTED = "REJECTED"
 CANCELLED = "CANCELLED"
 
-IN_FORCE = (APPROVED, APPLYING, ACTIVE, ENDING)
+# The device has it, or may have it.
+ON_DEVICE = (APPLYING, ACTIVE, ENDING)
+IN_FORCE = (APPROVED, *ON_DEVICE)
 
 # A dry run describes the device as it was: an approval needs a recent one.
 DRY_RUN_VALID = timedelta(minutes=30)
@@ -71,10 +73,14 @@ def _approval_obstacle(row: SoarAction, now: datetime) -> str | None:
 
 def _problem(row: SoarAction, now: datetime) -> str | None:
     """What an administrator should look at while the action is open."""
-    in_force = row.state in (APPLYING, ACTIVE, ENDING)
-    if in_force and row.problem is None and now - aware(row.expires_at) > OVERDUE:
+    if row.state in ON_DEVICE and row.problem is None and now - aware(row.expires_at) > OVERDUE:
         return "The time is over, but the SOC has not ended it: the SOAR executor is not working."
     return row.problem
+
+
+def _closable(row: SoarAction) -> bool:
+    """The executor tried to end it and could not. Before that it still can: closed, a port would stay off."""
+    return row.state == ENDING and row.problem is not None
 
 
 def when_to_check_the_end(row: SoarAction, now: datetime) -> datetime:
@@ -105,6 +111,7 @@ def serialize_action(row: SoarAction, *, now: datetime | None = None) -> dict[st
         "requested_at": iso(row.created_at),
         "state": row.state,
         "problem": _problem(row, now),
+        "closable": _closable(row),
         "outcome": row.outcome,
         "dry_run": json.loads(row.dry_run_json) if row.dry_run_json else None,
         "dry_run_at": iso(row.dry_run_at),
@@ -359,6 +366,7 @@ def remove_action(
         row.closed_at = now
     elif row.state in (APPLYING, ACTIVE):
         row.state = ENDING
+        row.problem = None
         row.next_check_at = when_to_check_the_end(row, now)
     else:
         raise HTTPException(status_code=409, detail="This action is not in force.")
@@ -380,11 +388,12 @@ def close_action(
     """Stop waiting for a device that will never confirm the end, such as one that was replaced."""
     user = require_admin(current_user)
     row = get_action(db, action_id, lock=True)
-    now = utc_now()
-    if row.state != ENDING or _problem(row, now) is None:
-        raise HTTPException(status_code=409, detail="The SOC is not waiting for the device to end this action.")
+    if not _closable(row):
+        raise HTTPException(
+            status_code=409, detail="Only an action that the SOC tried to end and could not can be closed by hand."
+        )
     row.state = ENDED
-    row.closed_at = row.updated_at = now
+    row.closed_at = row.updated_at = utc_now()
     row.problem = None
     row.outcome = f"Closed by {user.get('username')}, without an answer of the device: {reason}"
     _audit(db, "SOAR_ACTION_CLOSED_BY_HAND", row, user, request)
@@ -405,6 +414,7 @@ def block_list(db, *, token: str | None, client_ip: str | None) -> dict[str, Any
     device = (
         db.query(SoarDevice)
         .filter(or_(SoarDevice.list_token_hash == shown, SoarDevice.new_list_token_hash == shown))
+        .with_for_update()  # against a setup created in this moment
         .first()
         if shown
         else None

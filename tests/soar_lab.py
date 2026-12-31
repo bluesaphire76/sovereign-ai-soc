@@ -37,6 +37,7 @@ class FakeDevice:
         self.error = None
         self.refuses = None
         self.obeys = True
+        self.on_login = lambda: None
         self.logins = 0
         self.calls = []
 
@@ -46,6 +47,7 @@ class FakeDriver(Driver):
         self.device, self.fake = device, fake
 
     def _login(self):
+        self.fake.on_login()
         if self.fake.error:
             raise DeviceUnavailable(self.fake.error)
         if self.device.identity != self.fake.key:

@@ -58,7 +58,10 @@ No action can target these addresses. SOAR > Devices lists them:
 
 To isolate a port cuts off a whole machine, which can have more addresses than the
 one in the request. The SOC refuses it if any of them is protected, as far as the
-routers, the exposure inventory and the SOC host itself know them.
+routers, the exposure inventory and the SOC host itself know them. It also refuses
+if a router in SOAR > Devices is not connected: connect it, or choose
+**More > Switch off**. A compromised host can take a protected address on purpose
+to avoid its isolation: then turn off its port on the switch yourself.
 
 If `SOAR_PROTECTED_TARGETS` contains something that is not an address, every
 action is refused until it is corrected.
@@ -173,11 +176,11 @@ A switch does not know IP addresses. The SOC reads the MAC address of the host
 from a router in SOAR > Devices, so connect the router first.
 
 The switch does not turn a port on again by itself: the executor does it in time,
-also while the database is down. If the executor is stopped or cannot reach the
-switch when the time is over, the port stays off: turn it on by hand, or restart the
-switch. The SOC never saves the change in the startup configuration. If someone
-saves the configuration during an isolation, save it again after the end, or the
-port goes off at the next restart.
+also while the database is down. If the executor is stopped, restarts while the
+database is down, or cannot reach the switch when the time is over, the port stays
+off: turn it on by hand, or restart the switch. The SOC never saves the change in
+the startup configuration. If someone saves the configuration during an isolation,
+save it again after the end, or the port goes off at the next restart.
 
 The switch forgets a machine that is silent for some minutes. If a second machine is
 connected to the same port through a small switch, the dry run may not show it.
@@ -216,8 +219,8 @@ The firewall ends the quarantine by itself, even if the SOC is switched off.
 > **A source address can be false.** Someone who tries to log in over SSH as
 > `x from 198.51.100.9 port 22` makes Wazuh record 198.51.100.9 as the source, and
 > could have an address of others blocked. The real address is still in the log
-> line. When the line has an address that no field of the alert has, the dry run
-> says so: read the line in the incident before you decide.
+> line. When the line has an address that the fields of the alert do not explain,
+> the dry run says so: read the line in the incident before you decide.
 
 What a block does not do:
 
@@ -270,7 +273,7 @@ The assistant inside the SOC does not use these tools.
 | "... has never downloaded the block list" | Wait a minute after the import, then **Repeat dry run**. Otherwise look at the log of the router: it cannot reach the SOC over HTTPS, or refuses its certificate |
 | "... stopped downloading the block list" | Usually the certificate of the SOC changed: prepare and import a new setup |
 | "The device no longer has it" | The router restarted or somebody removed the block. A MikroTik router reads the list again within a minute. On the other devices the SOC does not repeat the action: end it and ask again |
-| "The device has not confirmed the end" | The SOC keeps trying until the device answers. If the device has a new address, correct it with **More > Edit**: the SOC recognizes it by its key. If the device no longer exists, or you ended the action on it yourself, choose **Close by hand** |
+| "The device has not confirmed the end" | The SOC keeps trying until the device answers. If the device has a new address, correct it with **More > Edit**: the SOC recognizes it by its key. If the device no longer exists, or you ended the action on it yourself, choose **Close by hand**, which appears after three minutes without an answer |
 | Every action is refused | SOAR > Devices > Protected addresses shows the value of `SOAR_PROTECTED_TARGETS` to correct |
 
 ## Removing a Device

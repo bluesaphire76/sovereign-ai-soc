@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterable, Iterator
 
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import InterfaceError, InternalError, OperationalError, ProgrammingError
 
 from exposure_models import ExposureAsset
 from models import Incident, SoarAction, SoarDevice, SoarLookup, WorkerHeartbeat, utc_now
@@ -30,6 +30,7 @@ from soar.actions import (
     ENDED,
     ENDING,
     FAILED,
+    ON_DEVICE,
     REQUESTED,
     check_action,
     check_room,
@@ -57,7 +58,8 @@ RECHECK_AFTER = timedelta(minutes=1)
 # A router reads the list once a minute.
 DEVICE_HAS = timedelta(minutes=3)
 
-DATABASE_AWAY = (OperationalError, InterfaceError)
+# The database as a whole. DataError and IntegrityError are about one row.
+DATABASE_AWAY = (OperationalError, InterfaceError, InternalError, ProgrammingError)
 
 
 class SoarExecutor:
@@ -74,19 +76,21 @@ class SoarExecutor:
         self._open_driver = open_driver
         self._public_key = public_key
         self._now = now
-        # Called after every conversation with a device: a watchdog can wait for it.
+        # Called before and after every conversation with a device: a watchdog can wait for it.
         self._on_progress = on_progress
         self._alive_at: datetime | None = None
         self._failed = False
-        # Devices without a session in this round, with the reason.
-        self._unavailable: dict[int, DeviceUnavailable] = {}
-        # What was in force when the database last answered, and what ended since then.
+        self._database_away = False
+        # Devices without a session in this round, as they were configured, with the reason.
+        self._unavailable: dict[tuple[int, datetime], DeviceUnavailable] = {}
+        # What was in force when the database last answered.
         self._in_force: list[tuple[SoarAction, SoarDevice]] = []
-        self._ended_alone: set[int] = set()
+        # Those of them that ended on the device. This may not be written yet.
+        self._ended: set[int] = set()
 
     def tick(self) -> bool:
         """One round of work. False when something failed: wait longer before the next one."""
-        self._failed = False
+        self._failed = self._database_away = False
         self._unavailable.clear()
         self._on_progress()
         for step in (
@@ -102,6 +106,7 @@ class SoarExecutor:
             except DATABASE_AWAY as exc:
                 # The other steps need the database too. One line: a full disk must not get a full log.
                 log.error("the database does not answer: %s", str(exc.orig).partition("\n")[0])
+                self._database_away = True
                 self._end_without_database()
                 return False
             except Exception:  # one kind of work must not stop the others
@@ -110,15 +115,22 @@ class SoarExecutor:
         return not self._failed
 
     def _each(self, work: Callable[[Any], None], items: Iterable[Any]) -> None:
-        """One item that fails must not stop the others."""
+        """No item holds back an end that is due, also one that comes due while the others go on."""
         for item in items:
-            try:
-                work(item)
-            except DATABASE_AWAY:
-                raise
-            except Exception:
-                log.exception("%s failed", work.__name__)
-                self._failed = True
+            for open_action in self._in_force:
+                if self._is_over(open_action[0]):
+                    self._try(self._follow, open_action)
+            self._try(work, item)
+
+    def _try(self, work: Callable[[Any], None], item: Any) -> None:
+        """One item that fails must not stop the others."""
+        try:
+            work(item)
+        except DATABASE_AWAY:
+            raise
+        except Exception:
+            log.exception("%s failed", work.__name__)
+            self._failed = True
 
     def report_alive(self) -> None:
         now = self._now()
@@ -138,14 +150,16 @@ class SoarExecutor:
     @contextmanager
     def _talk(self, device: SoarDevice) -> Iterator[Driver]:
         """A connection to the device. Whatever goes wrong comes out as a DeviceError."""
-        if device.id in self._unavailable:
+        configured = (device.id, device.updated_at)
+        if configured in self._unavailable:
             # Waiting for it once in a round is enough: the other devices wait too.
-            raise self._unavailable[device.id]
+            raise self._unavailable[configured]
+        self._on_progress()
         try:
             with self._open_driver(device) as driver:
                 yield driver
         except DeviceUnavailable as exc:
-            self._unavailable[device.id] = exc
+            self._unavailable[configured] = exc
             raise
         except DeviceError:
             raise
@@ -154,10 +168,11 @@ class SoarExecutor:
             raise DeviceError(f"Unexpected answer of the device ({type(exc).__name__}).") from exc
         finally:
             self._on_progress()
-            try:
-                self.report_alive()
-            except DATABASE_AWAY:
-                pass  # The next step finds out. What was done on the device still counts.
+            if not self._database_away:
+                try:
+                    self.report_alive()
+                except DATABASE_AWAY:
+                    pass  # The next step finds out. What was done on the device still counts.
 
     # --- devices -----------------------------------------------------------
 
@@ -209,15 +224,15 @@ class SoarExecutor:
 
     # --- questions ---------------------------------------------------------
 
-    def _ready_devices(self, db) -> list[SoarDevice]:
-        """Devices that answer, those that know IP addresses first."""
-        rows = db.query(SoarDevice).filter(SoarDevice.enabled.is_(True), SoarDevice.status == OK).all()
+    def _enabled_devices(self, db) -> list[SoarDevice]:
+        """Those that know IP addresses first."""
+        rows = db.query(SoarDevice).filter(SoarDevice.enabled.is_(True)).all()
         return sorted(rows, key=lambda row: (DRIVERS[row.skill].needs_mac, row.id))
 
     def answer_lookups(self) -> None:
         with self._sessions() as db:
             lookups = db.query(SoarLookup).filter(SoarLookup.status == "PENDING").order_by(SoarLookup.id).all()
-            devices = self._ready_devices(db) if lookups else []
+            devices = [row for row in self._enabled_devices(db) if row.status == OK] if lookups else []
 
         def answer(lookup: SoarLookup) -> None:
             result = json.dumps(plain(self._find(lookup.address, devices)))
@@ -287,10 +302,17 @@ class SoarExecutor:
             doubts = address_doubts(incident, target) if incident else []
             host = known_host(db, target)
             routers = [
-                row for row in self._ready_devices(db) if row.id != device.id and not DRIVERS[row.skill].needs_mac
+                row for row in self._enabled_devices(db) if row.id != device.id and not DRIVERS[row.skill].needs_mac
             ]
 
-        mac = self._find(target, routers)["mac"] if DRIVERS[device.skill].needs_mac else None
+        mac = None
+        if DRIVERS[device.skill].needs_mac:
+            if away := [row.name for row in routers if row.status != OK]:
+                return Plan(problems=[
+                    "The SOC has to ask every router which addresses this machine has. "
+                    f"Not connected: {listed(away)}. Connect it, or switch it off in SOAR > Devices."
+                ])
+            mac = self._find(target, routers)["mac"]
         try:
             with self._talk(device) as driver:
                 plan = driver.plan(action.action, target, action.minutes, mac)
@@ -350,11 +372,13 @@ class SoarExecutor:
     def _move(self, action: SoarAction, to_state: str, *, text: str | None = None, **changes: Any) -> bool:
         """Change the state, unless someone else did it first. `text` goes to the incident."""
         now = self._now()
+        # The problem belongs to the state before.
+        changes = {"problem": None, "updated_at": now, **changes}
         with self._sessions() as db:
             moved = (
                 db.query(SoarAction)
                 .filter(SoarAction.id == action.id, SoarAction.state == action.state)
-                .update({"state": to_state, "updated_at": now, **changes}, synchronize_session=False)
+                .update({"state": to_state, **changes}, synchronize_session=False)
             )
             if moved:
                 record_audit(
@@ -373,7 +397,7 @@ class SoarExecutor:
             db.commit()
         if moved:
             log.info("action %s on %s: %s -> %s", action.id, action.device_name, action.state, to_state)
-            self._remember(action, state=to_state, updated_at=now, **changes)
+            self._remember(action, state=to_state, **changes)
         return bool(moved)
 
     @staticmethod
@@ -383,15 +407,17 @@ class SoarExecutor:
 
     def _note(self, action: SoarAction, *, after: timedelta, **changes: Any) -> None:
         """Write what was read, without changing the state."""
+        changes["next_check_at"] = self._now() + after
         with self._sessions() as db:
             db.query(SoarAction).filter(SoarAction.id == action.id, SoarAction.state == action.state).update(
-                {"next_check_at": self._now() + after, **changes}, synchronize_session=False
+                changes, synchronize_session=False
             )
             db.commit()
+        self._remember(action, **changes)
 
     def _close(self, action: SoarAction, to_state: str, outcome: str | None) -> None:
         text = {CANCELLED: "Not started.", FAILED: "Failed."}.get(to_state, "Ended.")
-        self._move(action, to_state, text=f"{text} {outcome or ''}".strip(), outcome=outcome, problem=None, closed_at=self._now())
+        self._move(action, to_state, text=f"{text} {outcome or ''}".strip(), outcome=outcome, closed_at=self._now())
 
     def start_approved(self) -> None:
         with self._sessions() as db:
@@ -448,35 +474,30 @@ class SoarExecutor:
     def _place(action: SoarAction) -> str | None:
         return json.loads(action.dry_run_json)["place"] if action.dry_run_json else None
 
-    @staticmethod
-    def _is_over(action: SoarAction, now: datetime) -> bool:
-        return action.state == ENDING or aware(action.expires_at) <= now
+    def _is_over(self, action: SoarAction) -> bool:
+        return action.state == ENDING or aware(action.expires_at) <= self._now()
+
+    def _is_due(self, action: SoarAction) -> bool:
+        return action.state in ON_DEVICE and (
+            aware(action.next_check_at) <= self._now() or (action.state == ACTIVE and self._is_over(action))
+        )
 
     def follow_open(self) -> None:
         with self._sessions() as db:
             self._in_force = [
                 (action, db.get(SoarDevice, action.device_id))
                 for action in db.query(SoarAction)
-                .filter(SoarAction.state.in_((APPLYING, ACTIVE, ENDING)))
+                .filter(SoarAction.state.in_(ON_DEVICE))
                 .order_by(SoarAction.expires_at, SoarAction.id)
             ]
-        self._ended_alone.clear()
-        now = self._now()
-        due = [
-            item
-            for item in self._in_force
-            if aware(item[0].next_check_at) <= now or (item[0].state == ACTIVE and self._is_over(item[0], now))
-        ]
-        # The ends first: whoever is cut off waits for them.
-        self._each(self._follow, sorted(due, key=lambda item: not self._is_over(item[0], now)))
+        self._ended &= {action.id for action, _ in self._in_force}
+        self._each(self._follow, self._in_force)
 
     def _end_without_database(self) -> None:
         """A port must not stay off because the SOC cannot write that it is on again."""
-        now = self._now()
-        self._each(
-            self._end_alone,
-            [item for item in self._in_force if self._is_over(item[0], now) and item[0].id not in self._ended_alone],
-        )
+        for item in self._in_force:
+            if self._is_over(item[0]) and item[0].id not in self._ended:
+                self._try(self._end_alone, item)
 
     def _end_alone(self, item: tuple[SoarAction, SoarDevice]) -> None:
         action, device = item
@@ -492,10 +513,12 @@ class SoarExecutor:
             log.error("action %s on %s is over, but not ended: %s", action.id, action.device_name, exc)
         else:
             log.info("action %s on %s ended without the database", action.id, action.device_name)
-            self._ended_alone.add(action.id)
+            self._ended.add(action.id)
 
     def _follow(self, item: tuple[SoarAction, SoarDevice]) -> None:
         action, device = item
+        if not self._is_due(action):
+            return
         try:
             self._compare(action, device)
         except DATABASE_AWAY:
@@ -509,18 +532,21 @@ class SoarExecutor:
 
     def _compare(self, action: SoarAction, device: SoarDevice) -> None:
         """Read the action back from the device, and do what the difference asks for."""
-        if action.state == ACTIVE and self._is_over(action, self._now()):
+        if action.state == ACTIVE and self._is_over(action):
             if not self._move(action, ENDING, outcome="The time is over.", next_check_at=self._now()):
                 return
-        in_force, gone, error = False, False, None
+        in_force, error = False, None
         place = self._place(action)
         try:
-            with self._talk(device) as driver:
-                if action.state == ENDING:
-                    driver.undo(action.action, action.target, place)
-                    gone = driver.is_gone(action.action, action.target, place)
-                else:
-                    in_force = driver.is_active(action.action, action.target, place)
+            # Once ended it stays so: what comes later on the same port is not the work of this action.
+            if action.id not in self._ended:
+                with self._talk(device) as driver:
+                    if action.state == ENDING:
+                        driver.undo(action.action, action.target, place)
+                        if driver.is_gone(action.action, action.target, place):
+                            self._ended.add(action.id)
+                    else:
+                        in_force = driver.is_active(action.action, action.target, place)
         except DeviceError as exc:
             error = str(exc)
         now = self._now()
@@ -529,7 +555,7 @@ class SoarExecutor:
             if in_force:
                 self._move(
                     action, ACTIVE, text=f"In force until {aware(action.expires_at):%Y-%m-%d %H:%M} UTC.",
-                    verified_at=now, problem=None, next_check_at=now + VERIFY_EVERY,
+                    verified_at=now, next_check_at=now + VERIFY_EVERY,
                 )
             elif now - aware(action.applied_at) > DEVICE_HAS:
                 outcome = f"Withdrawn: the device did not confirm it within 3 minutes ({error or 'it does not show it'})."
@@ -546,7 +572,7 @@ class SoarExecutor:
                     "The device no longer has it: it restarted, or someone removed it by hand."
                 )
                 self._note(action, after=RECHECK_AFTER, problem=problem)
-        elif gone:
+        elif action.id in self._ended:
             done = action.verified_at is not None or action.removed_by_username is not None
             self._close(action, ENDED if done else FAILED, action.outcome)
         else:
