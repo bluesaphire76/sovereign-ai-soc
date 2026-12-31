@@ -13,12 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from exposure_self_scan import scanner_address
 from models import SoarDevice
 
 
 RESOLVER_FILES = ("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf")
 ROUTES_FILE = "/proc/net/route"
+OWN_ADDRESSES_FILE = "/proc/net/fib_trie"
+NEIGHBOURS_FILE = "/proc/net/arp"
 
 
 class PolicyError(ValueError):
@@ -52,26 +53,40 @@ def configured_targets() -> list[str]:
     return values
 
 
+def _rows(name: str) -> list[list[str]]:
+    """The words of each line of a system file, or nothing where the file does not exist."""
+    try:
+        return [line.split() for line in Path(name).read_text(encoding="utf-8", errors="replace").splitlines()]
+    except OSError:
+        return []
+
+
 def _name_servers() -> list[str]:
-    for name in RESOLVER_FILES:
-        try:
-            lines = Path(name).read_text(encoding="utf-8").splitlines()
-        except OSError:
-            continue
-        return [line.split()[1] for line in lines if line.startswith("nameserver ")]
-    return []
+    return [row[1] for name in RESOLVER_FILES for row in _rows(name) if len(row) > 1 and row[0] == "nameserver"]
 
 
 def _default_gateways() -> list[str]:
-    try:
-        rows = [line.split() for line in Path(ROUTES_FILE).read_text(encoding="utf-8").splitlines()[1:]]
-    except OSError:
-        return []
     return [
         str(ipaddress.IPv4Address(int.from_bytes(bytes.fromhex(row[2]), "little")))
-        for row in rows
+        for row in _rows(ROUTES_FILE)
         if len(row) > 2 and row[1] == "00000000" and row[2] != "00000000"
     ]
+
+
+def _own_addresses() -> list[str]:
+    """Every IPv4 address of this host. The kernel writes the address, then what it is."""
+    found, address = [], ""
+    for row in _rows(OWN_ADDRESSES_FILE):
+        if row[:1] == ["|--"]:
+            address = row[1]
+        elif row == ["/32", "host", "LOCAL"]:
+            found.append(address)
+    return found
+
+
+def neighbours() -> list[tuple[str, str]]:
+    """(IP address, MAC address) of the hosts on the networks of the SOC that it has just talked to."""
+    return [(row[0], row[3]) for row in _rows(NEIGHBOURS_FILE)[1:] if len(row) > 3]
 
 
 def device_addresses(device: SoarDevice) -> list[str]:
@@ -81,16 +96,12 @@ def device_addresses(device: SoarDevice) -> list[str]:
 
 def protected_networks(db) -> list[Protected]:
     """Hosts that no action may target, with the reason shown to the user."""
-    gateways = _default_gateways()
     protected = _networks(configured_targets(), "listed in SOAR_PROTECTED_TARGETS")
-    protected += _networks(gateways, "gateway of the SOC")
+    protected += _networks(_default_gateways(), "gateway of the SOC")
     protected += _networks(_name_servers(), "DNS server of the SOC")
-    reachable = list(gateways)
     for device in db.query(SoarDevice).order_by(SoarDevice.id).all():
         protected += _networks(device_addresses(device), f"address of {device.name}")
-        reachable.append(device.address)
-    own = {address for target in reachable if (address := scanner_address([target]))}
-    protected += _networks(sorted(own), "address of this SOC")
+    protected += _networks(_own_addresses(), "address of this SOC")
 
     unique: dict[ipaddress.IPv4Network, Protected] = {}
     for item in protected:
@@ -104,7 +115,7 @@ def single_address(value: str) -> ipaddress.IPv4Address:
     try:
         address = ipaddress.IPv4Address(str(value).strip())
     except ValueError as exc:
-        raise PolicyError("Write one IPv4 address, not a name or a network.") from exc
+        raise PolicyError("Write one IPv4 address: no name, network or IPv6 address.") from exc
     if (
         address.is_loopback
         or address.is_multicast
@@ -116,10 +127,18 @@ def single_address(value: str) -> ipaddress.IPv4Address:
     return address
 
 
-def check_target(db, value: str) -> str:
+def protection(address: str, protected: Iterable[Protected]) -> Protected | None:
+    """What protects an address, if anything does."""
+    try:
+        wanted = ipaddress.IPv4Address(address)
+    except ValueError:
+        return None
+    return next((item for item in protected if wanted in item.network), None)
+
+
+def check_target(value: str, protected: Iterable[Protected]) -> str:
     """The address, if an action may target it."""
-    address = single_address(value)
-    for item in protected_networks(db):
-        if address in item.network:
-            raise PolicyError(f"{address} is protected: {item.reason}.")
-    return str(address)
+    address = str(single_address(value))
+    if item := protection(address, protected):
+        raise PolicyError(f"{address} is protected: {item.reason}.")
+    return address

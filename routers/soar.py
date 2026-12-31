@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Annotated, Iterator, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -27,7 +28,10 @@ router = APIRouter(prefix="/soar")
 _LOOPBACK = {"127.0.0.1", "::1"}
 _PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+# PostgreSQL cannot store a NUL character.
+_WRITABLE = r"^[^\x00]*$"
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=_WRITABLE)]
+Note = Annotated[str, StringConstraints(max_length=1000, pattern=_WRITABLE)]
 DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,59}$")]
 UserName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._\-]{1,32}$")]
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -38,7 +42,7 @@ class _Payload(BaseModel):
 
 
 class AlertValidationPayload(BaseModel):
-    note: str | None = Field(default=None, max_length=1000)
+    note: Note | None = None
 
 
 class DevicePayload(_Payload):
@@ -74,10 +78,12 @@ class ActionPayload(_Payload):
 
 class ApprovalPayload(_Payload):
     password: str = Field(min_length=1, max_length=1000)
-    note: str | None = Field(default=None, max_length=1000)
+    # The dry run on the screen of the administrator.
+    dry_run_at: datetime
+    note: Note | None = None
 
 
-class RejectionPayload(_Payload):
+class ReasonPayload(_Payload):
     reason: Text
 
 
@@ -253,13 +259,13 @@ def repeat_soar_dry_run(action_id: int, request: Request):
 def approve_soar_action(action_id: int, payload: ApprovalPayload, request: Request):
     with _session() as db:
         return actions.approve_action(
-            db, action_id=action_id, password=payload.password, note=payload.note, current_user=_user(request),
-            request=request,
+            db, action_id=action_id, password=payload.password, dry_run_at=payload.dry_run_at, note=payload.note,
+            current_user=_user(request), request=request,
         )
 
 
 @router.post("/actions/{action_id}/reject")
-def reject_soar_action(action_id: int, payload: RejectionPayload, request: Request):
+def reject_soar_action(action_id: int, payload: ReasonPayload, request: Request):
     with _session() as db:
         return actions.reject_action(
             db, action_id=action_id, reason=payload.reason, current_user=_user(request), request=request
@@ -270,6 +276,14 @@ def reject_soar_action(action_id: int, payload: RejectionPayload, request: Reque
 def remove_soar_action(action_id: int, request: Request):
     with _session() as db:
         return actions.remove_action(db, action_id=action_id, current_user=_user(request), request=request)
+
+
+@router.post("/actions/{action_id}/close")
+def close_soar_action(action_id: int, payload: ReasonPayload, request: Request):
+    with _session() as db:
+        return actions.close_action(
+            db, action_id=action_id, reason=payload.reason, current_user=_user(request), request=request
+        )
 
 
 @router.get("/incidents/{incident_id}/addresses")

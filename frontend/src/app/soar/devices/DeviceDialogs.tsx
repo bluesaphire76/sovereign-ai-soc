@@ -63,7 +63,7 @@ export function DeviceDialog({
       title={device ? `Edit ${device.name}` : "Add a device"}
       description={
         device
-          ? "With a new address or port you have to confirm the key of the device again."
+          ? "If the device moved, write its new address: the SOC recognizes it by the key you confirmed."
           : "The SOC first reads the key of the device. It logs in only after you confirm it."
       }
       submitLabel={device ? "Save" : "Add device"}
@@ -249,7 +249,7 @@ export function SetupDialog({ device, onClose }: { device: SoarDevice; onClose: 
             )}
             {device.actions_enabled && device.list_read_at && (
               <p className="text-slate-400">
-                This router already reads the list. A new setup changes its token, so import the new file at once.
+                This router already reads the list, and goes on with the setup it has until you import the new one.
               </p>
             )}
           </>

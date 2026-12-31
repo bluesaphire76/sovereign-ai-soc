@@ -400,11 +400,18 @@ export default function SoarActivityPage() {
                     action={action}
                     buttons={
                       isAdmin &&
-                      ["APPROVED", "APPLYING", "ACTIVE"].includes(action.state) && (
+                      (["APPROVED", "APPLYING", "ACTIVE"].includes(action.state) ? (
                         <EnterpriseButton size="xs" onClick={() => setActionDecision({ kind: "remove", action })}>
                           End now
                         </EnterpriseButton>
-                      )
+                      ) : (
+                        action.state === "ENDING" &&
+                        action.problem && (
+                          <EnterpriseButton size="xs" onClick={() => setActionDecision({ kind: "close", action })}>
+                            Close by hand
+                          </EnterpriseButton>
+                        )
+                      ))
                     }
                   />
                 ))}

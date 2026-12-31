@@ -93,7 +93,7 @@ RBAC_RULES: list[tuple[str, str, set[str]]] = [
     ("POST", r"^/soar/actions/\d+/dry-run$", OPERATOR_ROLES),
     ("POST", r"^/soar/devices/\d+/check$", OPERATOR_ROLES),
     ("POST", r"^/soar/alerts/\d+/validate$", {ROLE_ADMIN}),
-    ("POST", r"^/soar/actions/\d+/(approve|reject|remove)$", {ROLE_ADMIN}),
+    ("POST", r"^/soar/actions/\d+/(approve|reject|remove|close)$", {ROLE_ADMIN}),
     ("POST", r"^/soar/devices$", {ROLE_ADMIN}),
     ("PATCH", r"^/soar/devices/\d+$", {ROLE_ADMIN}),
     ("DELETE", r"^/soar/devices/\d+$", {ROLE_ADMIN}),

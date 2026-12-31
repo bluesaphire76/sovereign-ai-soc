@@ -12,7 +12,7 @@ from auth_utils import hash_password
 from exposure_models import ExposureAsset
 from models import AppUser, Base, SoarAction, SoarDevice, utc_now
 from soar import actions, devices
-from soar.drivers import DeviceError, IdentityChanged, Plan
+from soar.drivers import DRIVERS, DeviceError, DeviceUnavailable, IdentityChanged, Plan
 from soar.drivers.base import Driver
 from soar.executor import SoarExecutor
 
@@ -32,6 +32,7 @@ class FakeDevice:
         self.blocked = set()
         self.port = "gi7"
         self.mac = "aa:bb:cc:dd:ee:ff"
+        self.addresses = []  # those it knows for that MAC address
         self.problems = []
         self.error = None
         self.refuses = None
@@ -46,14 +47,14 @@ class FakeDriver(Driver):
 
     def _login(self):
         if self.fake.error:
-            raise DeviceError(self.fake.error)
+            raise DeviceUnavailable(self.fake.error)
         if self.device.identity != self.fake.key:
             raise IdentityChanged(self.fake.key)
         self.fake.logins += 1
 
     def identity(self):
         if self.fake.error:
-            raise DeviceError(self.fake.error)
+            raise DeviceUnavailable(self.fake.error)
         return self.fake.key
 
     def facts(self):
@@ -64,10 +65,17 @@ class FakeDriver(Driver):
         self._login()
         return {"mac": self.fake.mac, "port": self.fake.port, "name": "laptop"}
 
+    def addresses_of(self, mac):
+        self._login()
+        return list(self.fake.addresses) if mac == self.fake.mac else []
+
     def plan(self, action, target, minutes, mac):
         self._login()
         self.fake.calls.append(("plan", target, mac))
-        return Plan(steps=["It blocks the address."], problems=list(self.fake.problems), place=self.fake.port)
+        machine = mac if DRIVERS[self.device.skill].needs_mac else None
+        return Plan(
+            steps=["It blocks the address."], problems=list(self.fake.problems), place=self.fake.port, mac=machine
+        )
 
     def apply(self, action, target, minutes, place):
         self._login()
@@ -84,7 +92,8 @@ class FakeDriver(Driver):
     def undo(self, action, target, place):
         self._login()
         self.fake.calls.append(("undo", target, place))
-        self.fake.blocked.discard(target)
+        if self.fake.obeys:
+            self.fake.blocked.discard(target)
 
 
 class Lab:
@@ -93,15 +102,18 @@ class Lab:
     def __init__(self, sessions):
         self.sessions = sessions
         self.fakes = {}
+        self.opened = []
         self.now = utc_now()
         self.executor = SoarExecutor(sessions, self.open_driver, public_key="ssh-ed25519 AAAA ai-soc", now=lambda: self.now)
 
     def open_driver(self, device):
+        self.opened.append(device.name)
         return FakeDriver(device, self.fakes[device.name])
 
     def tick(self, **later):
         self.now += timedelta(**later)
-        self.executor.tick()
+        self.opened.clear()
+        return self.executor.tick()
 
     def add_device(self, name="edge", skill="fortigate", address="192.0.2.1", **values):
         self.fakes[name] = FakeDevice()
@@ -130,13 +142,29 @@ def clock(monkeypatch):
     return use
 
 
+# What Linux writes in /proc/net/fib_trie for a host with one address.
+OWN_ADDRESSES = """\
+Local:
+  +-- 0.0.0.0/0 3 0 4
+     +-- 192.0.2.0/24 2 0 2
+        |-- 192.0.2.0
+           /24 link UNICAST
+        |-- 192.0.2.10
+           /32 host LOCAL
+        |-- 192.0.2.255
+           /32 link BROADCAST
+"""
+
+
 @pytest.fixture
-def lab(monkeypatch, clock):
+def lab(monkeypatch, clock, tmp_path):
     monkeypatch.setenv("SOAR_ENABLED_SKILLS", "fortigate")
     monkeypatch.setenv("SOAR_PROTECTED_TARGETS", "192.168.50.0/28, 192.168.50.99")
     monkeypatch.setattr(soar.policy, "RESOLVER_FILES", ())
     monkeypatch.setattr(soar.policy, "ROUTES_FILE", "/nonexistent")
-    monkeypatch.setattr(soar.policy, "scanner_address", lambda targets: "192.0.2.10")
+    monkeypatch.setattr(soar.policy, "NEIGHBOURS_FILE", "/nonexistent")
+    (tmp_path / "fib_trie").write_text(OWN_ADDRESSES)
+    monkeypatch.setattr(soar.policy, "OWN_ADDRESSES_FILE", str(tmp_path / "fib_trie"))
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(bind=engine)
     ExposureAsset.metadata.create_all(bind=engine)

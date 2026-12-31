@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import ipaddress
 import re
-import time
 from typing import Any
 
-from .base import ANSWER_SECONDS, CONNECT_SECONDS, MAX_ANSWER_BYTES, DeviceError, Driver, Plan, normalize_mac
+from .base import (
+    ANSWER_SECONDS,
+    CONNECT_SECONDS,
+    MAX_ANSWER_BYTES,
+    DeviceError,
+    DeviceUnavailable,
+    Driver,
+    Plan,
+    normalize_mac,
+    time_limit,
+)
 from .ssh import device_errors, login, read_host_key
 
 
-_ESCAPES = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+# Terminal codes, and every control character except tab, line feed and escape.
+_NOISE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f]")
 _PROMPT = re.compile(r"(?:^|\n)([\w.\-]+)(\([\w\-]+\))?([>#])\s*$")
 _LOGIN = re.compile(r"(User ?Name|Password):\s*$", re.IGNORECASE)
 _PORT = re.compile(r"(fa|gi|te|xg|tw|fo)\d+(/\d+)*", re.IGNORECASE)
@@ -36,20 +46,19 @@ class CiscoSmbDriver(Driver):
 
     def _read_until(self, *patterns: re.Pattern[str]) -> tuple[str, re.Match[str]]:
         text = ""
-        deadline = time.monotonic() + ANSWER_SECONDS
-        while time.monotonic() < deadline and len(text) < MAX_ANSWER_BYTES:
+        while len(text) < MAX_ANSWER_BYTES:
             chunk = self._channel.recv(65_536)
             if not chunk:
-                raise DeviceError("The switch closed the session.")
-            text = _ESCAPES.sub("", text + chunk.decode("utf-8", "replace")).replace("\r", "")
+                raise DeviceUnavailable("The switch closed the session.")
+            text = _NOISE.sub("", text + chunk.decode("utf-8", "replace"))
             for pattern in patterns:
                 if match := pattern.search(text):
                     return text, match
-        raise DeviceError("The switch did not answer in time.")
+        raise DeviceError("The answer of the switch is too long.")
 
     def _open(self) -> None:
         self._transport = login(self.connection, asks_in_shell=True)
-        with device_errors(self.connection.address):
+        with device_errors(self.connection.address), time_limit(self._transport.close):
             self._channel = self._transport.open_session(timeout=CONNECT_SECONDS)
             self._channel.settimeout(ANSWER_SECONDS)
             self._channel.get_pty("vt100", width=250, height=100)
@@ -61,19 +70,19 @@ class CiscoSmbDriver(Driver):
                     break
                 asked = match[1].lower().replace(" ", "")
                 if asked in sent:
-                    raise DeviceError("The device refused the login of the SOC.")
+                    raise DeviceUnavailable("The device refused the login of the SOC.")
                 sent.append(asked)
                 answer = self.connection.secret if asked == "password" else self.connection.username
                 self._channel.sendall(f"{answer}\n".encode())
         if match[3] != "#":
-            raise DeviceError("The user of the SOC needs privilege level 15 on the switch.")
+            raise DeviceUnavailable("The user of the SOC needs privilege level 15 on the switch.")
         self._run("terminal datadump")
 
     def _run(self, command: str) -> str:
         """The output of one command, without its echo and the prompt."""
         if self._channel is None:
             self._open()
-        with device_errors(self.connection.address):
+        with device_errors(self.connection.address), time_limit(self._transport.close):
             self._channel.sendall(f"{command}\n".encode())
             # The first prompt after the echo of the command ends the answer.
             text, match = self._read_until(re.compile(re.escape(command) + r"[\s\S]*" + _PROMPT.pattern))
@@ -104,12 +113,16 @@ class CiscoSmbDriver(Driver):
         rows = _MAC_ROW.findall(self._run(f"show mac address-table {condition}"))
         return [(mac.lower(), port) for mac, port in rows]
 
+    def _arp(self) -> list[tuple[str, str]]:
+        """(IP address, MAC address) pairs, only of the network where the switch has its own address."""
+        return [(ip, mac.lower()) for ip, mac in _ARP_ROW.findall(self._run("show arp") + "\n")]
+
+    def addresses_of(self, mac: str) -> list[str]:
+        return [ip for ip, found in self._arp() if found == mac]
+
     def find_host(self, address: str, mac: str | None) -> dict[str, Any] | None:
         address = str(ipaddress.IPv4Address(address))
-        mac = normalize_mac(mac)
-        if mac is None:
-            known = {ip: found.lower() for ip, found in _ARP_ROW.findall(self._run("show arp") + "\n")}
-            mac = known.get(address)
+        mac = normalize_mac(mac) or dict(self._arp()).get(address)
         if mac is None:
             return None
         port = next((port for found, port in self._macs(f"address {mac}") if found == mac), None)
@@ -128,7 +141,7 @@ class CiscoSmbDriver(Driver):
             return plan
 
         port = host["port"]
-        plan.place = port
+        plan.place, plan.mac = port, host["mac"]
         if not _PORT.fullmatch(port):
             plan.problems.append(f"{target} is reached through {port}, which is not the port of a single host.")
             return plan
@@ -137,9 +150,16 @@ class CiscoSmbDriver(Driver):
             plan.problems.append(
                 f"Port {port} leads to {len(others) + 1} hosts: it goes to another switch, an access point or a router."
             )
-        neighbours = self._run(f"show lldp neighbors {port}")
-        if re.search(rf"^\s*{re.escape(port)}\s+\S", neighbours, re.IGNORECASE | re.MULTILINE):
-            plan.warnings.append(f"The device on port {port} announces itself as network equipment (LLDP).")
+        try:
+            neighbours = self._run(f"show lldp neighbors {port}")
+        except DeviceUnavailable:
+            raise
+        except DeviceError:
+            # The host writes its name in this table: what it writes must not stop its isolation.
+            plan.warnings.append(f"The switch did not tell whether port {port} leads to network equipment (LLDP).")
+        else:
+            if re.search(rf"^\s*{re.escape(port)}\s+\S", neighbours, re.IGNORECASE | re.MULTILINE):
+                plan.warnings.append(f"The device on port {port} announces itself as network equipment (LLDP).")
         plan.steps = [
             f"The switch shuts down port {port} for {minutes} minutes: {target} ({host['mac']}) loses the whole network.",
             f"When the time is over, the SOC turns port {port} on again.",

@@ -11,18 +11,18 @@ from datetime import datetime, timedelta
 from typing import Any, Mapping
 
 from fastapi import HTTPException, Request
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
 from auth_utils import verify_password
-from detection_matching import field_values
 from exposure_models import ExposureAsset
 from models import AppUser, Incident, SecurityAuditEvent, SoarAction, SoarDevice, utc_now
 from security.audit import request_client_ip
 from soar.audit import record_audit, record_in_incident
 from soar.common import aware, iso, require_admin, require_operator
 from soar.devices import OK, executor_state, get_device, hash_token
-from soar.policy import PolicyError, check_target, device_addresses
+from soar.evidence import alert_addresses, read_alert
+from soar.policy import PolicyError, check_target, device_addresses, protected_networks
 from soar.skills import Skill, SkillAction, get_skill
 
 
@@ -42,6 +42,10 @@ IN_FORCE = (APPROVED, APPLYING, ACTIVE, ENDING)
 DRY_RUN_VALID = timedelta(minutes=30)
 # An approval is for now. If the executor cannot act in time, it lapses.
 APPROVAL_VALID = timedelta(minutes=10)
+# The executor writes what goes wrong. If it is the one that stopped, the API says it.
+OVERDUE = timedelta(minutes=5)
+# A router that is reading the list now can still add an address for this long.
+ROUTER_SETTLES = timedelta(seconds=15)
 MAX_PENDING_PER_USER = 5
 MAX_WRONG_PASSWORDS = 5
 WRONG_PASSWORD_WINDOW = timedelta(minutes=15)
@@ -65,7 +69,21 @@ def _approval_obstacle(row: SoarAction, now: datetime) -> str | None:
     return None
 
 
+def _problem(row: SoarAction, now: datetime) -> str | None:
+    """What an administrator should look at while the action is open."""
+    in_force = row.state in (APPLYING, ACTIVE, ENDING)
+    if in_force and row.problem is None and now - aware(row.expires_at) > OVERDUE:
+        return "The time is over, but the SOC has not ended it: the SOAR executor is not working."
+    return row.problem
+
+
+def when_to_check_the_end(row: SoarAction, now: datetime) -> datetime:
+    skill = get_skill(row.skill)
+    return now + ROUTER_SETTLES if skill and skill.downloads_list else now
+
+
 def serialize_action(row: SoarAction, *, now: datetime | None = None) -> dict[str, Any]:
+    now = now or utc_now()
     skill = get_skill(row.skill)
     spec = skill.action(row.action) if skill else None
     return {
@@ -86,11 +104,11 @@ def serialize_action(row: SoarAction, *, now: datetime | None = None) -> dict[st
         "requested_by_username": row.requested_by_username,
         "requested_at": iso(row.created_at),
         "state": row.state,
-        "problem": row.problem,
+        "problem": _problem(row, now),
         "outcome": row.outcome,
         "dry_run": json.loads(row.dry_run_json) if row.dry_run_json else None,
         "dry_run_at": iso(row.dry_run_at),
-        "approval_obstacle": _approval_obstacle(row, now or utc_now()) if row.state == REQUESTED else None,
+        "approval_obstacle": _approval_obstacle(row, now) if row.state == REQUESTED else None,
         "decided_by_username": row.decided_by_username,
         "decided_at": iso(row.decided_at),
         "decision_note": row.decision_note,
@@ -105,12 +123,13 @@ def serialize_action(row: SoarAction, *, now: datetime | None = None) -> dict[st
 def list_actions(db, *, closed: bool = False, incident_id: int | None = None, limit: int = 50) -> dict[str, Any]:
     query = db.query(SoarAction)
     if incident_id is not None:
-        query = query.filter(SoarAction.incident_id == incident_id).order_by(SoarAction.id.desc())
+        query = query.filter(SoarAction.incident_id == incident_id).order_by(SoarAction.id.desc()).limit(limit)
     elif closed:
-        query = query.filter(SoarAction.closed_at.isnot(None)).order_by(SoarAction.closed_at.desc())
+        query = query.filter(SoarAction.closed_at.isnot(None)).order_by(SoarAction.closed_at.desc()).limit(limit)
     else:
+        # All of them: one that is not shown is one that nobody decides or ends.
         query = query.filter(SoarAction.closed_at.is_(None)).order_by(SoarAction.id)
-    return {"items": [serialize_action(row) for row in query.limit(limit).all()]}
+    return {"items": [serialize_action(row) for row in query.all()]}
 
 
 def get_action(db, action_id: int, *, lock: bool = False) -> SoarAction:
@@ -134,13 +153,14 @@ def check_action(db, *, device: SoarDevice, action: str, target: str, minutes: i
     if not device.actions_enabled:
         raise PolicyError(f"The SOC may only read {device.name}. An administrator can allow actions in SOAR > Devices.")
     if device.status != OK:
-        raise PolicyError(f"{device.name} is not ready: {device.status_detail or 'it has not been checked yet'}")
+        # Without the reason: the device may have written it, and an AI client reads this message.
+        raise PolicyError(f"{device.name} is not ready. SOAR > Devices says why.")
     spec = skill.action(action)
     if spec is None:
         raise PolicyError(f"{skill.title} has no action '{action}'.")
     if not spec.minutes.min <= minutes <= spec.minutes.max:
         raise PolicyError(f"The duration must be between {spec.minutes.min} and {spec.minutes.max} minutes.")
-    return skill, spec, check_target(db, target)
+    return skill, spec, check_target(target, protected_networks(db))
 
 
 def check_room(db, *, device: SoarDevice, spec: SkillAction, besides: int) -> None:
@@ -214,12 +234,15 @@ def request_action(
     return serialize_action(row)
 
 
-def _audit(db, event_type: str, row: SoarAction, user: Mapping[str, Any], request: Request | None, **details: Any) -> None:
+def _audit(
+    db, event_type: str, row: SoarAction, user: Mapping[str, Any], request: Request | None, *, outcome: str = "SUCCESS"
+) -> None:
     record_audit(
         db, event_type=event_type, target_type="SOAR_ACTION", target_id=row.id, current_user=user, request=request,
+        outcome=outcome,
         details={
             "device": row.device_name, "action": row.action, "target": row.target, "minutes": row.minutes,
-            "state": row.state, "incident_id": row.incident_id, "via": row.requested_via, **details,
+            "state": row.state, "incident_id": row.incident_id, "via": row.requested_via,
         },
     )
 
@@ -254,15 +277,16 @@ def _check_password(db, user: Mapping[str, Any], password: str, row: SoarAction,
         raise HTTPException(status_code=429, detail="Too many wrong passwords. Try again in 15 minutes.")
     account = db.query(AppUser).filter(AppUser.id == user.get("id")).first()
     if account is None or not verify_password(password, account.password_hash):
-        _audit(db, WRONG_PASSWORD, row, user, request)
+        _audit(db, WRONG_PASSWORD, row, user, request, outcome="FAILURE")
         db.commit()
         raise HTTPException(status_code=403, detail="The password is not correct.")
 
 
 def approve_action(
-    db, *, action_id: int, password: str, note: str | None, current_user: Mapping[str, Any] | None,
-    request: Request | None = None,
+    db, *, action_id: int, password: str, dry_run_at: datetime, note: str | None,
+    current_user: Mapping[str, Any] | None, request: Request | None = None,
 ) -> dict[str, Any]:
+    """`dry_run_at` tells which dry run the administrator read: another one can name another port."""
     user = require_admin(current_user)
     row = get_action(db, action_id, lock=True)
     _expect_requested(row)
@@ -271,6 +295,10 @@ def approve_action(
     now = utc_now()
     if obstacle := _approval_obstacle(row, now):
         raise HTTPException(status_code=409, detail=obstacle)
+    if aware(row.dry_run_at) != aware(dry_run_at):
+        raise HTTPException(
+            status_code=409, detail="The dry run was repeated after you opened this request. Close it and read the new one."
+        )
     if executor_state(db, now=now)["status"] != "OK":
         raise HTTPException(status_code=409, detail="The SOAR executor is not running, so nothing would happen.")
     if request_client_ip(request) == row.target:
@@ -331,7 +359,7 @@ def remove_action(
         row.closed_at = now
     elif row.state in (APPLYING, ACTIVE):
         row.state = ENDING
-        row.next_check_at = now
+        row.next_check_at = when_to_check_the_end(row, now)
     else:
         raise HTTPException(status_code=409, detail="This action is not in force.")
     row.removed_by_username = user.get("username")
@@ -346,19 +374,49 @@ def remove_action(
     return serialize_action(row)
 
 
+def close_action(
+    db, *, action_id: int, reason: str, current_user: Mapping[str, Any] | None, request: Request | None = None
+) -> dict[str, Any]:
+    """Stop waiting for a device that will never confirm the end, such as one that was replaced."""
+    user = require_admin(current_user)
+    row = get_action(db, action_id, lock=True)
+    now = utc_now()
+    if row.state != ENDING or _problem(row, now) is None:
+        raise HTTPException(status_code=409, detail="The SOC is not waiting for the device to end this action.")
+    row.state = ENDED
+    row.closed_at = row.updated_at = now
+    row.problem = None
+    row.outcome = f"Closed by {user.get('username')}, without an answer of the device: {reason}"
+    _audit(db, "SOAR_ACTION_CLOSED_BY_HAND", row, user, request)
+    record_in_incident(
+        db, incident_id=row.incident_id, state=ENDED, username=user.get("username"),
+        text=f"{row.outcome} {describe(row)}.",
+    )
+    db.commit()
+    return serialize_action(row)
+
+
 # --- the list the routers download --------------------------------------------
 
 
 def block_list(db, *, token: str | None, client_ip: str | None) -> dict[str, Any]:
     """The addresses one device has to block now, for that device only."""
+    shown = hash_token(token) if token else None
     device = (
-        db.query(SoarDevice).filter(SoarDevice.list_token_hash == hash_token(token)).first() if token else None
+        db.query(SoarDevice)
+        .filter(or_(SoarDevice.list_token_hash == shown, SoarDevice.new_list_token_hash == shown))
+        .first()
+        if shown
+        else None
     )
     if device is None or not device.enabled:
         raise HTTPException(status_code=401, detail="Unknown device.", headers={"WWW-Authenticate": "Bearer"})
     if client_ip not in device_addresses(device):
         raise HTTPException(status_code=403, detail="This token belongs to another address.")
 
+    if device.new_list_token_hash == shown:
+        # The device uses its new setup: the token of the one before is over.
+        device.list_token_hash, device.new_list_token_hash = shown, None
     now = utc_now()
     device.list_read_at = now
     rows = (
@@ -389,24 +447,22 @@ def incident_addresses(db, incident_id: int) -> dict[str, Any]:
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
     try:
-        alert = json.loads(incident.raw_alert or "{}")
-    except json.JSONDecodeError:
-        alert = {}
+        protected, refused = protected_networks(db), None
+    except PolicyError as exc:
+        protected, refused = [], str(exc)
 
-    items: dict[str, dict[str, Any]] = {}
-    for role, field in (("Source", "src_ip"), ("Destination", "dest_ip"), ("Host", "ip")):
-        for value in field_values(alert, field) if isinstance(alert, dict) else []:
-            if value in items:
-                continue
-            try:
-                address, obstacle = check_target(db, value), None
-            except PolicyError as exc:
-                address, obstacle = value, str(exc)
-            host = known_host(db, address)
-            items[value] = {
-                "address": address,
-                "role": role,
-                "name": (host.label or host.hostname) if host else None,
-                "obstacle": obstacle,
-            }
-    return {"items": list(items.values())}
+    items = []
+    for address, role in alert_addresses(read_alert(incident)).items():
+        try:
+            check_target(address, protected)
+            obstacle = refused
+        except PolicyError as exc:
+            obstacle = str(exc)
+        host = known_host(db, address)
+        items.append({
+            "address": address,
+            "role": role,
+            "name": (host.label or host.hostname) if host else None,
+            "obstacle": obstacle,
+        })
+    return {"items": items}

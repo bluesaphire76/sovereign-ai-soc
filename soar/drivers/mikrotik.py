@@ -2,6 +2,10 @@
 
 The driver has no command that changes the router: the router downloads the
 block list by itself (soar/mikrotik_setup.py) and the SOC reads the result.
+
+The conditions after `where` are written for RouterOS 7.18. There a list does not
+say which rows are disabled or invalid, so the router has to leave them out, and
+a MAC address is found only in capital letters.
 """
 
 from __future__ import annotations
@@ -17,7 +21,17 @@ from .base import DeviceError, Driver, Plan, normalize_mac
 from .ssh import login, read_host_key, run
 
 
-RULES = 6
+_IPV4 = re.compile(r"\d{1,3}(\.\d{1,3}){3}")
+
+# The chain, the action and the jump target of the rules that make a block effective.
+RULES = {
+    ("prerouting", "jump", "soc-block-from"),
+    ("prerouting", "jump", "soc-block-to"),
+    ("soc-block-from", "return", None),
+    ("soc-block-from", "drop", None),
+    ("soc-block-to", "return", None),
+    ("soc-block-to", "drop", None),
+}
 
 
 class MikroTikDriver(Driver):
@@ -34,7 +48,7 @@ class MikroTikDriver(Driver):
     def _run(self, command: str) -> str:
         if self._transport is None:
             self._transport = login(self.connection)
-        return run(self._transport, command)
+        return run(self._transport, self.connection.address, command)
 
     def _read(self, path: str, where: str = "") -> Any:
         condition = f" where {where}" if where else ""
@@ -64,24 +78,37 @@ class MikroTikDriver(Driver):
     def find_host(self, address: str, mac: str | None) -> dict[str, Any] | None:
         address = str(ipaddress.IPv4Address(address))
         arp = next(
-            (row for row in self._read("/ip/arp", f"address={address}") if normalize_mac(row.get("mac-address"))), {}
+            (
+                row
+                for row in self._read("/ip/arp", f"address={address} and !disabled")
+                if normalize_mac(row.get("mac-address"))
+            ),
+            {},
         )
         mac = normalize_mac(arp.get("mac-address")) or normalize_mac(mac)
         lease = next(iter(self._read("/ip/dhcp-server/lease", f"address={address}")), {})
-        bridge = next(
-            (row for row in self._read("/interface/bridge/host", f"mac-address={mac}") if not row.get("local")), {}
-        ) if mac else {}
+        bridge = (
+            next(iter(self._read("/interface/bridge/host", f"mac-address={mac.upper()} and !local")), {}) if mac else {}
+        )
         port = bridge.get("on-interface") or arp.get("interface")
         if not port and not lease:
             return None
         return {"mac": mac, "port": port, "name": lease.get("host-name") or lease.get("comment")}
 
+    def addresses_of(self, mac: str) -> list[str]:
+        where = f"mac-address={mac.upper()}"
+        if self._read("/interface", where):
+            return [self.connection.address]
+        rows = self._read("/ip/arp", where) + self._read("/ip/dhcp-server/lease", where)
+        # A lease can have the name of a pool in the place of its address.
+        return [row["address"] for row in rows if _IPV4.fullmatch(row.get("address", ""))]
+
     def _rules_in_force(self) -> bool:
-        rules = self._read("/ip/firewall/raw", f'comment="{MARK}"')
-        return len(rules) == RULES and not any(rule.get("disabled") or rule.get("invalid") for rule in rules)
+        rules = self._read("/ip/firewall/raw", f'comment="{MARK}" and !disabled and !invalid')
+        return RULES <= {(rule["chain"], rule["action"], rule.get("jump-target")) for rule in rules}
 
     def _listed(self, name: str) -> list[str]:
-        return [row["address"] for row in self._read("/ip/firewall/address-list", f"list={name}")]
+        return [row["address"] for row in self._read("/ip/firewall/address-list", f"list={name} and !disabled")]
 
     def plan(self, action: str, target: str, minutes: int, mac: str | None) -> Plan:
         address = ipaddress.IPv4Address(target)
@@ -118,6 +145,10 @@ class MikroTikDriver(Driver):
 
     def is_active(self, action: str, target: str, place: str | None) -> bool:
         return target in self._listed(BLOCK_LIST) and self._rules_in_force()
+
+    def is_gone(self, action: str, target: str, place: str | None) -> bool:
+        # Without its rules a block has no effect, but it would come back with them.
+        return target not in self._listed(BLOCK_LIST)
 
     def undo(self, action: str, target: str, place: str | None) -> None:
         """Nothing to send: the router reads the list by itself."""

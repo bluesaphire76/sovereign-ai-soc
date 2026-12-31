@@ -6,6 +6,7 @@ passwords of the devices are readable by this process only, not by the API.
 
 from __future__ import annotations
 
+import faulthandler
 import logging
 import os
 import sys
@@ -28,6 +29,9 @@ from soar.skills import get_skill  # noqa: E402
 POLL_SECONDS = 2
 # After a failure, so that the same error does not fill the log.
 PAUSE_SECONDS = 30
+# Every wait has a limit of its own. If one does not hold, the process stops,
+# writes where it was, and systemd starts it again.
+STUCK_SECONDS = 300
 CREDENTIAL_NAME = "ai-soc-soar.device-{id}"
 
 
@@ -70,7 +74,10 @@ def main() -> None:
         sys.exit("STATE_DIRECTORY is not set: start this process with its systemd unit.")
     key = load_or_create_key(Path(folder))
     executor = SoarExecutor(
-        SessionLocal, driver_factory(key), public_key=f"{key.get_name()} {key.get_base64()} ai-soc"
+        SessionLocal,
+        driver_factory(key),
+        public_key=f"{key.get_name()} {key.get_base64()} ai-soc",
+        on_progress=lambda: faulthandler.dump_traceback_later(STUCK_SECONDS, exit=True),
     )
     logging.getLogger("soar.executor").info("started")
     while True:

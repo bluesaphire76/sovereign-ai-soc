@@ -24,7 +24,7 @@ MAX_SECONDS = 86_400
 # :deserialize, :rndstr and the options the SOC reads the router with.
 MINIMUM_VERSION = (7, 18)
 
-_URL = re.compile(r"https://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._\-/]*)?")
+URL = re.compile(r"https://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._\-/]*)?")
 _TOKEN = re.compile(r"[A-Za-z0-9_\-]{20,200}")
 _PUBLIC_KEY = re.compile(r"ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9._@\-]+)?")
 _PEM = re.compile(r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----")
@@ -145,7 +145,7 @@ def setup_script(
     )
     if list_url is not None:
         script += _block_list(
-            url=_checked(_URL, list_url, "SOC address"),
+            url=_checked(URL, list_url, "SOC address"),
             token=_checked(_TOKEN, token or "", "token"),
             certificate=_checked(_PEM, (certificate or "").strip(), "certificate"),
             protected=[_checked(_NETWORK, network, "protected address") for network in protected],

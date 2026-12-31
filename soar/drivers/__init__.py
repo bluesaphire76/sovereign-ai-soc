@@ -5,7 +5,7 @@ Only the executor uses them, because only the executor holds the credentials.
 
 from __future__ import annotations
 
-from .base import Connection, DeviceError, Driver, IdentityChanged, Plan
+from .base import Connection, DeviceError, DeviceUnavailable, Driver, IdentityChanged, Plan
 from .cisco_smb import CiscoSmbDriver
 from .fortigate import FortiGateDriver
 from .mikrotik import MikroTikDriver
@@ -17,4 +17,4 @@ DRIVERS: dict[str, type[Driver]] = {
     "mikrotik": MikroTikDriver,
 }
 
-__all__ = ["DRIVERS", "Connection", "DeviceError", "Driver", "IdentityChanged", "Plan"]
+__all__ = ["DRIVERS", "Connection", "DeviceError", "DeviceUnavailable", "Driver", "IdentityChanged", "Plan"]

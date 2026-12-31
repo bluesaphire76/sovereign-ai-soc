@@ -9,9 +9,10 @@ from remediation.proposals import OPERATOR_ROLES, ROLE_ADMIN, current_user_role
 
 
 def aware(value: datetime | None) -> datetime | None:
-    if value is not None and value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value
+    """A time from the database, in UTC: PostgreSQL returns it in the time zone of the session."""
+    if value is None:
+        return None
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def iso(value: datetime | None) -> str | None:

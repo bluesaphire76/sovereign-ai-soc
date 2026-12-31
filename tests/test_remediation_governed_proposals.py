@@ -278,6 +278,7 @@ def test_an_ip_block_suggested_by_the_ai_targets_the_source_of_the_alert():
         assert proposal["status"] == "DRAFT"
         assert proposal["execution_mode"] == "PROPOSAL_ONLY"
         assert proposal["payload_json"]["source_ip"] == "203.0.113.10"
+        assert "The log line of incident #42 also has 198.51.100.1." in proposal["reason"]
     finally:
         db.close()
 

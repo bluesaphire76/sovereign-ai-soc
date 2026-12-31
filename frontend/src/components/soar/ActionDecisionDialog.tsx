@@ -7,12 +7,20 @@ import { minutesLabel, type SoarAction } from "@/lib/soar";
 import { DryRunResult } from "./ActionItem";
 import FormDialog from "./FormDialog";
 
-export type ActionDecision = { kind: "approve" | "reject" | "remove"; action: SoarAction };
+export type ActionDecision = { kind: "approve" | "reject" | "remove" | "close"; action: SoarAction };
 
 const WORDS = {
   approve: { title: "Approve and start this action?", submit: "Approve and start" },
   reject: { title: "Reject this request?", submit: "Reject" },
   remove: { title: "End this action now?", submit: "End now" },
+  close: { title: "Close this action by hand?", submit: "Close it" },
+};
+
+const TEXT_FIELDS = {
+  approve: { label: "Note", hint: "Optional. It is saved with your decision." },
+  reject: { label: "Reason", hint: "Required. The analyst reads it in the history." },
+  remove: null,
+  close: { label: "What you found on the device", hint: "Required. It stays in the history." },
 };
 
 /** The decision of an administrator on an action. It changes the network, so an approval asks for the password. */
@@ -28,12 +36,17 @@ export default function ActionDecisionDialog({
   const { kind, action } = decision;
   const [password, setPassword] = useState("");
   const [text, setText] = useState("");
+  const textField = TEXT_FIELDS[kind];
+  const needsReason = kind === "reject" || kind === "close";
 
   async function save() {
+    const reason = { reason: text.trim() };
     const body = {
-      approve: { password, note: text.trim() || null },
-      reject: { reason: text.trim() },
+      // The SOC refuses the approval if this is no longer the last dry run.
+      approve: { password, dry_run_at: action.dry_run_at, note: text.trim() || null },
+      reject: reason,
       remove: undefined,
+      close: reason,
     }[kind];
     await sendJson(`/soar/actions/${action.id}/${kind}`, "POST", body);
     onDecided();
@@ -44,7 +57,7 @@ export default function ActionDecisionDialog({
       title={WORDS[kind].title}
       submitLabel={WORDS[kind].submit}
       tone={kind === "reject" ? "danger" : "primary"}
-      disabled={(kind === "approve" && !password) || (kind === "reject" && !text.trim())}
+      disabled={(kind === "approve" && !password) || (needsReason && !text.trim())}
       errorTitle="Your decision was not saved"
       onSubmit={save}
       onClose={onClose}
@@ -73,11 +86,14 @@ export default function ActionDecisionDialog({
           </EnterpriseField>
         </>
       )}
-      {kind !== "remove" && (
-        <EnterpriseField
-          label={kind === "reject" ? "Reason" : "Note"}
-          hint={kind === "reject" ? "Required. The analyst reads it in the history." : "Optional. It is saved with your decision."}
-        >
+      {kind === "close" && (
+        <p className="text-sm leading-6 text-slate-300">
+          The SOC stops trying to end it. Do this only if the device no longer exists, or after you checked on it that
+          the action is over.
+        </p>
+      )}
+      {textField && (
+        <EnterpriseField label={textField.label} hint={textField.hint}>
           <textarea
             rows={2}
             maxLength={1000}

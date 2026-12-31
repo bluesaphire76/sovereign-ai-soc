@@ -14,6 +14,8 @@ WorkingDirectory=/opt/sovereign-ai-soc
 # systemd reads .env as root; the process itself cannot open the file.
 EnvironmentFile=/opt/sovereign-ai-soc/.env
 Environment=PYTHON_DOTENV_DISABLED=1
+# Without the database the executor still ends the actions: it must not wait for it.
+Environment=PGCONNECT_TIMEOUT=10
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONPATH=/opt/sovereign-ai-soc

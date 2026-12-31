@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import logging
 import socket
-import time
 from contextlib import contextmanager
 from typing import Iterator
 
 import paramiko
 
-from .base import ANSWER_SECONDS, CONNECT_SECONDS, MAX_ANSWER_BYTES, Connection, DeviceError, IdentityChanged
+from .base import (
+    ANSWER_SECONDS,
+    CONNECT_SECONDS,
+    MAX_ANSWER_BYTES,
+    Connection,
+    DeviceError,
+    DeviceUnavailable,
+    IdentityChanged,
+    time_limit,
+)
 
 
 # Failures reach the user through DeviceError; paramiko would log a traceback for each.
@@ -22,11 +30,11 @@ def device_errors(address: str) -> Iterator[None]:
     try:
         yield
     except paramiko.AuthenticationException as exc:
-        raise DeviceError("The device refused the login of the SOC.") from exc
+        raise DeviceUnavailable("The device refused the login of the SOC.") from exc
     except paramiko.SSHException as exc:
-        raise DeviceError(f"SSH problem: {exc}") from exc
+        raise DeviceUnavailable(f"SSH problem: {exc}") from exc
     except (OSError, EOFError) as exc:
-        raise DeviceError(f"{address} does not answer: {exc or type(exc).__name__}") from exc
+        raise DeviceUnavailable(f"{address} does not answer: {exc or type(exc).__name__}") from exc
 
 
 def _handshake(connection: Connection) -> tuple[paramiko.Transport, str]:
@@ -55,9 +63,9 @@ def login(connection: Connection, *, asks_in_shell: bool = False) -> paramiko.Tr
     and password there. The password is then sent by the driver.
     """
     if not connection.identity:
-        raise DeviceError("The key of the device has not been confirmed.")
+        raise DeviceUnavailable("The key of the device has not been confirmed.")
     if connection.secret is None:
-        raise DeviceError("The SOC has no credentials for this device.")
+        raise DeviceUnavailable("The SOC has no credentials for this device.")
     with device_errors(connection.address):
         transport, identity = _handshake(connection)
         try:
@@ -79,19 +87,18 @@ def login(connection: Connection, *, asks_in_shell: bool = False) -> paramiko.Tr
     return transport
 
 
-def run(transport: paramiko.Transport, command: str) -> str:
+def run(transport: paramiko.Transport, address: str, command: str) -> str:
     """The output of one command."""
-    with device_errors(transport.getpeername()[0]):
+    with device_errors(address), time_limit(transport.close):
         channel = transport.open_session(timeout=CONNECT_SECONDS)
         try:
             channel.settimeout(ANSWER_SECONDS)
             channel.set_combine_stderr(True)
             channel.exec_command(command)
-            deadline = time.monotonic() + ANSWER_SECONDS
             output = b""
             while chunk := channel.recv(65_536):
                 output += chunk
-                if len(output) > MAX_ANSWER_BYTES or time.monotonic() > deadline:
+                if len(output) > MAX_ANSWER_BYTES:
                     raise DeviceError("The answer of the device is too long.")
         finally:
             channel.close()

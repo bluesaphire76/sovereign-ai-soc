@@ -21,7 +21,7 @@ from exposure_self_scan import scanner_address
 from models import SoarAction, SoarDevice, WorkerHeartbeat, utc_now
 from soar.audit import record_audit
 from soar.common import aware, iso, require_admin, require_operator
-from soar.mikrotik_setup import removal_script, setup_script
+from soar.mikrotik_setup import URL, removal_script, setup_script
 from soar.policy import PolicyError, protected_networks
 from soar.skills import Skill, get_skill
 
@@ -186,15 +186,16 @@ def update_device(
 
     before = {key: getattr(row, key) for key in changes}
     changed = {key: value for key, value in changes.items() if value != before[key]}
-    # With an open action the SOC must still find the device to end it.
-    needs_device = {"address", "port", "username"} & changed.keys() or changed.get("enabled") is False
-    if needs_device and _open_actions(db, row.id):
+    # Nobody would end them. A new address is fine: a device that moved can only be reached there.
+    if changed.get("enabled") is False and _open_actions(db, row.id):
         raise HTTPException(status_code=409, detail="This device has open requests or actions: end them first.")
 
     for key, value in changed.items():
         setattr(row, key, value)
     if {"address", "port"} & changed.keys():
-        _forget_identity(row)
+        # The confirmed key stays: it tells whether this is the same device.
+        row.status = NEW
+        row.status_detail = None
     if changed:
         row.updated_at = row.check_requested_at = utc_now()
         record_audit(
@@ -203,12 +204,6 @@ def update_device(
         )
     _save(db)
     return serialize_device(row)
-
-
-def _forget_identity(row: SoarDevice) -> None:
-    row.identity = row.identity_seen = row.identity_confirmed_by_username = row.identity_confirmed_at = None
-    row.status = NEW
-    row.status_detail = None
 
 
 def delete_device(
@@ -266,7 +261,14 @@ def request_check(db, *, device_id: int, current_user: Mapping[str, Any] | None)
 
 def _public_url(soc_address: str) -> str:
     """Where the devices reach the API: SOAR_PUBLIC_URL, or nginx on this host."""
-    return (os.getenv("SOAR_PUBLIC_URL") or f"https://{soc_address}/api-backend").rstrip("/")
+    url = (os.getenv("SOAR_PUBLIC_URL") or f"https://{soc_address}/api-backend").strip().rstrip("/")
+    try:
+        usable = URL.fullmatch(url) and urlsplit(url).port != 0
+    except ValueError:  # the port is too high
+        usable = False
+    if not usable:
+        raise HTTPException(status_code=409, detail=f"SOAR_PUBLIC_URL must be a plain https address, not '{url}'.")
+    return url
 
 
 def _served_certificate(url: str) -> str:
@@ -321,8 +323,7 @@ def create_setup(
             "certificate": _served_certificate(url),
             "protected": protected,
         }
-        row.list_token_hash = hash_token(token)
-        row.list_read_at = None
+        row.new_list_token_hash = hash_token(token)
     script = setup_script(soc_address=soc_address, public_key=_executor_public_key(db), **options)
     record_audit(
         db, event_type="SOAR_DEVICE_SETUP_CREATED", target_type="SOAR_DEVICE", target_id=row.id, current_user=user,

@@ -649,6 +649,8 @@ class SoarDevice(Base):
 
     # Devices that download the block list identify themselves with a token.
     list_token_hash = Column(String)
+    # The token of a new setup. The one before works until the device uses this.
+    new_list_token_hash = Column(String)
     list_read_at = Column(DateTime(timezone=True))
 
     created_by_username = Column(String)

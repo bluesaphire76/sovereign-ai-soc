@@ -9,14 +9,16 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
+from contextlib import suppress
 
 import paramiko
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 
-from soar.drivers import DRIVERS, Connection, DeviceError, IdentityChanged
-from soar.drivers.base import Driver, normalize_mac
+from soar.drivers import DRIVERS, Connection, DeviceError, DeviceUnavailable, IdentityChanged
+from soar.drivers.base import Driver, normalize_mac, plain
 from soar.drivers.cisco_smb import CiscoSmbDriver
 from soar.drivers.fortigate import FortiGateDriver
 from soar.drivers.mikrotik import MikroTikDriver
@@ -75,14 +77,24 @@ def test_normalize_mac(value, expected):
     assert normalize_mac(value) == expected
 
 
+def test_what_a_device_writes_is_safe_to_store_and_to_show():
+    message = str(DeviceError("SSH problem: \x00\x1b[31m\u202e\ud800banner\n" + "x" * 1000))
+    assert message.isprintable() and message.startswith("SSH problem: ") and len(message) <= 500
+    assert plain({"names": ["edge\x00", "Zürich"], "count": 3}) == {"names": ["edge ", "Zürich"], "count": 3}
+
+
 # --- an SSH server that plays the device --------------------------------------------
 
 
 class SshDevice(paramiko.ServerInterface):
-    """`shell` plays an interactive command line, `commands` answers single commands."""
+    """`shell` plays an interactive command line, `commands` answers single commands.
 
-    def __init__(self, *, commands=None, shell=None, password=SECRET, key=None, open_shell=False):
+    `frozen`: the device lets the SOC in, then stops answering without closing the connection.
+    """
+
+    def __init__(self, *, commands=None, shell=None, password=SECRET, key=None, open_shell=False, frozen=False):
         self.commands, self.shell, self.password, self.key, self.open_shell = commands, shell, password, key, open_shell
+        self.frozen = frozen
         self.logins = 0
         self.host_key = paramiko.RSAKey.generate(2048)
         self.socket = socket.create_server(("127.0.0.1", 0))
@@ -99,8 +111,8 @@ class SshDevice(paramiko.ServerInterface):
             transport.add_server_key(self.host_key)
             try:
                 transport.start_server(server=self)
-            except (paramiko.SSHException, EOFError):
-                pass
+            except (paramiko.SSHException, EOFError, OSError):
+                pass  # the client closed the connection first
 
     def close(self):
         self.socket.close()
@@ -125,13 +137,17 @@ class SshDevice(paramiko.ServerInterface):
         return paramiko.OPEN_SUCCEEDED
 
     def check_channel_pty_request(self, *args):
+        time.sleep(3 if self.frozen else 0)
         return True
 
     def check_channel_exec_request(self, channel, command):
+        time.sleep(3 if self.frozen else 0)
+
         def answer():
-            channel.sendall(self.commands(command.decode()))
-            channel.send_exit_status(0)
-            channel.close()
+            with suppress(OSError):  # the client may have gone
+                channel.sendall(self.commands(command.decode()))
+                channel.send_exit_status(0)
+                channel.close()
 
         # After this method has accepted the command, as a real server does.
         threading.Timer(0.02, answer).start()
@@ -158,6 +174,7 @@ class Switch:
         self.table = [(1, MAC, "gi7"), (1, "aa:bb:cc:dd:ee:21", "gi28"), (1, "aa:bb:cc:dd:ee:22", "gi28"), (1, "aa:bb:cc:dd:ee:23", "Po1")]
         self.arp = {HOST: MAC}
         self.neighbours = ["gi28"]
+        self.neighbour_name = "lab-sw2"
 
     def __call__(self, channel):
         reader = channel.makefile("r")
@@ -187,7 +204,7 @@ class Switch:
                 output = self.answer(command)
             text = f"{command}\n{output}\nlab-sw1{mode}{self.level}"
             # In small pieces and with the control codes of the real one.
-            data = text.replace("\n", "\r\n\x1b[K").encode()
+            data = text.replace("\n", "\r\n\x00\x1b[K").encode()
             for start in range(0, len(data), 60):
                 channel.sendall(data[start : start + 60])
 
@@ -211,7 +228,7 @@ class Switch:
             body = "\n".join(f"     {vlan}         {mac}      {port}      dynamic" for vlan, mac, port in rows)
             return f"Flags: I - Internal usage VLAN\nAging time is 300 sec\n\n    Vlan          Mac Address         Port       Type\n------------ --------------------- ---------- ----------\n{body}\n"
         if match := re.fullmatch(r"show lldp neighbors (\S+)", command):
-            row = f"{match[1]}      aa:bb:cc:00:00:02     gi1       lab-sw2       B        99" if match[1] in self.neighbours else ""
+            row = f"{match[1]}      aa:bb:cc:00:00:02     gi1       {self.neighbour_name}       B        99" if match[1] in self.neighbours else ""
             return f"System capability legend:\nB - Bridge; R - Router;\n\n  Port        Device ID        Port ID       System Name    Capabilities  TTL\n--------- ----------------- ------------- ----------------- ------------ -----\n{row}\n"
         if match := re.fullmatch(r"show interfaces configuration (\S+)", command):
             state = "Down" if match[1] in self.down else "Up"
@@ -259,6 +276,7 @@ def test_cisco_isolates_a_port_and_turns_it_on_again(ssh_device):
     with CiscoSmbDriver(device.connection()) as driver:
         plan = driver.plan("isolate_port", HOST, 30, MAC)
         assert plan.ok and plan.place == "gi7" and "gi7" in plan.steps[0]
+        assert plan.mac == MAC and driver.addresses_of(MAC) == [HOST] and driver.addresses_of("aa:bb:cc:dd:ee:21") == []
         assert not switch.down
         driver.apply("isolate_port", HOST, 30, "gi7")
         assert switch.down == {"gi7"} and driver.is_active("isolate_port", HOST, "gi7")
@@ -283,6 +301,14 @@ def test_cisco_warns_about_network_equipment_on_the_port(ssh_device):
     switch.neighbours = ["gi7"]
     with CiscoSmbDriver(ssh_device(shell=switch).connection()) as driver:
         assert any("network equipment" in text for text in driver.plan("isolate_port", HOST, 30, MAC).warnings)
+
+
+def test_cisco_a_host_cannot_avoid_the_isolation_with_its_name(ssh_device):
+    switch = Switch()
+    switch.neighbours, switch.neighbour_name = ["gi7"], "\n% Invalid input"
+    with CiscoSmbDriver(ssh_device(shell=switch).connection()) as driver:
+        plan = driver.plan("isolate_port", HOST, 30, MAC)
+        assert plan.ok and plan.place == "gi7" and "did not tell" in plan.warnings[0]
 
 
 @pytest.mark.parametrize("place", ["gi7\nreload", "gi7 ; reload", "Po1", "", None])
@@ -329,17 +355,50 @@ def test_a_device_that_does_not_answer():
         driver.identity()
 
 
+@pytest.mark.parametrize("driver_class", [CiscoSmbDriver, MikroTikDriver])
+def test_a_device_that_freezes_is_left_after_a_while(ssh_device, monkeypatch, driver_class):
+    monkeypatch.setattr("soar.drivers.base.ANSWER_SECONDS", 0.3)
+    device = ssh_device(shell=Switch(), commands=RouterOs(), frozen=True)
+    started = time.monotonic()
+    with pytest.raises(DeviceUnavailable, match="stopped answering"), driver_class(device.connection()) as driver:
+        driver.facts()
+    assert time.monotonic() - started < 2.5
+
+
 # --- MikroTik --------------------------------------------------------------------------------
 
 
 class RouterOs:
-    """Answers recorded from RouterOS 7.25, for the commands the SOC may send."""
+    """Answers recorded from RouterOS 7.18, for the commands the SOC may send.
+
+    7.18 is the strictest version: its lists do not say which rows are disabled,
+    invalid or local, and a MAC address matches only in capital letters.
+    """
+
+    FLAGS = {"disabled", "invalid", "local"}
 
     def __init__(self):
-        self.version = "7.25"
+        self.version = "7.18 (stable)"
         self.blocked = []
-        self.rules = [{"chain": "prerouting", "disabled": False, "invalid": False} for _ in range(6)]
+        self.rules = [
+            {"chain": "prerouting", "action": "jump", "jump-target": "soc-block-from"},
+            {"chain": "prerouting", "action": "jump", "jump-target": "soc-block-to"},
+            {"chain": "soc-block-from", "action": "return"},
+            {"chain": "soc-block-from", "action": "drop"},
+            {"chain": "soc-block-to", "action": "return"},
+            {"chain": "soc-block-to", "action": "drop"},
+        ]
+        self.leases = [{"address": HOST, "host-name": "laptop", "mac-address": MAC.upper()}]
         self.commands = []
+
+    def print(self, rows, where):
+        for condition in where.split(" and ") if where else []:
+            key, _, value = condition.partition("=")
+            if key.startswith("!"):
+                rows = [row for row in rows if not row.get(key[1:])]
+            else:
+                rows = [row for row in rows if row.get(key) == value.strip('"')]
+        return [{key: value for key, value in row.items() if key not in self.FLAGS} for row in rows]
 
     def __call__(self, command):
         self.commands.append(command)
@@ -354,19 +413,25 @@ class RouterOs:
             "/system/identity": {"name": "lab-gateway"},
             "/system/resource": {"board-name": "CHR QEMU Standard PC (i440FX + PIIX, 1996)", "version": self.version},
             "/ip/address": [{"address": "10.99.1.1/24"}, {"address": "10.99.2.1/24"}],
-            "/ip/arp": [{"address": HOST, "mac-address": MAC.upper(), "interface": "bridge1", "status": "reachable"}],
-            "/ip/dhcp-server/lease": [{"address": HOST, "host-name": "laptop", "mac-address": MAC.upper()}],
+            "/ip/arp": [
+                {"address": HOST, "mac-address": "02:00:00:00:00:01", "interface": "ether9", "disabled": True},
+                {"address": HOST, "mac-address": MAC.upper(), "interface": "bridge1", "status": "reachable"},
+                {"address": "203.0.113.51", "mac-address": MAC.upper(), "interface": "bridge1", "status": "stale"},
+            ],
+            "/ip/dhcp-server/lease": self.leases,
+            "/interface": [{"name": "bridge1", "mac-address": "AA:BB:CC:00:00:01"}],
             "/interface/bridge/host": [
                 {"mac-address": MAC.upper(), "on-interface": "ether1", "local": True},
-                {"mac-address": MAC.upper(), "on-interface": "ether3", "local": False},
+                {"mac-address": MAC.upper(), "on-interface": "ether3"},
             ],
-            "/ip/firewall/raw": self.rules,
-            "/ip/firewall/address-list": (
-                [{"address": address, "list": "soc-blocklist"} for address in self.blocked]
-                if where == "list=soc-blocklist" else [{"address": "10.99.1.0/28", "list": "soc-protected"}]
-            ),
+            "/ip/firewall/raw": [{"comment": MARK, **rule} for rule in self.rules],
+            "/ip/firewall/address-list": [
+                {"address": "10.99.1.0/28", "list": "soc-protected"},
+                {"address": "10.99.3.0/28", "list": "soc-protected", "disabled": True},
+                *({"address": address, "list": "soc-blocklist"} for address in self.blocked),
+            ],
         }[path]
-        return json.dumps(rows) + "\r\n"
+        return json.dumps(self.print(rows, where) if isinstance(rows, list) else rows) + "\r\n"
 
 
 @pytest.fixture
@@ -384,10 +449,19 @@ def router(ssh_device):
 def test_mikrotik_reads_the_router_with_its_key(router):
     _, driver = router
     assert driver.facts() == {
-        "name": "lab-gateway", "model": "CHR QEMU Standard PC (i440FX + PIIX, 1996)", "version": "RouterOS 7.25",
+        "name": "lab-gateway", "model": "CHR QEMU Standard PC (i440FX + PIIX, 1996)", "version": "RouterOS 7.18 (stable)",
         "addresses": ["10.99.1.1", "10.99.2.1"],
     }
+    # The port of the bridge, not the bridge.
     assert driver.find_host(HOST, None) == {"mac": MAC, "port": "ether3", "name": "laptop"}
+
+
+def test_mikrotik_knows_every_address_of_a_machine(router):
+    ros, driver = router
+    ros.leases.append({"address": "a-pool", "mac-address": MAC.upper()})
+    assert set(driver.addresses_of(MAC)) == {HOST, "203.0.113.51"}
+    assert driver.addresses_of("aa:bb:cc:00:00:01") == ["127.0.0.1"]  # the router itself
+    assert driver.addresses_of("aa:bb:cc:00:00:02") == []
 
 
 @pytest.mark.parametrize("version", ["7.14.3 (stable)", "6.49.18 (long-term)"])
@@ -407,18 +481,27 @@ def test_mikrotik_plans_and_verifies_a_block_without_sending_changes(router):
     ros.blocked.append(HOST)
     assert driver.is_active("block_ip", HOST, None)
     driver.undo("block_ip", HOST, None)
+    assert not driver.is_gone("block_ip", HOST, None)
+    ros.blocked.clear()
+    assert driver.is_gone("block_ip", HOST, None)
     assert not any(re.search(r"/(add|set|remove|move|enable|disable|import|run)\b", command) for command in ros.commands)
 
 
 def test_mikrotik_plan_problems(router):
     ros, driver = router
     assert "itself protects" in driver.plan("block_ip", "10.99.1.5", 60, None).problems[0]
+    assert driver.plan("block_ip", "10.99.3.5", 60, None).ok  # that entry is disabled on the router
     assert any("inside your network" in text for text in driver.plan("block_ip", "10.99.1.77", 60, None).warnings)
     ros.blocked.append(HOST)
-    ros.rules[2]["disabled"] = True
-    assert "does not have the rules" in driver.plan("block_ip", HOST, 60, None).problems[0]
-    assert not driver.is_active("block_ip", HOST, None)  # in the list, but without effect
-    ros.rules.pop(2)
+    ros.rules.append(dict(ros.rules[0]))
+    assert driver.is_active("block_ip", HOST, None)  # a copy of a rule changes nothing
+    for flag in ("disabled", "invalid"):
+        ros.rules[3][flag] = True
+        assert "does not have the rules" in driver.plan("block_ip", HOST, 60, None).problems[0]
+        assert not driver.is_active("block_ip", HOST, None)  # in the list, but without effect
+        assert not driver.is_gone("block_ip", HOST, None)
+        del ros.rules[3][flag]
+    ros.rules.pop(3)
     assert "does not have the rules" in driver.plan("block_ip", HOST, 60, None).problems[0]
 
 
@@ -545,6 +628,40 @@ def test_fortigate_reads_and_quarantines_with_an_end(firewall):
         assert banned == {HOST: 3600} and driver.is_active("block_ip", HOST, None)
         driver.undo("block_ip", HOST, None)
         assert not banned and not driver.is_active("block_ip", HOST, None)
+        assert driver.addresses_of(MAC) == [HOST] and driver.addresses_of("aa:bb:cc:dd:ee:08") == []
+
+
+def test_fortigate_does_not_clear_a_quarantine_that_ended_by_itself(firewall):
+    connection, _, requests = firewall
+    with FortiGateDriver(connection) as driver:
+        driver.undo("block_ip", HOST, None)
+        assert driver.is_gone("block_ip", HOST, None)
+    assert not any("clear_users" in path for path in requests)
+
+
+def test_fortigate_does_not_wait_for_an_answer_one_byte_at_a_time(certificate, monkeypatch):
+    monkeypatch.setattr("soar.drivers.base.ANSWER_SECONDS", 0.5)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate / "cert.pem", certificate / "key.pem")
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def drip():
+        client, _ = listener.accept()
+        with suppress(OSError), context.wrap_socket(client, server_side=True) as tls:
+            tls.recv(4096)
+            tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+            for _ in range(1000):
+                tls.sendall(b" ")
+                time.sleep(0.05)
+
+    threading.Thread(target=drip, daemon=True).start()
+    der = ssl.PEM_cert_to_DER_cert((certificate / "cert.pem").read_text())
+    identity = f"certificate SHA256:{hashlib.sha256(der).hexdigest()}"
+    started = time.monotonic()
+    with listener, FortiGateDriver(Connection("127.0.0.1", listener.getsockname()[1], None, identity, SECRET)) as driver:
+        with pytest.raises(DeviceUnavailable, match="stopped answering"):
+            driver.facts()
+    assert time.monotonic() - started < 5
 
 
 def test_fortigate_never_sends_the_token_to_an_unknown_certificate(firewall):

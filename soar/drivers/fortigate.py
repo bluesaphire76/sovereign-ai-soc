@@ -5,10 +5,22 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import socket
 import ssl
 from typing import Any
 
-from .base import ANSWER_SECONDS, MAX_ANSWER_BYTES, DeviceError, Driver, IdentityChanged, Plan, normalize_mac
+from .base import (
+    ANSWER_SECONDS,
+    CONNECT_SECONDS,
+    MAX_ANSWER_BYTES,
+    DeviceError,
+    DeviceUnavailable,
+    Driver,
+    IdentityChanged,
+    Plan,
+    normalize_mac,
+    time_limit,
+)
 
 
 class FortiGateDriver(Driver):
@@ -19,12 +31,13 @@ class FortiGateDriver(Driver):
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         connection = http.client.HTTPSConnection(
-            self.connection.address, self.connection.port, timeout=ANSWER_SECONDS, context=context
+            self.connection.address, self.connection.port, timeout=CONNECT_SECONDS, context=context
         )
         try:
             connection.connect()
         except OSError as exc:
-            raise DeviceError(f"{self.connection.address} does not answer: {exc}") from exc
+            raise DeviceUnavailable(f"{self.connection.address} does not answer: {exc}") from exc
+        connection.sock.settimeout(ANSWER_SECONDS)
         certificate = connection.sock.getpeercert(binary_form=True)
         return connection, f"certificate SHA256:{hashlib.sha256(certificate).hexdigest()}"
 
@@ -35,31 +48,33 @@ class FortiGateDriver(Driver):
 
     def _call(self, path: str, body: dict[str, Any] | None = None) -> Any:
         if not self.connection.identity:
-            raise DeviceError("The certificate of the device has not been confirmed.")
+            raise DeviceUnavailable("The certificate of the device has not been confirmed.")
         if not self.connection.secret:
-            raise DeviceError("The SOC has no credentials for this device.")
+            raise DeviceUnavailable("The SOC has no credentials for this device.")
         connection, identity = self._connect()
+        sock = connection.sock
         try:
             if identity != self.connection.identity:
                 raise IdentityChanged(identity)
-            connection.request(
-                "GET" if body is None else "POST",
-                f"/api/v2/monitor/{path}",
-                body=None if body is None else json.dumps(body),
-                headers={
-                    "Authorization": f"Bearer {self.connection.secret}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-            )
-            response = connection.getresponse()
-            text = response.read(MAX_ANSWER_BYTES)
+            with time_limit(lambda: sock.shutdown(socket.SHUT_RDWR)):
+                connection.request(
+                    "GET" if body is None else "POST",
+                    f"/api/v2/monitor/{path}",
+                    body=None if body is None else json.dumps(body),
+                    headers={
+                        "Authorization": f"Bearer {self.connection.secret}",
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                )
+                response = connection.getresponse()
+                text = response.read(MAX_ANSWER_BYTES)
         except (OSError, http.client.HTTPException) as exc:
-            raise DeviceError(f"{self.connection.address} does not answer: {exc}") from exc
+            raise DeviceUnavailable(f"{self.connection.address} does not answer: {exc}") from exc
         finally:
             connection.close()
         if response.status in {401, 403}:
-            raise DeviceError("The firewall refused the token of the SOC, or its profile lacks a permission.")
+            raise DeviceUnavailable("The firewall refused the token of the SOC, or its profile lacks a permission.")
         try:
             answer = json.loads(text)
         except json.JSONDecodeError as exc:
@@ -78,11 +93,17 @@ class FortiGateDriver(Driver):
             "addresses": [],
         }
 
+    def _arp(self) -> list[dict[str, Any]]:
+        return self._call("network/arp").get("results", [])
+
     def find_host(self, address: str, mac: str | None) -> dict[str, Any] | None:
-        for row in self._call("network/arp").get("results", []):
+        for row in self._arp():
             if row.get("ip") == address:
                 return {"mac": normalize_mac(row.get("mac")), "port": row.get("interface"), "name": None}
         return None
+
+    def addresses_of(self, mac: str) -> list[str]:
+        return [row["ip"] for row in self._arp() if normalize_mac(row.get("mac")) == mac]
 
     def plan(self, action: str, target: str, minutes: int, mac: str | None) -> Plan:
         plan = Plan(
@@ -99,4 +120,6 @@ class FortiGateDriver(Driver):
         return any(target in map(str, row.values()) for row in self._call("user/banned").get("results", []))
 
     def undo(self, action: str, target: str, place: str | None) -> None:
-        self._call("user/banned/clear_users", {"ip_addresses": [target]})
+        # The quarantine also ends by itself, and there would be nothing to clear.
+        if self.is_active(action, target, place):
+            self._call("user/banned/clear_users", {"ip_addresses": [target]})
