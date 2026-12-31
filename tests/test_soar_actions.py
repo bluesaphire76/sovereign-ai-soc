@@ -153,7 +153,16 @@ def test_protected_and_malformed_targets_are_refused(lab, db, target, words):
 def test_a_mistake_in_the_protected_list_stops_every_action(lab, db, monkeypatch):
     monkeypatch.setenv("SOAR_PROTECTED_TARGETS", "192.168.50.0/28, gateway")
     assert "'gateway'" in refused(409, ask, db)
-    assert "gateway" in devices.list_devices(db)["protected_error"]
+    listed = devices.list_devices(db)
+    assert listed["protected"] == []
+    assert listed["protected_error"] == (
+        "SOAR_PROTECTED_TARGETS contains 'gateway', which is not an IPv4 address or network."
+    )
+
+    monkeypatch.setenv("SOAR_PROTECTED_TARGETS", "192.168.50.0/28")
+    listed = devices.list_devices(db)
+    assert listed["protected_error"] is None
+    assert {"network": "192.168.50.0/28", "reason": "listed in SOAR_PROTECTED_TARGETS"} in listed["protected"]
 
 
 def test_gateway_and_dns_of_the_soc_are_protected(lab, db, monkeypatch, tmp_path):
