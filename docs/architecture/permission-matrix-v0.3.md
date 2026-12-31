@@ -1,8 +1,8 @@
 # Current RBAC Permission Matrix
 
 The filename is retained for compatibility because RBAC was introduced in
-v0.3. The matrix below describes the policy in `security/rbac.py` on `main`,
-including the SOAR routes added after v1.0.1.
+v0.3. The matrix below describes the policy in `security/rbac.py` in v1.0.2,
+including the new SOAR routes.
 
 ## Security Principle
 

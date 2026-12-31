@@ -4,7 +4,7 @@ This folder contains the product screenshots used by the Sovereign AI SOC README
 
 ## Screenshot inventory
 
-Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release. 31-35 show the SOAR pages, which are on `main` after v1.0.1, with sample data.
+Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless noted. 14 and 15 are Grafana dashboards from an earlier release. 31-35 show the SOAR pages, new in v1.0.2, with sample data. The other images were captured before the SOAR section was in the menu.
 
 | # | Screenshot | Purpose |
 |---:|---|---|
@@ -70,7 +70,7 @@ Screenshots 01-13 and 16-30 show the v1.0.1 interface, in the dark theme unless 
 
 ## How the SOAR set was captured
 
-- **Source.** The interface of `main`, built and opened on a development computer
+- **Source.** The interface of v1.0.2, built and opened on a development computer
   with a 1440x900 viewport. The browser received sample answers in place of the API.
   No SOC and no network device was connected.
 - **Data.** Every name, incident, device and key is invented. Addresses come from the

@@ -466,6 +466,18 @@ def test_ai_settings_keep_their_operations() -> None:
         assert endpoint in memory, endpoint
 
 
+def test_ai_settings_do_not_say_that_external_providers_receive_data() -> None:
+    # The gateway answers with one local provider. If this changes, both pages must
+    # warn again that security data can leave the network.
+    assert 'if config.key != "local_llama_cpp":' in read(ROOT / "routers" / "ai_providers.py")
+
+    for page in ("ai-providers", "ai-data-control"):
+        source = read_folder(APP / "settings" / page)
+        assert "EXTERNAL_NOT_USED" in source, page
+        for claim in ("may leave your network", "may leave the network", "Can receive data", "can receive security data", "eady to receive"):
+            assert claim not in source, f"{page}: {claim}"
+
+
 def test_confirmations_use_the_shared_dialogs() -> None:
     for path in (ROOT / "frontend" / "src").rglob("*.tsx"):
         source = read(path)

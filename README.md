@@ -1,14 +1,14 @@
 # Sovereign AI SOC
 
-![Release](https://img.shields.io/badge/latest%20tag-v1.0.1-2563eb)
-![main](https://img.shields.io/badge/main-v1.0.1%20%2B%20SOAR%20%26%20MCP-0891b2)
+![Release](https://img.shields.io/badge/latest%20tag-v1.0.2-2563eb)
+![main](https://img.shields.io/badge/main-v1.0.2%20release-0891b2)
 [![Dependency Graph](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/dependabot/update-graph)
 [![CodeQL](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/github-code-scanning/codeql)
 [![Public CI](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml/badge.svg)](https://github.com/bluesaphire76/sovereign-ai-soc/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-Apache--2.0-2563eb)
 ![Python](https://img.shields.io/badge/Python-FastAPI-3776AB)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18.4-336791)
+![Next.js](https://img.shields.io/badge/Next.js-16.4.6-000000)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-19.0-336791)
 ![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C)
 ![Wazuh](https://img.shields.io/badge/Wazuh-endpoint%20monitoring-2563eb)
 ![Suricata](https://img.shields.io/badge/Suricata-network%20IDS-b91c1c)
@@ -36,12 +36,12 @@ OpenAI-compatible GPU server on the operator's own network
 OpenAI-compatible endpoints remain configurable low-level integrations but are
 not active generation paths in gateway mode.
 
-The current release is `v1.0.1 - Guided Investigation, Assistant Answers and Exposure Checks`.
-See the [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md), the
-[release-readiness record](docs/validation/v1.0.1-release-readiness.md) and the
-[GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.1).
+The current release is `v1.0.2 - SOAR on Network Devices, MCP Server and Platform Alerts`.
+See the [release notes](docs/releases/RELEASE_NOTES_v1.0.2.md), the
+[release-readiness record](docs/validation/v1.0.2-release-readiness.md) and the
+[GitHub Release](https://github.com/bluesaphire76/sovereign-ai-soc/releases/tag/v1.0.2).
 
-`main` already has more, not in a release yet:
+New in this release:
 
 - **SOAR on network devices.** Block an address or isolate a switch port on MikroTik,
   Cisco and FortiGate. An administrator approves each action, and each one ends by
@@ -51,8 +51,8 @@ See the [release notes](docs/releases/RELEASE_NOTES_v1.0.1.md), the
 - **SOAR > Activity.** One page for what waits for an administrator, including the
   alerts about the platform itself.
 
-See [SOAR and MCP](#soar-and-mcp) and "Unreleased" in the [changelog](CHANGELOG.md),
-which has the upgrade steps.
+See [SOAR and MCP](#soar-and-mcp). To update an existing deployment, follow the
+[upgrade procedure](docs/operations/v1.0.2-upgrade.md).
 
 ## For First-Time Visitors
 
@@ -62,15 +62,15 @@ which has the upgrade steps.
 - Want to see the architecture? Start with [Architecture](docs/architecture/architecture.md).
 - Want to act on routers and switches? Start with [Network Devices](docs/operations/network-devices.md).
 - Want to connect an AI assistant? Start with [MCP Server](docs/operations/mcp-server.md).
-- Want to evaluate v1.0.1? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
-  and the [upgrade notes](docs/operations/v1.0.1-upgrade.md).
+- Want to evaluate v1.0.2? Start with [Release Notes](docs/releases/RELEASE_NOTES_v1.0.2.md)
+  and the [upgrade notes](docs/operations/v1.0.2-upgrade.md).
 
 ## Product Preview
 
-The screenshots below show the v1.0.1 interface, captured from a live
-deployment. Host names, addresses and domain names are replaced with example
-values. The dark theme is the default; a light theme can be switched on at any time.
-The SOAR images are newer: they show `main` with sample data.
+Most screenshots below come from a live deployment of v1.0.1, before the SOAR
+section was in the menu. Host names, addresses and domain names are replaced with
+example values. The dark theme is the default; a light theme can be switched on at any
+time. The SOAR images show v1.0.2 with sample data.
 
 Sovereign AI SOC is a local-first, human-in-the-loop security operations platform that combines detection, AI-assisted investigation, case workflow, governance and observability.
 
@@ -188,7 +188,7 @@ The Overview opens on what needs a decision now: four headline numbers, open cas
 
 ---
 
-### SOAR on Network Devices (on `main`)
+### New in v1.0.2: SOAR on Network Devices
 
 <table>
   <tr>
@@ -395,8 +395,8 @@ Sovereign AI SOC demonstrates a local-first approach:
 | AI Data Control | Per-feature role/provider policy, deterministic redaction, previews and audit-safe decision history |
 | Semantic memory | Qdrant knowledge base, historical incidents, Detection Control and approved/final Case Closure memory |
 | Remediation workflow | LLM-backed intelligence, persistent proposals, approvals, dry-run, rollback readiness, replay and safe internal conversions |
-| SOAR on network devices (on `main`) | Block an address on a MikroTik router, quarantine it on a FortiGate, isolate a port on a Cisco SG300, SG350 or CBS switch; dry run, approval with a password, automatic end, protected addresses, result read back from the device |
-| MCP server (on `main`) | Ten tools for an AI assistant such as Claude Code: nine read incidents, devices, alerts and requests, one asks for an action that an administrator must approve |
+| SOAR on network devices | Block an address on a MikroTik router, quarantine it on a FortiGate, isolate a port on a Cisco SG300, SG350 or CBS switch; dry run, approval with a password, automatic end, protected addresses, result read back from the device |
+| MCP server | Ten tools for an AI assistant such as Claude Code: nine read incidents, devices, alerts and requests, one asks for an action that an administrator must approve |
 | Exposure management | Asset inventory from scans, agents and Suricata; findings from the Wazuh vulnerability detector, NVD version matching and 33 configuration checks; risk from KEV, EPSS and CVSS; standard, full TCP, configuration audit and UDP scan profiles |
 | Detection engineering | Detection Quality plus Detection Control inventory, lifecycle, validation, versioning, rollback, exceptions (also drafted from an incident) and noise operations |
 | Executive workflow | Executive dashboard, executive insights, decision brief and concise management reporting |
@@ -454,7 +454,7 @@ See [AI Capabilities](docs/product/ai-capabilities.md) for the full model.
 
 ## SOAR and MCP
 
-On `main` after v1.0.1. Both parts are optional and stay off until you set them up.
+New in v1.0.2. Both parts are optional and stay off until you set them up.
 
 ![SOAR on network devices](docs/assets/architecture/soar-network-actions.svg)
 
@@ -715,12 +715,11 @@ See [Deployment Guide](docs/operations/deployment-guide.md) for a fuller operati
 
 After replacing the production `.next` build, restart `ai-soc-frontend.service`
 before testing current JS/CSS assets. Isolated preview builds do not require a
-production restart. Upgrading from v1.0.0 also needs the updated sudoers
-allowlist for service restarts, one new exposure column and restarts of the API
-and the workers; follow the [upgrade procedure](docs/operations/v1.0.1-upgrade.md).
-From v0.9.0, apply the [v1.0.0 upgrade](docs/operations/v1.0.0-upgrade.md) first.
-From v1.0.1 to `main`, follow "Upgrade" under Unreleased in the
-[changelog](CHANGELOG.md): new Python packages, new tables and one new index.
+production restart. Upgrading from v1.0.1 also needs new Python packages, four new
+tables and one new index; follow the
+[upgrade procedure](docs/operations/v1.0.2-upgrade.md). From v1.0.0, apply the
+[v1.0.1 upgrade](docs/operations/v1.0.1-upgrade.md) first, and from v0.9.0 the
+[v1.0.0 upgrade](docs/operations/v1.0.0-upgrade.md) before both.
 
 ## Public CI Validation
 
@@ -771,6 +770,9 @@ python3 scripts/validate_public_ci_baseline.py
 - [MCP Server](docs/operations/mcp-server.md)
 - [SOAR on Network Devices: Architecture](docs/architecture/soar-network-actions.md)
 - [AI Inference Gateway](docs/operations/ai-inference-gateway.md)
+- [v1.0.2 Release Notes](docs/releases/RELEASE_NOTES_v1.0.2.md)
+- [v1.0.2 Upgrade](docs/operations/v1.0.2-upgrade.md)
+- [v1.0.2 Release Readiness](docs/validation/v1.0.2-release-readiness.md)
 - [v1.0.1 Release Notes](docs/releases/RELEASE_NOTES_v1.0.1.md)
 - [v1.0.1 Upgrade](docs/operations/v1.0.1-upgrade.md)
 - [v1.0.1 Release Readiness](docs/validation/v1.0.1-release-readiness.md)
@@ -826,7 +828,7 @@ Existing release and validation notes:
 | v0.9.0 | Released | Product-wide UX Harmonization, responsive/accessibility regression and last-enabled-ADMIN protection |
 | v1.0.0 | Released | Redesigned interface and severity palette, exposure management (inventory, scans, KEV/EPSS/CVSS risk, reports), enforced Detection Control suppressions and exceptions, remote inference backend, CPU semantic proof and remote Suricata sensors |
 | v1.0.1 | Released | Guided incident investigation with reasoned status changes, Assistant answers on network, exposure and platform, DNS telemetry from Suricata and top talkers, exposure scan profiles and configuration checks, Detection control in Settings with exceptions from incidents, Suricata ingest and service restart fixes |
-| Next | On `main` | SOAR on network devices with dry run, approval and automatic end, SOAR > Activity with validated platform alerts, MCP server for AI assistants |
+| v1.0.2 | Released | SOAR on network devices with dry run, approval and automatic end, SOAR > Activity with validated platform alerts, MCP server for AI assistants, disk-space and heartbeat alerts |
 
 See [Roadmap](docs/product/roadmap.md).
 

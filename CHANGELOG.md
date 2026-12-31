@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.0.2 - 2026-12-31
+
+Actions on network devices after a dry run and the approval of an administrator, an
+MCP server for AI assistants, platform alerts that an administrator validates, a
+faster Health page and updated components. See
+[release notes](docs/releases/RELEASE_NOTES_v1.0.2.md),
+[upgrade](docs/operations/v1.0.2-upgrade.md) and
+[release readiness](docs/validation/v1.0.2-release-readiness.md).
 
 ### Added
 
@@ -48,6 +55,9 @@
   Wazuh record a false source: when the log line has an address that the fields of
   the alert do not explain, the proposal says so, and so does the dry run of an
   action.
+- Settings > AI providers and AI data control said that security data may leave the
+  network when an external provider was allowed. The inference gateway never uses
+  external providers: both pages now say so.
 
 ### Documentation
 
@@ -55,8 +65,7 @@
   SOAR on network devices (`docs/architecture/soar-network-actions.md`), with a
   diagram, five screenshots with sample data and the steps to add a type of device.
 - The README, the architecture diagrams and the product, operations and security
-  guides describe SOAR, the MCP server and the inference gateway as they are on
-  `main`.
+  guides describe SOAR, the MCP server and the inference gateway.
 - Corrected: the Docker demo has no inference gateway, so its AI features show
   deterministic text or say that the AI is not available, also after an Ollama model
   is downloaded.
@@ -65,20 +74,6 @@
   how to close them.
 - Corrected: no external AI provider receives data, whatever its settings say; the
   demo lifecycle commands act on four services, not two.
-
-### Upgrade
-
-- Run `pip install -r requirements.txt`: the network devices need `paramiko` and
-  the MCP server needs `mcp`.
-- Run `scripts/create_soar_tables.py` and
-  `scripts/create_network_events_table.py`, which add the tables `soar_*` and the
-  index. Building the index blocks new network events for as long as it takes:
-  seconds for a few million rows.
-- Restart Alertmanager and Prometheus to load the new configuration and rules.
-- To act on network devices, set `SOAR_PROTECTED_TARGETS` and install
-  `systemd/ai-soc-soar-executor.service`. Install
-  `deploy/sudoers/ai-soc-service-operations` again to restart it from Settings.
-  Without the executor the rest of the SOC works as before.
 
 ### Security
 

@@ -4,9 +4,9 @@ How the SOC blocks an address on a router, isolates the port of a host on a swit
 or puts an address in quarantine on a firewall: who decides, which process acts,
 and what stops a mistake.
 
-This is on `main` after v1.0.1 and is not part of a release yet. To install and
-use it, read [Network devices](../operations/network-devices.md). For AI
-assistants, read [MCP server](../operations/mcp-server.md).
+New in v1.0.2. To install and use it, read
+[Network devices](../operations/network-devices.md). For AI assistants, read
+[MCP server](../operations/mcp-server.md).
 
 ![SOAR on network devices](../assets/architecture/soar-network-actions.svg)
 

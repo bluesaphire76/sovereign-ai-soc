@@ -489,8 +489,9 @@ More in:
 
 ## AI Providers
 
-AI Providers shows the gateway, external-provider global state, configured
-local providers, models, allowlists, redaction mode and health.
+AI Providers shows which provider answers now, with its model and its health, and the
+settings of the others: models, allowlists and data handling. For external providers it
+says "Not used".
 
 All AI text comes from the inference gateway, in front of the llama.cpp standard
 profile or of a GPU server on your network. Other

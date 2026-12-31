@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
+import { CheckCircle2, RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
   EnterpriseDisclosure,
@@ -20,8 +20,8 @@ import { authFetch, fetchCurrentUser, type AuthUser } from "@/lib/auth";
 import { SOC_CONTROL_CLASSES, SOC_TONE_CLASSES, cx } from "@/lib/semantic-styles";
 import { useHashTab } from "@/lib/use-hash-tab";
 import {
+  EXTERNAL_NOT_USED,
   apiErrorMessage,
-  externalReceivers,
   type ProvidersResponse,
 } from "../ai-providers/provider-model";
 import DecisionsTable from "./DecisionsTable";
@@ -370,7 +370,7 @@ export default function AiDataControlPage() {
   );
 }
 
-/** The global switch decides whether the policies can let data out at all. */
+/** The policies and the switch, next to the fact that the gateway uses no external provider. */
 function ExternalAccess({
   providers,
   features,
@@ -382,49 +382,27 @@ function ExternalAccess({
   const externalEnabled = providers.external_providers_enabled !== false;
   const open = features.filter((policy) => modeDetail(policy.mode).external);
   const openNames = open.map((policy) => policy.display_name).join(", ");
-  const receivers = externalReceivers(providers.providers, externalEnabled);
 
   return (
-    <div
-      className={cx(
-        "flex items-start gap-3 rounded-xl border px-5 py-4 text-sm leading-6",
-        externalEnabled ? SOC_TONE_CLASSES.warning.card : "border-slate-800 bg-slate-900"
-      )}
-    >
-      {externalEnabled && (
-        <AlertTriangle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-orange-300" />
-      )}
-      <div className="min-w-0">
-        <p className="font-semibold text-slate-100">
-          {!externalEnabled && "External providers are off: AI data goes only to local providers"}
-          {externalEnabled &&
-            (open.length > 0
-              ? "External providers are on: security data may leave your network"
-              : "External providers are on")}
-        </p>
-        <p className="text-slate-300">
-          {open.length === 0 && "No policy lets data go to an external provider. "}
-          {open.length > 0 &&
-            (externalEnabled
-              ? `Policies that let data out: ${openNames}. `
-              : `If external providers are turned on, these policies let data out: ${openNames}. `)}
-          {externalEnabled &&
-            (receivers.length > 0
-              ? `Ready to receive data: ${receivers.map((provider) => provider.display_name).join(", ")}. `
-              : "No external provider is ready to receive data yet. ")}
-          The switch is in{" "}
-          <Link
-            href="/settings/ai-providers"
-            className={cx(
-              "rounded-sm font-medium text-cyan-400 hover:text-cyan-300",
-              SOC_CONTROL_CLASSES.focus
-            )}
-          >
-            AI providers
-          </Link>
-          .
-        </p>
-      </div>
+    <div className="rounded-xl border border-slate-800 bg-slate-900 px-5 py-4 text-sm leading-6">
+      <p className="font-semibold text-slate-100">No external provider receives AI data</p>
+      <p className="text-slate-300">
+        {EXTERNAL_NOT_USED}{" "}
+        {open.length > 0
+          ? `These policies would let data out: ${openNames}. `
+          : "No policy lets data go to an external provider. "}
+        The switch that allows external providers is {externalEnabled ? "on" : "off"}, in{" "}
+        <Link
+          href="/settings/ai-providers"
+          className={cx(
+            "rounded-sm font-medium text-cyan-400 hover:text-cyan-300",
+            SOC_CONTROL_CLASSES.focus
+          )}
+        >
+          AI providers
+        </Link>
+        .
+      </p>
     </div>
   );
 }

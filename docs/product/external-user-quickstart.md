@@ -16,7 +16,7 @@ prototype. The repository supports:
 - Qdrant-backed semantic memory and Recommended Playbooks.
 - Settings and policies for external AI providers, which the gateway does not use.
 - Detection Control, governed remediation, health and observability workflows.
-- On `main`, after v1.0.1: approved actions on routers and switches, and an MCP
+- New in v1.0.2: approved actions on routers and switches, and an MCP
   server for AI assistants. They need your own devices and are not in the demo.
 
 The current packaging is not a production deployment or a one-command full SOC
