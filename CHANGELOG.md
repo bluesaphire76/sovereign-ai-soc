@@ -29,8 +29,8 @@
   - A new service, `ai-soc-soar-executor`, is the only one that holds the
     credentials of the devices and talks to them. MikroTik routers give it
     read-only access and download the block list by themselves.
-  - Tested on a virtual RouterOS 7.25. The Cisco and FortiGate skills were tried
-    only against simulated devices, and the FortiGate one is off by default.
+  - Tested on virtual RouterOS 7.18 and 7.25. The Cisco and FortiGate skills were
+    tried only against simulated devices, and the FortiGate one is off by default.
 - MCP server (`./ai-soc mcp`): an AI assistant can read incidents, devices and
   alerts, and ask for an action on a device. It cannot approve, apply or remove
   one, and it refuses the account of an administrator.
@@ -44,7 +44,9 @@
 - An IP block suggested by the AI took its target from the first address in the
   text of the recommendation, where the AI can repeat what an attacker wrote in a
   log line. The target now comes from the source address of the alert; without
-  one, the suggestion becomes a remediation plan.
+  one, the suggestion becomes a remediation plan. A crafted SSH user name can make
+  Wazuh record a false source: when the log line has an address that no field of
+  the alert has, the proposal says so, and so does the dry run of an action.
 
 ### Upgrade
 

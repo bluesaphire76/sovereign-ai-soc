@@ -5,7 +5,7 @@ description: Reads a RouterOS router or switch and blocks an address on it for a
 login: ssh_key
 port: 22
 username: soc-read
-tested_on: RouterOS 7.25 on a virtual router
+tested_on: RouterOS 7.18 and 7.25 on a virtual router
 downloads_list: true
 reads:
   - Model, version, name and addresses of the device
@@ -46,8 +46,9 @@ that are too long.
   DNS, a proxy or a large mail provider): the block would hit legitimate traffic.
 - The traffic does not cross this router. Two hosts on the same network segment
   reach each other without it: isolate the switch port instead.
-- The evidence is a single event, or its source address can be forged (UDP
-  scans, SYN packets without a reply).
+- The evidence is a single event, or its source address can be forged: UDP scans,
+  SYN packets without a reply, or a user name written to look like an address. In
+  the last case the dry run says that the log line has another address.
 
 ## Limits
 

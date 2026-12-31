@@ -441,7 +441,8 @@ only ADMIN decides. For administrators the menu shows how many items are waiting
   - Rejecting needs a reason, which the analyst reads in the request.
 - **Actions on devices.** What the SOC changed on the network, when it ends, and
   the history. "In force" means that the device itself showed it. "End now" gives
-  the traffic back before the time is over.
+  the traffic back before the time is over. "Close by hand" appears when a device
+  does not confirm the end: use it only after you checked on the device.
 - **Alerts.** Problems of the platform itself, sent by Prometheus and
   Alertmanager: disk space running low, a stopped worker, a growing backlog.
   - An alert stays under "To validate" until an administrator validates it, also
@@ -455,7 +456,9 @@ only ADMIN decides. For administrators the menu shows how many items are waiting
 
 To ask for an action, use **Request an action** here, or **Response > Network
 actions** in the incident: there the addresses come from the fields of the alert,
-and the result appears in the timeline.
+and the result appears in the timeline. If the dry run warns that the log line has
+another address, read the line before you decide: an attacker can make the SOC
+record a false source.
 
 SOAR > Devices lists the routers, switches and firewalls that the SOC can read.
 

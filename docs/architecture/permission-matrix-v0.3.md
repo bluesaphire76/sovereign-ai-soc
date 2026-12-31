@@ -51,7 +51,7 @@ denied by default and generate `RBAC_DENIED` audit events.
 | Validate platform alerts | Yes | No | No |
 | Read network devices and skills, check a device, find an address | Yes | Yes | No |
 | Request an action on a network device, repeat its dry run | Yes | Yes | No |
-| Approve (with password), reject or end an action on a network device | Yes | No | No |
+| Approve (with password), reject, end or close by hand an action on a network device | Yes | No | No |
 | Add, edit, connect or delete a network device, confirm its key, allow actions | Yes | No | No |
 | Execute approved allowlisted internal SOAR workflow action | Yes | Yes | No |
 | Read Health, service status and Operation History | Yes | Yes | Yes |

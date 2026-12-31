@@ -117,7 +117,11 @@ with their password. The limits below are in the code, not in a prompt:
 - An action comes from the fixed list of a skill, on one IPv4 address, for a
   limited time. Nobody, person or AI, can write a command.
 - Protected addresses are refused when an action is requested, when it is approved
-  and when it starts.
+  and when it starts. The port of a machine that also has a protected address is
+  not isolated.
+- An approval is for the dry run that the administrator read. The dry run says when
+  the log line of the incident has an address that no field of the alert has: the
+  source can be forged.
 - A separate service, the SOAR executor, holds the credentials. The API and the
   MCP server cannot read them, and neither talks to a device.
 - The key or certificate of a device is confirmed by an administrator. If it

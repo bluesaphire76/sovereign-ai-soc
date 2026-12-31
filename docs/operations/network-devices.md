@@ -21,7 +21,8 @@ An action goes through these steps:
    changes nothing.
 3. **Decision.** An administrator reads the dry run and approves with their
    password, or rejects with a reason. The dry run must be less than 30 minutes
-   old. If the executor cannot act within 10 minutes, the approval lapses.
+   old, and the last one: if someone repeats it meanwhile, the SOC asks to read the
+   new one. If the executor cannot act within 10 minutes, the approval lapses.
 4. **In force.** The executor applies the rules again, acts, and reads the result
    back. "In force" means that the device showed it, not that a command was sent.
 5. **End.** The action ends when its time is over, or earlier with "End now".
@@ -39,7 +40,7 @@ and its parameters; it never writes a command.
 
 | Skill | Devices | Action | Duration | At once on one device | Tested on |
 |---|---|---|---|---|---|
-| `mikrotik` | RouterOS 7.18 or later | Block an address | 5 minutes to 24 hours | 20 | RouterOS 7.25, virtual router |
+| `mikrotik` | RouterOS 7.18 or later | Block an address | 5 minutes to 24 hours | 20 | RouterOS 7.18 and 7.25, virtual router |
 | `cisco_smb` | Cisco SG300, SG350 and CBS switches | Isolate the port of a host | 5 minutes to 4 hours | 3 | Simulated switch only |
 | `fortigate` | FortiGate, through its REST API | Quarantine an address | 5 minutes to 24 hours | 20 | Simulated firewall only; the skill is off |
 
@@ -53,7 +54,11 @@ No action can target these addresses. SOAR > Devices lists them:
 - the addresses and networks in `SOAR_PROTECTED_TARGETS`;
 - the gateway and the DNS servers of the SOC;
 - every device in SOAR > Devices, with all the addresses it reported;
-- the SOC itself.
+- every address of the SOC host.
+
+To isolate a port cuts off a whole machine, which can have more addresses than the
+one in the request. The SOC refuses it if any of them is protected, as far as the
+routers, the exposure inventory and the SOC host itself know them.
 
 If `SOAR_PROTECTED_TARGETS` contains something that is not an address, every
 action is refused until it is corrected.
@@ -68,10 +73,13 @@ Set the protected addresses in `.env` first:
 | `SOAR_ENABLED_SKILLS` | Turns on the skills that are off by default, such as `fortigate` |
 | `SOAR_PUBLIC_URL` | Where the routers reach the API through nginx. Without it, `https://<address of the SOC>/api-backend`. Set it if nginx listens on another port |
 
+After a later change of these settings, restart `ai-soc-api` and
+`ai-soc-soar-executor`.
+
 Then, on the SOC host:
 
 ```bash
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python scripts/create_soar_tables.py
 sudo install -m 0644 systemd/ai-soc-soar-executor.service /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -139,7 +147,8 @@ is switched off. A restart of the router ends them too, until it reads the list
 again: allow one to two minutes.
 
 Import a new setup after a change of the protected addresses, of the address of
-the SOC or of its certificate. `soc-remove.rsc` takes away everything the setup
+the SOC or of its certificate. The router goes on with the setup it has until you
+import the new one. `soc-remove.rsc` takes away everything the setup
 added and ends the blocks in place.
 
 ## Connecting a Cisco Switch
@@ -163,10 +172,15 @@ added and ends the blocks in place.
 A switch does not know IP addresses. The SOC reads the MAC address of the host
 from a router in SOAR > Devices, so connect the router first.
 
-The switch does not turn a port on again by itself. If the executor is stopped or
-cannot reach the switch when the time is over, the port stays off: turn it on by
-hand, or restart the switch. The SOC never saves the change in the startup
-configuration.
+The switch does not turn a port on again by itself: the executor does it in time,
+also while the database is down. If the executor is stopped or cannot reach the
+switch when the time is over, the port stays off: turn it on by hand, or restart the
+switch. The SOC never saves the change in the startup configuration. If someone
+saves the configuration during an isolation, save it again after the end, or the
+port goes off at the next restart.
+
+The switch forgets a machine that is silent for some minutes. If a second machine is
+connected to the same port through a small switch, the dry run may not show it.
 
 Very old firmware offers only SSH algorithms that the SOC refuses. Update the
 firmware: the SOC does not accept weaker ones.
@@ -176,8 +190,7 @@ firmware: the SOC does not accept weaker ones.
 The skill has only been tried against a simulated firewall. Test it on an address
 of your own before you rely on it.
 
-1. Add `fortigate` to `SOAR_ENABLED_SKILLS` in `.env`. Restart `ai-soc-api` and
-   `ai-soc-soar-executor`.
+1. Add `fortigate` to `SOAR_ENABLED_SKILLS` in `.env` and restart the two services.
 2. On the firewall, create a REST API administrator (System > Administrators, see
    the [Fortinet guide](https://docs.fortinet.com/document/fortigate/7.4.0/administration-guide/399023)).
    Trust only the address of the SOC. Give it a profile of its own: read access to
@@ -191,14 +204,20 @@ The firewall ends the quarantine by itself, even if the SOC is switched off.
 ## Asking for an Action and Approving It
 
 - From an incident: **Response > Network actions > Request an action**. The
-  addresses come from the fields of the alert, never from the text of a log line
-  or of the AI analysis: an attacker can write there.
+  addresses come from the fields of the alert, never from the text of the AI
+  analysis, which can repeat what an attacker wrote in a log line.
 - From SOAR > Activity: **Request an action**.
 - Only ADMIN approves, rejects and ends actions. An administrator can approve
   their own request, so that a SOC with one administrator can work, but not an
   action on the address they are connected from.
 - A person can have five requests waiting. After five wrong passwords, approvals
   stop for 15 minutes for that administrator.
+
+> **A source address can be false.** Someone who tries to log in over SSH as
+> `x from 198.51.100.9 port 22` makes Wazuh record 198.51.100.9 as the source, and
+> could have an address of others blocked. The real address is still in the log
+> line. When the line has an address that no field of the alert has, the dry run
+> says so: read the line in the incident before you decide.
 
 What a block does not do:
 
@@ -251,7 +270,7 @@ The assistant inside the SOC does not use these tools.
 | "... has never downloaded the block list" | Wait a minute after the import, then **Repeat dry run**. Otherwise look at the log of the router: it cannot reach the SOC over HTTPS, or refuses its certificate |
 | "... stopped downloading the block list" | Usually the certificate of the SOC changed: prepare and import a new setup |
 | "The device no longer has it" | The router restarted or somebody removed the block. A MikroTik router reads the list again within a minute. On the other devices the SOC does not repeat the action: end it and ask again |
-| "The device has not confirmed the end" | The SOC keeps trying. If the device cannot be reached, end the action on it by hand |
+| "The device has not confirmed the end" | The SOC keeps trying until the device answers. If the device has a new address, correct it with **More > Edit**: the SOC recognizes it by its key. If the device no longer exists, or you ended the action on it yourself, choose **Close by hand** |
 | Every action is refused | SOAR > Devices > Protected addresses shows the value of `SOAR_PROTECTED_TARGETS` to correct |
 
 ## Removing a Device

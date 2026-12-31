@@ -44,6 +44,9 @@ The SG200 series has no command line: the SOC cannot manage it.
 
 ## Limits
 
-- The switch only knows hosts that sent traffic in the last five minutes.
+- The switch only knows hosts that sent traffic in the last five minutes. A second
+  machine on the same port, silent for longer, does not appear in the dry run.
+- If someone saves the configuration of the switch during an isolation, it has to
+  be saved again after the end, or the port goes off at the next restart.
 - One host per port. If the host moves after the approval, the SOC stops and
   asks again.

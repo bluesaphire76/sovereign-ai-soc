@@ -42,7 +42,8 @@ the readings, then try a quarantine on a test address.
 ## When not to
 
 - The address belongs to a shared service or to the management network.
-- The evidence is a single event, or its source address can be forged.
+- The evidence is a single event, or its source address can be forged. If the dry
+  run says that the log line has another address, read the line first.
 
 ## Limits
 
